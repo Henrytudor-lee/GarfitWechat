@@ -1,0 +1,97 @@
+/* pages/pro/index/index.wxss — 牛人推荐列表 */
+
+.page {
+  min-height: 100vh;
+  background: var(--bg);
+  padding: 32rpx 28rpx 120rpx;
+  box-sizing: border-box;
+}
+
+.pro-header { padding: 12rpx 4rpx 26rpx; }
+.pro-header-title {
+  font-size: 46rpx;
+  font-weight: 900;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+.pro-header-sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--text-secondary);
+}
+
+/* 达人卡片 */
+.curator-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  background: var(--card-bg);
+  border: 1rpx solid var(--card-border);
+  border-radius: 20rpx;
+  padding: 24rpx 26rpx;
+  margin-bottom: 16rpx;
+}
+.curator-avatar {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: var(--surface-high);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 40rpx;
+}
+.curator-avatar image { width: 100%; height: 100%; }
+.curator-main { flex: 1; min-width: 0; }
+.curator-name {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+.curator-meta {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--text-secondary);
+}
+.curator-meta .dot { margin: 0 10rpx; color: var(--text-muted); }
+.curator-platform {
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+  background: var(--primary-bg-soft);
+  color: var(--primary-text);
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.curator-bio {
+  margin-top: 8rpx;
+  font-size: 21rpx;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.curator-arrow { font-size: 40rpx; color: var(--text-muted); }
+
+.load-more {
+  padding: 28rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--text-muted);
+}
+
+/* 空态 */
+.state-box { padding: 180rpx 40rpx; text-align: center; }
+.state-icon { font-size: 72rpx; margin-bottom: 24rpx; }
+.state-title { font-size: 28rpx; font-weight: 700; color: var(--text-secondary); }
+.state-btn {
+  margin-top: 28rpx;
+  display: inline-block;
+  padding: 14rpx 36rpx;
+  border-radius: 999rpx;
+  background: var(--primary-bg-soft);
+  color: var(--primary-text);
+  font-size: 26rpx;
+  font-weight: 700;
+}

@@ -7,7 +7,10 @@
     "pages/library/index",
     "pages/stats/index",
     "pages/profile/index",
-    "pages/guide/index"
+    "pages/guide/index",
+    "pages/pro/index",
+    "pages/pro/curator/index",
+    "pages/pro/board/index"
   ],
   "window": {
     "backgroundColor": "#131313",

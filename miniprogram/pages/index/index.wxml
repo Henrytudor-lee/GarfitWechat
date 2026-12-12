@@ -103,6 +103,22 @@
       <text class="empty-hint">{{t.TAP_PLUS_TO_ADD_EXERCISES}}</text>
     </view>
   </view>
+  <!-- 牛人推荐入口 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-title">{{t.PRO_TITLE}}</text>
+      <text class="section-link">{{t.PRO_ENTRY_GO || '去看看'}} ›</text>
+    </view>
+    <view class="pro-entry-card" bindtap="onProEntryTap">
+      <view class="pro-entry-icon">🏅</view>
+      <view class="pro-entry-main">
+        <view class="pro-entry-title">{{t.PRO_TITLE}}</view>
+        <view class="pro-entry-sub">{{t.PRO_INTRO}}</view>
+      </view>
+      <text class="pro-entry-arrow">›</text>
+    </view>
+  </view>
+
   <view class="section">
     <view class="section-header">
       <text class="section-title">{{t.FITNESS_CALENDAR}}</text>

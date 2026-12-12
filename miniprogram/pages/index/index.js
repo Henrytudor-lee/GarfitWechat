@@ -991,4 +991,13 @@ Page({
       preselectedExercise: item,
     });
   },
+  /**
+   * 牛人推荐入口(2026-12-12 新增)
+   *
+   * 达人推荐的动作 → 看演示视频 → 匹配自有动作库 → 直接记进训练。
+   * 页面在 pages/pro/*, 那边只读**已通过审核**的内容。
+   */
+  onProEntryTap() {
+    wx.navigateTo({ url: '/pages/pro/index' });
+  },
 });
