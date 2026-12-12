@@ -1265,8 +1265,17 @@ ck('字号没被缩小(输入框 28rpx / ± 30rpx / 单位 22rpx)',
   `input=${prop(rFieldInput, 'font-size')} btn=${prop(rFieldBtn, 'font-size')} unit=${prop(ruleFor(rules, 'unit-btn'), 'font-size')}`);
 const rowPadding = prop(rList, 'padding');
 const itemPadding = prop(rSetItem, 'padding') || '';
-ck('.set-item 内边距收紧到 0(上下; 2026-12-12 第二轮: 行高只留内容高度)',
-  /(^|\s)0(\s|$)/.test(itemPadding), `padding=${itemPadding}`);
+// ⚠️ 2026-12-12 第八轮: 上下内边距 0 → **2rpx**
+//    (用户原话"item 给一个上下内边距, 给小一点就给 2rpx")
+//    左右 12rpx **一个字都不动** → 列不会横移, 表头四列与数据行四列仍是 0 偏差。
+const itemPadParts = itemPadding.trim().split(/\s+/);
+const itemPadTop = parseFloat(itemPadParts[0]);
+const itemPadBottom = parseFloat(itemPadParts.length >= 3 ? itemPadParts[2] : itemPadParts[0]);
+const itemPadLR = itemPadParts.length >= 2 ? itemPadParts[1] : itemPadParts[0];
+ck('.set-item 上下内边距 = 2rpx(第八轮: 纵向留一点呼吸; 改前是 0)',
+  itemPadTop === 2 && itemPadBottom === 2, `padding=${itemPadding}`);
+ck('.set-item 左右内边距仍是 12rpx(只动纵向, 列不能横移)',
+  itemPadLR === '12rpx', `左右=${itemPadLR}`);
 ck('.set-item 行间距收紧到 12rpx',
   parseFloat(prop(rSetItem, 'margin-bottom')) <= 12,
   `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
@@ -1380,8 +1389,8 @@ ck('演示视频块 = 18vh(改前 20vh)', Math.abs(vidBlockVh - 18) < 0.01, `${v
 ck('配置列表 min-height 保底仍是 240rpx(不会被压成 0)',
   parseFloat(prop(rList, 'min-height')) >= 240, `min-height=${prop(rList, 'min-height')}`);
 
-// ───────────────────── 13) 行高收紧(行高 = 内容高度 = 删除按钮高) ─────────────────────
-console.log('\n════ 13) 行高收紧: 行高只留内容高度, 与删除按钮同高, 输入框没被压扁 ════');
+// ───────────────────── 13) 行高(内容 40rpx + 上下 2rpx 留白 = 44rpx) ─────────────────────
+console.log('\n════ 13) 行高: 内容 40rpx + 上下内边距 2rpx×2 = 44rpx, 与删除按钮同高, 输入框没被压扁 ════');
 
 const rDel = ruleFor(rules, 'delete-btn');
 const rColDel = ruleFor(rules, 'col-del');
@@ -1390,9 +1399,9 @@ const padParts = itemPadRaw.trim().split(/\s+/);
 const padTop = parseFloat(padParts[0]);
 const padBottom = parseFloat(padParts.length >= 3 ? padParts[2] : padParts[0]);
 const padLRVal = padParts.length >= 3 ? padParts[1] : (padParts[1] || padParts[0]);
-ck('.set-item 上下 padding = 0(行高只留内容高度, 白占的留白去掉)',
-  padTop === 0 && padBottom === 0, `padding=${itemPadRaw}`);
-ck('.set-item 左右 padding 仍是 12rpx(只去上下, 列不能横移)',
+ck('.set-item 上下 padding = 2rpx(第八轮: 上下留一点呼吸; 改前是 0)',
+  padTop === 2 && padBottom === 2, `padding=${itemPadRaw}`);
+ck('.set-item 左右 padding 仍是 12rpx(只动纵向, 列不能横移)',
   /12rpx/.test(padLRVal), `左右=${padLRVal}`);
 
 const ctrlHeights = ['field-btn', 'field-input', 'unit-toggle']
@@ -1418,6 +1427,21 @@ ck('行高 ≤ 44rpx(目标: 接近文字行高的量级)',
 ck('行高 / 文字字号 落在 1.3~1.6 区间',
   rowRatio >= 1.3 && rowRatio <= 1.6,
   `${rowRatio.toFixed(2)} 倍 (${maxCtrl}rpx / ${rowFontRpx}rpx)`);
+
+// ⚠️ 2026-12-12 第八轮: 上下内边距 2rpx → **实际行高** = 内容 40 + 上下 2×2 = 44rpx
+//    (改前无内边距时是 40rpx; 375px 屏上 20px → 22px)
+//    口径: 上下留白只影响纵向, 不影响列宽/gap/字号 → 表头四列与数据行四列仍是 0 偏差
+const rowHeightRpx = maxCtrl + padTop + padBottom;
+ck('实际行高 = 内容高 40rpx + 上下内边距 2rpx×2 = 44rpx(纵向留白生效)',
+  rowHeightRpx === 44, `行高=${rowHeightRpx}rpx (内容 ${maxCtrl}rpx + 上下 ${padTop}/${padBottom}rpx)`);
+ck('实际行高 ≤ 44rpx(紧凑口径上限; 改前 40rpx, 加了 4rpx 上下留白仍在线内)',
+  rowHeightRpx <= 44, `行高=${rowHeightRpx}rpx`);
+ck('实际行高 / 文字字号 落在 1.3~1.6 区间(44/28 = 1.57, 仍在区间内)',
+  (rowHeightRpx / rowFontRpx) >= 1.3 && (rowHeightRpx / rowFontRpx) <= 1.6,
+  `${(rowHeightRpx / rowFontRpx).toFixed(2)} 倍 (${rowHeightRpx}rpx / ${rowFontRpx}rpx)`);
+ck('上下内边距没把行间距吃掉(行间距仍是 12rpx, 相邻两行不粘连)',
+  parseFloat(prop(rSetItem, 'margin-bottom')) === 12,
+  `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
 
 // 热区补偿: 透明 padding 外扩, 撑热区但不撑高行
 const rBtnHit = ruleFor(rules, 'btn-hit');
@@ -1478,6 +1502,35 @@ ck('表头与数据行仍共用同一批列宽 class(对齐没被改坏)',
       .map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '');
     return JSON.stringify(cols(h)) === JSON.stringify(cols(r));
   })());
+
+// ⚠️ 2026-12-12 第八轮: 本轮**只加纵向内边距**, 上一轮定稿的东西一个都不许动。
+//    下面这几条是"定稿冻结"断言: 表头行高 / 按钮尺寸 / gap / 左右 padding
+//    只要被谁顺手改掉, 这里立刻报错。
+ck('表头行高仍是 48rpx(上一轮定稿, 本轮不动)',
+  (prop(ruleFor(rules, 'sets-header'), 'min-height') || '') === '48rpx',
+  `min-height=${prop(ruleFor(rules, 'sets-header'), 'min-height')}`);
+ck('「新增一组」按钮仍是 40rpx 高 / 26rpx 字号(上一轮定稿, 本轮不动)',
+  (prop(ruleFor(rules, 'sets-header-add'), 'height') || '') === '40rpx'
+  && (prop(ruleFor(rules, 'sets-header-add'), 'font-size') || '') === '26rpx',
+  `height=${prop(ruleFor(rules, 'sets-header-add'), 'height')} font-size=${prop(ruleFor(rules, 'sets-header-add'), 'font-size')}`);
+ck('表头与数据行的 gap 仍是 8rpx / 8rpx(列间距是 0 偏差的前提, 本轮不动)',
+  (prop(ruleFor(rules, 'sets-header'), 'gap') || '') === '8rpx'
+  && (prop(ruleFor(rules, 'set-item'), 'gap') || '') === '8rpx',
+  `header gap=${prop(ruleFor(rules, 'sets-header'), 'gap')} / row gap=${prop(ruleFor(rules, 'set-item'), 'gap')}`);
+ck('表头上下 padding 仍是 0(表头不加纵向留白, 列才和表头一样居中)',
+  (() => {
+    const parts = String(prop(ruleFor(rules, 'sets-header'), 'padding') || '').trim().split(/\s+/);
+    const top = parseFloat(parts[0]) || 0;
+    const bottom = parseFloat(parts.length >= 3 ? parts[2] : parts[0]) || 0;
+    return top === 0 && bottom === 0;
+  })(),
+  `padding=${prop(ruleFor(rules, 'sets-header'), 'padding')}`);
+ck('列宽一个都没动(编号 60rpx / 单位 112rpx / 删除 40rpx / 两列自适应)',
+  (prop(ruleFor(rules, 'col-num'), 'flex') || '').includes('60rpx')
+  && (prop(ruleFor(rules, 'col-unit'), 'flex') || '').includes('112rpx')
+  && (prop(ruleFor(rules, 'col-del'), 'flex') || '').includes('40rpx')
+  && /1 1 0/.test(prop(ruleFor(rules, 'col-flex'), 'flex') || ''),
+  `num=${prop(ruleFor(rules, 'col-num'), 'flex')} unit=${prop(ruleFor(rules, 'col-unit'), 'flex')} del=${prop(ruleFor(rules, 'col-del'), 'flex')} flex=${prop(ruleFor(rules, 'col-flex'), 'flex')}`);
 
 // ───────────────────── 14) 表头「新增一组」按钮 + 编号列 ─────────────────────
 console.log('\n════ 14) 表头「新增一组」按钮 + 编号列(正圆 / 对齐 / 不撑高表头) ════');
