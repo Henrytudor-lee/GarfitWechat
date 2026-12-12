@@ -8,6 +8,8 @@ const { calcSetsCalories } = require('../../utils/calories.js');
 const poster = require('../../utils/poster.js');
 // 相册是隐私接口 —— 后台没声明隐私类型会直接 errno 112, 调用前先过授权
 const privacy = require('../../utils/privacy.js');
+// 顶部让位高度统一走公共封装(全屏/大弹层同一套胶囊口径)
+const metrics = require('../../utils/window-metrics.js');
 
 Component({
   properties: {
@@ -50,6 +52,11 @@ Component({
     // 分享 token —— 必须在**点分享之前**就准备好(见 onShareAppMessage 的注释)
     _shareToken: '',
     _shareFailed: false,
+    // 顶部让位高度(px) —— 按微信胶囊的真实底边算。
+    // 这个弹框是**居中卡片**: 卡片右上角的 ✕ 跟着卡片走,
+    // 矮屏 + 明细列表长的时候卡片会顶到屏幕最上面 → ✕ 落进胶囊区 → 点不到。
+    // 遮罩按这个高度留出 padding-top, 卡片顶边就永远在胶囊下面。
+    topInset: 0,
     _stats: {
       exerciseCount: 0,
       durationStr: '0 min',
@@ -85,6 +92,8 @@ Component({
     attached() {
       // Enable share
       wx.showShareMenu({ withShareTicket: true });
+      // 顶部让位: 遮罩 padding-top 让开胶囊, 卡片顶边(含右上角 ✕)就落在胶囊下面
+      this.setData({ topInset: metrics.getCapsuleTopInset() });
     },
   },
 

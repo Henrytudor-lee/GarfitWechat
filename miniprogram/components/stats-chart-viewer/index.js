@@ -12,6 +12,8 @@
 //   转成图片后就没有任何交互了 —— 这正是改造前的病根。
 //   统计页里没有 video/map 这类原生组件, 不会触发原生层遮挡问题。
 const chart = require('../../utils/stats-chart.js');
+// 顶部让位高度统一走公共封装(全屏弹框同一套胶囊口径, 别再各写一份公式)
+const metrics = require('../../utils/window-metrics.js');
 
 Component({
   properties: {
@@ -42,6 +44,10 @@ Component({
     // 缩放状态放在 data 里, 便于 wxss/逻辑共享
     scale: 1,
     offset: 0,
+    // 顶部让位高度(px) —— 按微信胶囊的**真实底边**算, 不是写死常数。
+    // 页面是 navigationStyle: custom, 胶囊浮在内容之上; 全屏层不避让的话,
+    // 右上角的 ✕ 会被胶囊压住 → 点不到 → 退不出去(2026-12-12 用户反馈)。
+    topInset: 0,
   },
 
   observers: {
@@ -62,7 +68,9 @@ Component({
 
   lifetimes: {
     attached: function () {
-      // 组件刚挂上, canvas 节点还拿不到, 等 ready
+      // 组件刚挂上, canvas 节点还拿不到, 等 ready。
+      // 顶部让位在这里算一次(胶囊位置在这一刻就是最终位置)。
+      this.setData({ topInset: metrics.getCapsuleTopInset() });
     },
     ready: function () {
       this._initCanvas();

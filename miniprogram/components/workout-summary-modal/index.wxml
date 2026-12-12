@@ -1,5 +1,11 @@
 <!--components/workout-summary-modal/index.wxml-->
-<view class="modal-mask {{_theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}" bindtap="onMaskTap">
+<!--
+  ⚠️ 遮罩的 padding-top 由 index.js 的 topInset 内联给 —— 按微信胶囊的真实底边算。
+     这个弹框是**居中卡片**, 卡片右上角有 ✕: 矮屏(状态栏 20px 的机型)或明细列表很长时,
+     卡片会顶到屏幕最上面, ✕ 就落进胶囊区 → 点不到 → 退不出去。
+     遮罩留出这段高度后, 卡片顶边永远在胶囊下面。
+-->
+<view class="modal-mask {{_theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}" bindtap="onMaskTap" style="padding-top: {{topInset}}px;">
   <view class="modal-card" catchtap="onSheetTap">
 
     <!-- Background decoration -->
@@ -7,7 +13,8 @@
     <view class="bg-blob blob-1"></view>
     <view class="bg-blob blob-2"></view>
 
-    <!-- 右上角关闭按钮(替代原来左下角的"已完成") -->
+    <!-- 右上角关闭按钮(替代原来左下角的"已完成")
+         ⚠️ 热区 88rpx(=44px @375 屏宽) + min 44px, iOS 最小可点尺寸 -->
     <view class="btn-close" catchtap="onCloseTap" hover-class="btn-close-hover">
       <text class="btn-close-icon">✕</text>
     </view>

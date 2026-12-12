@@ -24,13 +24,59 @@
 }
 
 /* ========================
-   Header — 避开右上角胶囊按钮
+   Header — 让开右上角胶囊按钮
+   ⚠️ padding-top **不在这里写死**: 由 index.js 的 topInset 内联给
+      (padding-top: {{topInset}}px) —— 那是按胶囊真实底边算出来的。
+      写死 96rpx 的话: 矮一点的胶囊(状态栏 20px 的机型)照样会撞上,
+      而且换机型就得重调数字。
+   ⚠️ 左右/下边距用 longhand 写: 免得跟内联的 padding-top 打架。
    ======================== */
 .scv-header {
   flex-shrink: 0;
-  padding: 96rpx 48rpx 16rpx;
+  padding-left: 48rpx;
+  padding-right: 48rpx;
+  padding-bottom: 16rpx;
+  display: flex;
+  align-items: flex-end;   /* 标题在上, ✕ 贴着内容区底边 */
+  justify-content: space-between;
+  gap: 24rpx;
+}
+
+.scv-header-text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* ========================
+   关闭按钮 ✕ — 在标题栏右侧, 整个落在胶囊下方
+   ⚠️ 热区 88rpx(=44px @375 屏宽) + min 44px:
+      窄屏(360px)上 88rpx 只有 42px, 用 min-* 兜住 iOS 最小可点尺寸。
+   ======================== */
+.scv-close {
+  width: 88rpx;
+  height: 88rpx;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.scv-root.theme-day .scv-close {
+  background: rgba(0, 0, 0, 0.08);
+  color: #1a1a1a;
+}
+
+.scv-root.theme-night .scv-close {
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
 }
 
 .scv-title {
@@ -165,6 +211,6 @@
   color: #ffffff;
 }
 
-.scv-tool-close {
-  margin-top: 16rpx;
-}
+/* ⚠️ 原来这里还有一条 .scv-tool-close(左侧工具条里的 ✕)。
+   2026-12-12 起关闭入口统一到标题栏右侧的 .scv-close ——
+   那里由胶囊位置算出让位高度, ✕ 一定在胶囊下方; 左侧工具条只留缩放/复位。 */

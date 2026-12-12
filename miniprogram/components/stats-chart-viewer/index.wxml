@@ -1,10 +1,19 @@
 <!--components/stats-chart-viewer/index.wxml—重量进步曲线全屏可缩放视图-->
 <view class="scv-root {{theme === 'day' ? 'theme-day' : 'theme-night'}}">
 
-  <!-- 顶部标题栏(避开右上角微信胶囊按钮) -->
-  <view class="scv-header">
-    <text class="scv-title">{{dict.CHART_TITLE || '重量进步'}}</text>
-    <text class="scv-subtitle">{{dict.CHART_HINT || '双指捏合或点按钮缩放, 双击复位'}}</text>
+  <!--
+    顶部标题栏(让开右上角微信胶囊按钮)
+    ⚠️ padding-top 由 index.js 的 topInset 给 —— 那是按胶囊**真实底边**算出来的
+       (utils/window-metrics.js, 全屏弹框统一口径), 不是写死的常数。
+       关闭按钮 ✕ 放在这一行的右侧 → 整个落在胶囊下方, 点得到。
+  -->
+  <view class="scv-header" style="padding-top: {{topInset}}px;">
+    <view class="scv-header-text">
+      <text class="scv-title">{{dict.CHART_TITLE || '重量进步'}}</text>
+      <text class="scv-subtitle">{{dict.CHART_HINT || '双指捏合或点按钮缩放, 双击复位'}}</text>
+    </view>
+    <view class="scv-close" bindtap="onClose" hover-class="scv-tool-hover"
+      aria-label="{{dict.CHART_CLOSE || '关闭'}}">✕</view>
   </view>
 
   <!-- 图表本体: 必须是真实的 canvas 节点, 转成图片就没有交互了 -->
@@ -22,7 +31,7 @@
     </view>
   </view>
 
-  <!-- 工具条: 放在左侧竖排, 避开右下角 home indicator 和右上角胶囊按钮 -->
+  <!-- 工具条: 左侧竖排(缩放/复位), 避开右下角 home indicator 与右上角胶囊按钮 -->
   <view class="scv-toolbar">
     <view class="scv-tool-btn" bindtap="onZoomIn" hover-class="scv-tool-hover"
       aria-label="{{dict.CHART_ZOOM_IN || '放大'}}">+</view>
@@ -30,8 +39,6 @@
       aria-label="{{dict.CHART_ZOOM_OUT || '缩小'}}">−</view>
     <view class="scv-tool-btn" bindtap="onReset" hover-class="scv-tool-hover"
       aria-label="{{dict.CHART_RESET || '复位'}}">⟲</view>
-    <view class="scv-tool-btn scv-tool-close" bindtap="onClose" hover-class="scv-tool-hover"
-      aria-label="{{dict.CHART_CLOSE || '关闭'}}">✕</view>
   </view>
 
 </view>
