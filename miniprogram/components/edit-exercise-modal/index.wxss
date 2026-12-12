@@ -396,7 +396,7 @@
         行高 40rpx → 44rpx(375px 屏 20px → 22px);
         多出来的 4rpx 在 .sets-list 的**内部滚动区**里消化 →
         历史块/配置区总高/底部保存按钮的位置全都不动。 */
-  padding: 2rpx 12rpx;
+  padding: 6rpx 12rpx;
   margin-bottom: 12rpx;
   box-sizing: border-box;
 }
