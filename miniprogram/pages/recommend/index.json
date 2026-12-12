@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "GFIT",
+  "navigationBarBackgroundColor": "#000000",
+  "navigationBarTextStyle": "white",
+  "usingComponents": {
+    "recommend-card": "/components/recommend-card/index",
+    "exercise-detail": "/components/exercise-detail/index"
+  }
+}

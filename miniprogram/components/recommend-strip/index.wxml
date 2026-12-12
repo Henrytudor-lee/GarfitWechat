@@ -1,0 +1,86 @@
+<!--components/recommend-strip/index.wxml-->
+<view class="rstrip rstrip-{{theme}}" wx:if="{{visible}}">
+
+  <!-- 标题区 -->
+  <view class="rstrip-head">
+    <view class="rstrip-head-left">
+      <view class="rstrip-title">{{title || t.RECOMMEND_TITLE}}</view>
+      <view class="rstrip-sub" wx:if="{{subtitle}}">{{subtitle}}</view>
+    </view>
+    <view class="rstrip-more" wx:if="{{!loading && !failed}}" bindtap="onMore">
+      <text>{{t.RECOMMEND_MORE || '换一批'}}</text>
+    </view>
+  </view>
+
+  <!-- 加载中 -->
+  <view class="rstrip-state" wx:if="{{loading}}">
+    <text class="rstrip-state-text">{{t.RECOMMEND_LOADING || '加载中…'}}</text>
+  </view>
+
+  <!-- 失败: 给一个重试入口, 绝不白屏 -->
+  <view class="rstrip-state rstrip-state-fail" wx:elif="{{failed}}" bindtap="onRetry">
+    <text class="rstrip-state-text">{{t.RECOMMEND_FAILED || '加载失败, 点这里重试'}}</text>
+  </view>
+
+  <!-- 一条都没有: 也不能是空白 -->
+  <view class="rstrip-state" wx:elif="{{list.length === 0}}" bindtap="onRetry">
+    <text class="rstrip-state-text">{{t.RECOMMEND_EMPTY || '暂时没有更多推荐了'}}</text>
+  </view>
+
+  <!-- 横向滚动卡片 -->
+  <scroll-view class="rstrip-scroll" wx:else scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="rstrip-track">
+      <recommend-card
+        wx:for="{{list}}"
+        wx:key="id"
+        class="rstrip-card"
+        item="{{item}}"
+        locale="{{locale}}"
+        theme="{{theme}}"
+        variant="strip"
+        bind:open="onCardOpen"
+        bind:add="onAdd"
+        bind:dismiss="onDismiss"
+      />
+    </view>
+  </scroll-view>
+
+  <!-- 全部推荐入口 -->
+  <view class="rstrip-foot" wx:if="{{list.length}}" bindtap="onOpenPage">
+    <text class="rstrip-foot-text">{{t.RECOMMEND_OPEN_PAGE || '查看全部'}}</text>
+  </view>
+
+  <!-- 动作详情弹层(演示 + 为什么推荐它) -->
+  <view class="rstrip-mask {{showDetail ? 'show' : ''}}" bindtap="onCloseDetail" catchtouchmove="noop">
+    <view class="rstrip-sheet" catchtap="noop">
+      <view class="rstrip-sheet-head">
+        <text class="rstrip-sheet-title">{{detailItem.title}}</text>
+        <view class="rstrip-sheet-close" bindtap="onCloseDetail">✕</view>
+      </view>
+
+      <scroll-view class="rstrip-sheet-scroll" scroll-y>
+        <exercise-detail
+          variant="pill"
+          exercise="{{detailItem.exercise}}"
+          locale="{{locale}}"
+          theme="{{theme}}"
+          imgPrefix="{{imgPrefix}}"
+          vidPrefix="{{vidPrefix}}"
+        />
+
+        <!-- 为什么推荐这个 -->
+        <view class="rstrip-why" wx:if="{{detailItem.reasonText}}">
+          <view class="rstrip-why-title">{{t.RECOMMEND_WHY || '为什么推荐这个'}}</view>
+          <view class="rstrip-why-line">💡 {{detailItem.reasonText}}</view>
+          <view class="rstrip-why-line rstrip-why-line-2" wx:if="{{detailItem.reasonSecondaryText}}">{{detailItem.reasonSecondaryText}}</view>
+        </view>
+      </scroll-view>
+
+      <view class="rstrip-sheet-actions">
+        <view class="rstrip-btn rstrip-btn-ghost" bindtap="onDismiss">{{t.RECOMMEND_DISMISS || '不感兴趣'}}</view>
+        <view class="rstrip-btn rstrip-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD || '加入训练'}}</view>
+      </view>
+    </view>
+  </view>
+
+</view>

@@ -38,6 +38,16 @@
     {{runningSession ? t.END_TRAINING : t.QUICK_START}}
   </button>
 
+  <!-- 首页推荐: 快速开始按钮正下方; 有训练进行中时隐藏(避免抢注意力 + 不重复推荐已练动作) -->
+  <recommend-strip
+    wx:if="{{!runningSession}}"
+    locale="{{locale}}"
+    theme="{{theme}}"
+    session-id="{{currentSessionId}}"
+    bind:addexercise="onRecommendAddExercise"
+    bind:openpage="onRecommendOpenPage"
+  />
+
   <!-- Floating FAB - Add Exercise -->
   <view class="fab" wx:if="{{runningSession}}" bindtap="openAddModal">
     <text class="fab-icon">+</text>

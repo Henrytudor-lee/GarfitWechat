@@ -1,0 +1,116 @@
+<!--pages/recommend/index.wxml-->
+<view class="rpage rpage-{{theme}}">
+
+  <!-- 头部 -->
+  <view class="rpage-head">
+    <view class="rpage-title">{{title}}</view>
+    <view class="rpage-sub" wx:if="{{subtitle}}">{{subtitle}}</view>
+    <view class="rpage-badges">
+      <text class="rpage-badge">{{strategyLabel}}</text>
+      <text class="rpage-badge" wx:if="{{tier}}">{{tier}}</text>
+    </view>
+  </view>
+
+  <!-- 操作条 -->
+  <view class="rpage-actions">
+    <view class="rpage-btn" bindtap="onMore">{{t.RECOMMEND_MORE || '换一批'}}</view>
+    <view class="rpage-btn" bindtap="onReload">{{t.RETRY || '重试'}}</view>
+  </view>
+
+  <!-- 屏蔽部位(§A8) -->
+  <view class="rpage-parts" wx:if="{{partChips.length}}">
+    <view class="rpage-parts-title">{{t.RECOMMEND_BLOCK_TIP}}</view>
+    <view class="rpage-parts-row">
+      <view
+        wx:for="{{partChips}}"
+        wx:key="id"
+        class="rpage-chip {{item.blocked ? 'is-blocked' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onToggleBlock"
+      >{{item.label}}</view>
+    </view>
+  </view>
+
+  <!-- 状态 -->
+  <view class="rpage-state" wx:if="{{loading}}">
+    <text class="rpage-state-text">{{t.RECOMMEND_LOADING || '加载中…'}}</text>
+  </view>
+  <view class="rpage-state rpage-state-fail" wx:elif="{{failed}}" bindtap="onReload">
+    <text class="rpage-state-text">{{t.RECOMMEND_FAILED || '加载失败, 点这里重试'}}</text>
+  </view>
+  <view class="rpage-state" wx:elif="{{list.length === 0}}" bindtap="onReload">
+    <text class="rpage-state-text">{{t.RECOMMEND_EMPTY || '暂时没有更多推荐了'}}</text>
+  </view>
+
+  <!-- 推荐列表 -->
+  <view class="rpage-list" wx:else>
+    <view class="rpage-item" wx:for="{{list}}" wx:key="id">
+      <recommend-card
+        item="{{item}}"
+        locale="{{locale}}"
+        theme="{{theme}}"
+        variant="list"
+        bind:open="onOpenDetail"
+        bind:add="onAdd"
+        bind:dismiss="onDismiss"
+      />
+
+      <view class="rpage-why-toggle" data-id="{{item.id}}" bindtap="onToggleWhy">
+        <text>{{expandedId === item.id ? (t.RECOMMEND_HIDE_WHY || '收起') : (t.RECOMMEND_WHY || '为什么推荐这个')}}</text>
+      </view>
+
+      <!-- 因子分解明细 -->
+      <view class="rpage-why" wx:if="{{expandedId === item.id}}">
+        <view class="rpage-why-reason" wx:if="{{item.reasonText}}">💡 {{item.reasonText}}</view>
+        <view class="rpage-why-reason rpage-why-reason-2" wx:if="{{item.reasonSecondaryText}}">{{item.reasonSecondaryText}}</view>
+        <view class="rpage-factor" wx:for="{{item.factorRows}}" wx:for-item="f" wx:key="key">
+          <text class="rpage-factor-name">{{f.label}}</text>
+          <view class="rpage-factor-bar">
+            <view class="rpage-factor-fill" style="width: {{f.pct}}%;"></view>
+          </view>
+          <text class="rpage-factor-val">{{f.value}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 动作详情弹层 -->
+  <view class="rpage-mask {{showDetail ? 'show' : ''}}" bindtap="onCloseDetail" catchtouchmove="noop">
+    <view class="rpage-sheet" catchtap="noop">
+      <view class="rpage-sheet-head">
+        <text class="rpage-sheet-title">{{detailItem.title}}</text>
+        <view class="rpage-sheet-close" bindtap="onCloseDetail">✕</view>
+      </view>
+      <scroll-view class="rpage-sheet-scroll" scroll-y>
+        <exercise-detail
+          variant="pill"
+          exercise="{{detailItem.exercise}}"
+          locale="{{locale}}"
+          theme="{{theme}}"
+          imgPrefix="{{imgPrefix}}"
+          vidPrefix="{{vidPrefix}}"
+        />
+        <view class="rpage-why" wx:if="{{detailItem.reasonText}}">
+          <view class="rpage-why-title">{{t.RECOMMEND_WHY || '为什么推荐这个'}}</view>
+          <view class="rpage-why-reason">💡 {{detailItem.reasonText}}</view>
+          <view class="rpage-why-reason rpage-why-reason-2" wx:if="{{detailItem.reasonSecondaryText}}">{{detailItem.reasonSecondaryText}}</view>
+        </view>
+      </scroll-view>
+      <view class="rpage-sheet-actions">
+        <view class="rpage-btn-ghost" bindtap="onDismiss">{{t.RECOMMEND_DISMISS || '不感兴趣'}}</view>
+        <view class="rpage-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD || '加入训练'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 加入训练(全局组件, preselectedExercise 直接喂推荐的动作) -->
+  <add-exercise-modal
+    isOpen="{{showAddModal}}"
+    sessionId="{{sessionId}}"
+    preselectedExercise="{{preselectedExercise}}"
+    theme="{{theme}}"
+    bind:close="onAddModalClose"
+    bind:exerciseadded="onAddModalExerciseAdded"
+  />
+
+</view>

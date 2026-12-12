@@ -1,0 +1,33 @@
+<!--components/recommend-card/index.wxml-->
+<view class="rcard rcard-{{variant}} rcard-{{theme}}" bindtap="onCardTap">
+
+  <view class="rcard-media">
+    <image wx:if="{{item.imageUrl}}" class="rcard-img" src="{{item.imageUrl}}" mode="aspectFill" />
+    <view wx:else class="rcard-img rcard-ph">🏋️</view>
+  </view>
+
+  <view class="rcard-body">
+    <view class="rcard-title">{{item.title}}</view>
+
+    <view class="rcard-tags" wx:if="{{item.tags.length}}">
+      <text wx:for="{{item.tags}}" wx:key="key" class="rcard-chip {{item.kind === 'accent' ? 'is-accent' : ''}}">{{item.text}}</text>
+    </view>
+
+    <!-- 主文案: 必现。后端给的是"真正把这条推上来的那个因子" -->
+    <view class="rcard-reason" wx:if="{{item.reasonText}}">
+      <text class="rcard-reason-icon">💡</text>
+      <text class="rcard-reason-text">{{item.reasonText}}</text>
+    </view>
+
+    <!-- 次文案: 只在列表形态展示(§A6 三档展示强度) -->
+    <view class="rcard-reason rcard-reason-2" wx:if="{{variant === 'list' && item.reasonSecondaryText}}">
+      <text class="rcard-reason-text">{{item.reasonSecondaryText}}</text>
+    </view>
+  </view>
+
+  <view class="rcard-actions" wx:if="{{showActions}}">
+    <view class="rcard-add" catchtap="onAddTap">{{t.RECOMMEND_ADD || '加入训练'}}</view>
+    <view class="rcard-dismiss" catchtap="onDismissTap">✕</view>
+  </view>
+
+</view>

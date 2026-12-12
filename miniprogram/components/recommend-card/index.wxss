@@ -1,0 +1,154 @@
+/* components/recommend-card/index.wxss */
+
+.rcard {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #1c1c1c);
+  border: 1rpx solid var(--card-border, rgba(255, 255, 255, 0.1));
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+/* ── 媒体 ── */
+.rcard-media {
+  width: 100%;
+  background: var(--surface-low, #181818);
+}
+
+.rcard-img {
+  width: 100%;
+  height: 220rpx;
+  display: block;
+}
+
+.rcard-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 56rpx;
+  opacity: 0.45;
+}
+
+/* ── 正文 ── */
+.rcard-body {
+  flex: 1;
+  padding: 16rpx 18rpx 8rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.rcard-title {
+  font-size: 28rpx;
+  font-weight: 800;
+  color: var(--text-primary, #fff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rcard-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.rcard-chip {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary, #a1a1aa);
+}
+
+.rcard-chip.is-accent {
+  background: rgba(204, 242, 0, 0.14);
+  color: var(--primary, #ccf200);
+}
+
+.rcard-day .rcard-chip {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* ── 理由文案 ── */
+.rcard-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6rpx;
+  font-size: 21rpx;
+  line-height: 1.45;
+  color: var(--text-secondary, #a1a1aa);
+  margin-top: 2rpx;
+}
+
+.rcard-reason-icon {
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.rcard-reason-text {
+  flex: 1;
+}
+
+.rcard-reason-2 {
+  color: var(--text-muted, #71717a);
+  font-size: 20rpx;
+}
+
+/* ── 操作 ── */
+.rcard-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 12rpx 18rpx 16rpx;
+}
+
+.rcard-add {
+  flex: 1;
+  text-align: center;
+  font-size: 24rpx;
+  font-weight: 800;
+  padding: 12rpx 0;
+  border-radius: 999rpx;
+  background: var(--primary, #ccf200);
+  color: #10110a;
+}
+
+.rcard-dismiss {
+  width: 56rpx;
+  height: 56rpx;
+  line-height: 52rpx;
+  text-align: center;
+  font-size: 26rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted, #71717a);
+}
+
+.rcard-day .rcard-dismiss {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* ════════════════════════════════════════════
+   strip —— 首页横向卡片(窄)
+   ════════════════════════════════════════════ */
+.rcard-strip {
+  width: 300rpx;
+  flex-shrink: 0;
+}
+
+.rcard-strip .rcard-img {
+  height: 190rpx;
+}
+
+/* ════════════════════════════════════════════
+   list —— 推荐页列表(宽)
+   ════════════════════════════════════════════ */
+.rcard-list {
+  width: 100%;
+}
+
+.rcard-list .rcard-img {
+  height: 300rpx;
+}

@@ -991,6 +991,7 @@ Page({
       preselectedExercise: item,
     });
   },
+
   /**
    * 牛人推荐入口(2026-12-12 新增)
    *
@@ -999,5 +1000,32 @@ Page({
    */
   onProEntryTap() {
     wx.navigateTo({ url: '/pages/pro/index' });
+  },
+
+  // ── 首页推荐区: 加入训练 ──
+  // 推荐条自己取数/渲染, 首页只负责"把动作塞进 add-exercise-modal"。
+  async onRecommendAddExercise(e) {
+    const item = e && e.detail && e.detail.item;
+    if (!item) return;
+    let session = this.data.runningSession || (app.globalData && app.globalData.runningSession);
+    if (!session) {
+      session = await app.ensureRunningSession();
+      if (!session) {
+        wx.showToast({ title: this._t('RECOMMEND_START_FAILED') || '训练开启失败, 请稍后再试', icon: 'none' });
+        return;
+      }
+      this.setData({
+        runningSession: session,
+        currentSessionId: session._id || session.id,
+        exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0',
+      });
+      this._startTimer(session.start_time || new Date().toISOString());
+    }
+    this.setData({ showAddModal: true, preselectedExercise: item.exercise });
+  },
+
+  // ── 首页推荐区: 查看全部推荐 ──
+  onRecommendOpenPage() {
+    wx.navigateTo({ url: '/pages/recommend/index' });
   },
 });
