@@ -1,15 +1,18 @@
 // pages/activity/index.js — 活动页
 //
-// 目前页内只有一个板块: **牛人推荐**(达人列表)。
-// 数据: RPC action=pro.curators → { success, list:[达人], total }
-//
-// 链路: 活动 tab → 牛人推荐板块 → 点某个达人 → pages/pro/curator/index?id=xxx
-//       → 达人档案 + 板块列表 → pages/pro/board/index → 条目详情
-// (curator / board 两层页面是**复用**已有实现, 本页不重写)
+// 页内两个板块:
+//   ① **达人推荐**(训练分享卡片流) —— 一支源视频 = 一次分享
+//      数据: utils/pro-shares.js 的 fetchShares() → { list, total, page, pageSize }
+//      链路: 活动 tab → 达人推荐卡片(整卡可点) → pages/pro/share/index?id=xxx
+//            → 类别折叠面板 → 点动作 → 动作弹框
+//   ② 达人列表(谁在分享) —— RPC action=pro.curators → { success, list:[达人], total }
+//      链路: 活动 tab → 达人 → pages/pro/curator/index?id=xxx
+//      (curator 两层页面是**复用**已有实现, 本页不重写)
 //
 // ⚠️ 本页是**只读**的: 不写库、不提供任何视频下载入口(达人视频只在线播放)。
 const app = getApp();
 const api = require('../../utils/api.js');
+const { fetchShares } = require('../../utils/pro-shares.js');
 
 /** 大数字 → 12.8万 / 3.2亿 */
 function formatCount(n) {
@@ -30,6 +33,15 @@ Page({
     total: 0,
     page: 1,
     hasMore: false,
+    // ── 达人推荐(训练分享) ──
+    sharesLoading: true,
+    sharesError: false,
+    shares: [],
+    shareLead: null,
+    shareRest: [],
+    shareTotal: 0,
+    sharePage: 1,
+    shareHasMore: false,
     locale: 'zh',
     theme: 'night',
     t: {},
@@ -42,6 +54,7 @@ Page({
       t: app.globalData.t || {},
     });
     this.load(true);
+    this.loadShares(true);
   },
 
   onShow() {
@@ -92,11 +105,47 @@ Page({
     }
   },
 
-  /** 触底加载更多 */
+  /**
+   * 达人推荐: 训练分享列表
+   *
+   * 数据走 utils/pro-shares.js 的数据层(现在是同源 mock, 接口有数据后只换那一层)。
+   */
+  async loadShares(reset) {
+    const page = reset ? 1 : this.data.sharePage;
+    this.setData({ sharesLoading: true, sharesError: false });
+    try {
+      const result = await fetchShares({ page, pageSize: PAGE_SIZE });
+      const list = result.list || [];
+      const merged = reset ? list : this.data.shares.concat(list);
+      this.setData({
+        sharesLoading: false,
+        sharesError: false,
+        shares: merged,
+        // 第一条做头条大卡, 其余做行卡
+        shareLead: merged[0] || null,
+        shareRest: merged.slice(1),
+        shareTotal: result.total || 0,
+        sharePage: page,
+        shareHasMore: merged.length < (result.total || 0),
+      });
+    } catch (err) {
+      console.error('[activity] shares load failed', err);
+      this.setData({ sharesLoading: false, sharesError: true });
+    }
+  },
+
+  /** 触底加载更多(达人列表) */
   onReachBottom() {
     if (this.data.loading || !this.data.hasMore) return;
     this.setData({ page: this.data.page + 1 });
     this.load(false);
+  },
+
+  /** 触底加载更多(训练分享) */
+  onReachBottomShare() {
+    if (this.data.sharesLoading || !this.data.shareHasMore) return;
+    this.setData({ sharePage: this.data.sharePage + 1 });
+    this.loadShares(false);
   },
 
   /** 点达人 → 复用已有的达人页(达人档案 + 板块列表) */
@@ -106,8 +155,20 @@ Page({
     wx.navigateTo({ url: `/pages/pro/curator/index?id=${id}` });
   },
 
+  /** 点训练分享卡片(整卡可点) → 训练分享详情页 */
+  onShareTap(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    wx.navigateTo({ url: `/pages/pro/share/index?id=${id}` });
+  },
+
   /** 加载失败后重试 */
   onRetry() {
     this.load(true);
+  },
+
+  /** 训练分享加载失败后重试 */
+  onRetryShare() {
+    this.loadShares(true);
   },
 });

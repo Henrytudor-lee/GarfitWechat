@@ -1,0 +1,356 @@
+{
+  "_note": "生产库 exercises_library 只读快照 · 2026-12-12 · 只含本批 35 个被匹配到的动作",
+  "_capturedAt": "2026-12-12",
+  "rows": [
+    {
+      "id": 61,
+      "name": "Cross-over Lateral Pulldown",
+      "name_zh": "交叉高位下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "01531101-Cable-Cross-over-Lateral-Pulldown_Back_small.png",
+      "video_name": "01531201-Cable-Cross-over-Lateral-Pulldown_Back.mp4"
+    },
+    {
+      "id": 95,
+      "name": "Seated Shoulder Internal Rotation",
+      "name_zh": "坐姿肩部内旋",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "02161101-Cable-Seated-Shoulder-Internal-Rotation_Back_small.png",
+      "video_name": "02161201-Cable-Seated-Shoulder-Internal-Rotation_Back.mp4"
+    },
+    {
+      "id": 112,
+      "name": "Chin-ups",
+      "name_zh": "引体向上",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "02531101-Chin-ups-(narrow-parallel-grip)_Back_small.png",
+      "video_name": "02531201-Chin-ups-(narrow-parallel-grip)_Back.mp4"
+    },
+    {
+      "id": 121,
+      "name": "Bent Over Row",
+      "name_zh": "俯身划船",
+      "body_part_id": "4",
+      "equipment_id": "4",
+      "exercise_type": "weight_reps",
+      "image_name": "02931101-Dumbbell-Bent-Over-Row_Back-FIX_small.png",
+      "video_name": "02931201-Dumbbell-Bent-Over-Row_Back-FIX_.mp4"
+    },
+    {
+      "id": 270,
+      "name": "seated row",
+      "name_zh": "坐姿划船",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "08611101-Cable-seated-row_Back_small.png",
+      "video_name": "08611201-Cable-Seated-Row_Back-FIX_.mp4"
+    },
+    {
+      "id": 336,
+      "name": "Rope Seated Row",
+      "name_zh": "绳索坐姿划船",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "13231101-Cable-Rope-Seated-Row_Back_small.png",
+      "video_name": "13231201-Cable-Rope-Seated-Row_Back_.mp4"
+    },
+    {
+      "id": 338,
+      "name": "Wide Grip Rear Pulldown Behind Neck",
+      "name_zh": "宽距后颈下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "13251101-Cable-Wide-Grip-Rear-Pulldown-Behind-Neck_Back_small.png",
+      "video_name": "13251201-Cable-Wide-Grip-Rear-Pulldown-Behind-Neck_Back.mp4"
+    },
+    {
+      "id": 1667,
+      "name": "Cable Seated Shoulder Internal Rotation",
+      "name_zh": "绳索坐姿肩内旋",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "02161101-Cable-Seated-Shoulder-Internal-Rotation_Back_small.png",
+      "video_name": "02161201-Cable-Seated-Shoulder-Internal-Rotation_Back.mp4"
+    },
+    {
+      "id": 1688,
+      "name": "Cable Straight Arm Pulldown",
+      "name_zh": "绳索直臂下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "02371101-Cable-Straight-Arm-Pulldown-(with-rope)_Back-FIX_small.png",
+      "video_name": "02371201-Cable-Straight-Arm-Pulldown-(with-rope)_Back.mp4"
+    },
+    {
+      "id": 1696,
+      "name": "Cable Underhand Pulldown",
+      "name_zh": "绳索掌心向下下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "02451101-Cable-Underhand-Pulldown_Back_small.png",
+      "video_name": "02451201-Cable-Underhand-Pulldown_Back.mp4"
+    },
+    {
+      "id": 2030,
+      "name": "Lever Front Pulldown",
+      "name_zh": "高位下拉",
+      "body_part_id": "4",
+      "equipment_id": "6",
+      "exercise_type": "weight_reps",
+      "image_name": "05791101-Lever-Front-Pulldown_Back_small.png",
+      "video_name": "05791201-Lever-Front-Pulldown_Back.mp4"
+    },
+    {
+      "id": 2057,
+      "name": "Lever T bar Row",
+      "name_zh": "坐姿臂伸展",
+      "body_part_id": "4",
+      "equipment_id": "6",
+      "exercise_type": "weight_reps",
+      "image_name": "06061101-Lever-T-bar-Row-(plate-loaded)_Back-AFIX_small.png",
+      "video_name": "06061201-Lever-T-bar-Row-(plate-loaded)_Back.mp4"
+    },
+    {
+      "id": 3089,
+      "name": "Side Lat Stretch",
+      "name_zh": "侧背阔肌拉伸",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "18021101-Side-Lat-Stretch_Back_small.png",
+      "video_name": "18021201-Side-Lat-Stretch_Back_.mp4"
+    },
+    {
+      "id": 3100,
+      "name": "Standing Back Rotation Stretch",
+      "name_zh": "站立背部旋转拉伸",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "18131101-Standing-Back-Rotation-Stretch_Back_small.png",
+      "video_name": "18131201-Standing-Back-Rotation-Stretch_Back.mp4"
+    },
+    {
+      "id": 3487,
+      "name": "Cable Bar Lateral Pulldown",
+      "name_zh": "宽握高位下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "22471101-Cable-Bar-Lateral-Pulldown-(female)_Back_small.png",
+      "video_name": "22471201-Cable-Bar-Lateral-Pulldown-(female)_Back.mp4"
+    },
+    {
+      "id": 3721,
+      "name": "Dumbbell Bent Over Row",
+      "name_zh": "哑铃单臂划船",
+      "body_part_id": "4",
+      "equipment_id": "4",
+      "exercise_type": "weight_reps",
+      "image_name": "24821101-Dumbbell-Bent-Over-Row-(female)_Back_small.png",
+      "video_name": "24821201-Dumbbell-Bent-Over-Row-(female)_Back.mp4"
+    },
+    {
+      "id": 4178,
+      "name": "Prone Single Arm Trap Raise",
+      "name_zh": "俯卧单臂三角肌后束提升",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "29401101-Prone-Single-Arm-Trap-Raise_Back_small.png",
+      "video_name": "29401201-Prone-Single-Arm-Trap-Raise_Back.mp4"
+    },
+    {
+      "id": 4183,
+      "name": "Scapular Slide Back to Wall",
+      "name_zh": "肩胛骨滑动至墙",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "29451101-Scapular-Slide-Back-to-Wall_Back_small.png",
+      "video_name": "29451201-Scapular-Slide-Back-to-Wall_Back_.mp4"
+    },
+    {
+      "id": 4184,
+      "name": "Single Arm Scapula Push up",
+      "name_zh": "单臂肩胛撑",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "29461101-Single-Arm-Scapula-Push-up_Scapula_small.png",
+      "video_name": "29461201-Single-Arm-Scapula-Push-up_Back_.mp4"
+    },
+    {
+      "id": 4187,
+      "name": "Roll Lat Foam Rolling",
+      "name_zh": "背阔肌泡沫轴滚动",
+      "body_part_id": "4",
+      "equipment_id": "20",
+      "exercise_type": "weight_reps",
+      "image_name": "29491101-Roll-Lat-Foam-Rolling_Back_small.png",
+      "video_name": "29491201-Roll-Lat-Foam-Rolling_Back_.mp4"
+    },
+    {
+      "id": 4199,
+      "name": "Plank Push-Up Row",
+      "name_zh": "平板支撑推举划船",
+      "body_part_id": "4,2",
+      "equipment_id": "4",
+      "exercise_type": "weight_reps",
+      "image_name": "29611101-Plank-Push-Up-Row_HIIT_small.png",
+      "video_name": "29611201-Push-up-Row.mp4"
+    },
+    {
+      "id": 4289,
+      "name": "Cable Incline Pushdown",
+      "name_zh": "绳索上斜下压",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "30511101-Cable-Incline-Pushdown-(female)_Back_small.png",
+      "video_name": "30511201-Cable-Incline-Pushdown-(female)_Back_.mp4"
+    },
+    {
+      "id": 4301,
+      "name": "Cable Seated High Row",
+      "name_zh": "绳索高把坐姿划船",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "30631101-Cable-Seated-High-Row-(V-bar)-(female)_Back_small.png",
+      "video_name": "30631201-Cable-Seated-High-Row-(V-bar)-(female)_Back.mp4"
+    },
+    {
+      "id": 4317,
+      "name": "Dumbbell lying external shoulder rotation",
+      "name_zh": "哑铃仰卧肩外旋",
+      "body_part_id": "4",
+      "equipment_id": "4",
+      "exercise_type": "weight_reps",
+      "image_name": "30791101-Dumbbell-lying-external-shoulder-rotation-(female)_Back_small.png",
+      "video_name": "30791201-Dumbbell-Lying-External-Shoulder-Rotation-(female).mp4"
+    },
+    {
+      "id": 4367,
+      "name": "Scapula Retraction Protraction",
+      "name_zh": "肩胛骨回缩前伸",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "31291101-Scapula-Retraction-Protraction_small.png",
+      "video_name": "31291201-Scapula-Retraction-Protraction.mp4"
+    },
+    {
+      "id": 4793,
+      "name": "Cable One Arm Pulldown",
+      "name_zh": "绳索单臂下拉",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "35631101-Cable-One-Arm-Pulldown_Back_small.png",
+      "video_name": "35631201-Cable-One-Arm-Pulldown_Back_.mp4"
+    },
+    {
+      "id": 4845,
+      "name": "Reverse Grip Machine Lat Pulldown",
+      "name_zh": "反握高位下拉",
+      "body_part_id": "4",
+      "equipment_id": "6",
+      "exercise_type": "weight_reps",
+      "image_name": "36151101-Reverse-Grip-Machine-Lat-Pulldown-(female)_Back_small.png",
+      "video_name": "36151201-Reverse-Grip-Machine-Lat-Pulldown-(female)_Back.mp4"
+    },
+    {
+      "id": 5537,
+      "name": "Barbell Pullover",
+      "name_zh": "杠铃划船",
+      "body_part_id": "4",
+      "equipment_id": "1",
+      "exercise_type": "weight_reps",
+      "image_name": "43391101-Barbell-Pullover_Back_small.png",
+      "video_name": "43391201-Barbell-Pullover_Back_.mp4"
+    },
+    {
+      "id": 5685,
+      "name": "Roll Ball Latissimus Dorsi",
+      "name_zh": "滚球背阔肌",
+      "body_part_id": "4",
+      "equipment_id": "21",
+      "exercise_type": "weight_reps",
+      "image_name": "44931101-Roll-Ball-Latissimus-Dorsi_Back_small.png",
+      "video_name": null
+    },
+    {
+      "id": 27373,
+      "name": "Foam Roll Serratus Wall Slide",
+      "name_zh": "泡沫轴前锯肌墙滑",
+      "body_part_id": "4",
+      "equipment_id": "20",
+      "exercise_type": "duration",
+      "image_name": "50271101-Foam-Roll-Serratus-Wall-Slide_Back_small.png",
+      "video_name": "50271201-Foam-Roll-Serratus-Wall-Slide_Back_.mp4"
+    },
+    {
+      "id": 28129,
+      "name": "Seated Rhomboid Stretch (male)",
+      "name_zh": "坐姿菱形肌伸展（男性）",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "duration",
+      "image_name": "67741101-Seated-Rhomboid-Stretch-(male)_Back_small.png",
+      "video_name": "67741201-Seated-Rhomboid-Stretch-(male)_Back_.mp4"
+    },
+    {
+      "id": 28171,
+      "name": "Sitting Scapular Adduction (male)",
+      "name_zh": "坐姿肩胛骨内收（男性）",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "69131101-Sitting-Scapular-Adduction-(male)_Back_small.png",
+      "video_name": "69131201-Sitting-Scapular-Adduction-(male)_Back_.mp4"
+    },
+    {
+      "id": 47321,
+      "name": "Lying Reverse Push-up",
+      "name_zh": "仰卧反向俯卧撑",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "64581201-Lying-Reverse-Push-up-(male)_Back__GREEN.png",
+      "video_name": "64581201-Lying-Reverse-Push-up-(male)_Back_.mp4"
+    },
+    {
+      "id": 47656,
+      "name": "Cable Seated Single Arm Row",
+      "name_zh": "固定器械坐姿单臂划船",
+      "body_part_id": "4",
+      "equipment_id": "3",
+      "exercise_type": "weight_reps",
+      "image_name": "70591201-Cable-Seated-Single-Arm-Row-(female)_Back_GREEN.png",
+      "video_name": "70591201-Cable-Seated-Single-Arm-Row-(female)_Back_.mp4"
+    },
+    {
+      "id": 47808,
+      "name": "Kneeling Upper Back Rotation",
+      "name_zh": "跪姿上背部旋转",
+      "body_part_id": "4",
+      "equipment_id": "2",
+      "exercise_type": "weight_reps",
+      "image_name": "73141201-Kneeling-Upper-Back-Rotation-(female)_Back_GREEN.png",
+      "video_name": "73141201-Kneeling-Upper-Back-Rotation-(female)_Back_.mp4"
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+<!--components/pro-action-sheet/index.wxml —— 达人推荐「动作弹框」
+     三块: ① 达人视频 ② 达人的训练要点 ③ 我们动作库的动作卡 + 开始训练
+     ⚠️ 达人视频只在线播放(自有域名代理), **没有下载入口**
+     ⚠️ 界面不出现任何置信度标签; 未匹配一律用弱化文字「暂无匹配动作」 -->
+<view class="sheet-mask pas-root {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}" bindtap="onClose">
+  <view class="sheet" catchtap="noop" catchtouchmove="noop" style="{{sheetStyle}}">
+
+    <view class="sheet-handle"></view>
+
+    <!-- 头部: 达人 + 关闭 -->
+    <view class="sheet-bar">
+      <view class="sheet-by">
+        <view class="sheet-avatar">
+          <image wx:if="{{curatorAvatar}}" src="{{curatorAvatar}}" mode="aspectFill" />
+          <text wx:else>🙋</text>
+        </view>
+        <view class="sheet-by-name">{{curatorName}}</view>
+        <view class="sheet-plat" wx:if="{{platformText}}">{{platformText}}</view>
+      </view>
+      <view class="sheet-close" bindtap="onClose">✕</view>
+    </view>
+
+    <!-- 动作名(达人侧叫法) + 来源 -->
+    <view class="sheet-title">{{title}}</view>
+    <view class="sheet-src" wx:if="{{sourceTimeText || durationText}}">
+      <text wx:if="{{sourceTimeText}}">{{sourceTimeText}}</text>
+      <text wx:if="{{sourceTimeText && durationText}}" class="dot">·</text>
+      <text wx:if="{{durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{durationText}}</text>
+    </view>
+
+    <!-- ① 达人视频(只播放, 不下载) -->
+    <view class="mod-video">
+      <video
+        wx:if="{{playUrl && !videoError}}"
+        class="pro-video"
+        src="{{playUrl}}"
+        poster="{{thumbUrl}}"
+        controls
+        object-fit="contain"
+        show-center-play-btn
+        show-fullscreen-btn
+        enable-progress-gesture
+        binderror="onVideoError"
+      />
+      <view wx:elif="{{videoError}}" class="video-fallback">
+        <view class="video-fallback-icon">⚠️</view>
+        <view class="video-fallback-text">{{t.PRO_VIDEO_ERROR || '视频加载失败'}}</view>
+      </view>
+      <view wx:else class="video-cover">
+        <image wx:if="{{thumbUrl}}" src="{{thumbUrl}}" mode="aspectFill" />
+        <view class="mv-play">▶</view>
+        <view class="mv-stamp">{{t.PRO_SHARE_VIDEO_COVER || '来源视频封面'}}</view>
+      </view>
+    </view>
+
+    <!-- ② 达人的训练要点 -->
+    <view class="mod-block">
+      <view class="mb-t">{{t.PRO_SHARE_GUIDE_TITLE || '达人的训练要点'}}</view>
+      <view class="gd-text" wx:if="{{hasGuide}}">{{guideText}}</view>
+      <view class="gd-text is-empty" wx:else>{{t.PRO_SHARE_NO_GUIDE || '暂无指导'}}</view>
+    </view>
+
+    <!-- ③ 我们动作库的动作(未匹配也照样显示这一块) -->
+    <view class="mod-block">
+      <view class="mb-t">{{t.PRO_SHARE_LIB_TITLE || '我们动作库的动作'}}</view>
+      <view class="lib-card {{hasMatch ? '' : 'is-none'}}">
+        <view class="lib-top">
+          <view class="lib-thumb">
+            <image wx:if="{{hasMatch && libImageUrl}}" src="{{libImageUrl}}" mode="aspectFill" />
+            <text wx:else class="is-empty">—</text>
+          </view>
+          <view class="lib-main">
+            <view class="lib-name" wx:if="{{hasMatch}}">{{nameZh}}</view>
+            <view class="lib-name" wx:else>{{t.PRO_SHARE_NO_MATCH || '暂无匹配动作'}}</view>
+            <view class="lib-en" wx:if="{{hasMatch}}">{{nameEn}}</view>
+            <view class="lib-en" wx:else>{{t.PRO_SHARE_NO_MATCH_HINT || '该分享动作没有匹配到我们动作库里的条目'}}</view>
+            <view class="lib-tags" wx:if="{{hasMatch}}">
+              <text class="lt lt-bp" wx:if="{{bodyPartText}}">{{bodyPartText}}</text>
+              <text class="lt lt-eq" wx:if="{{equipText}}">{{equipText}}</text>
+              <text class="lt lt-id">id={{matchedExerciseId}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="lib-foot">
+          <view class="lib-tip" wx:if="{{hasMatch}}">{{t.PRO_SHARE_LIB_TIP || '已匹配到我们动作库 · 点「开始训练」直接开练'}}</view>
+          <view class="lib-tip" wx:else>{{t.PRO_SHARE_NO_MATCH_TIP || '没有库内动作就没法直接开练'}}</view>
+          <view class="pa-btn {{hasMatch ? '' : 'is-disabled'}}" bindtap="onStartTraining">
+            {{t.PRO_SHARE_START || '开始训练'}}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 署名 -->
+    <view class="sheet-attr" wx:if="{{attributionText}}">{{attributionText}}</view>
+  </view>
+</view>

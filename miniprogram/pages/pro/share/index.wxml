@@ -1,0 +1,128 @@
+<!--pages/pro/share/index.wxml — 训练分享详情页
+     头部: 达人信息 + 主题 + 概览
+     下面: 按功能类别分组的折叠面板(默认只展开第一个) → 点动作开弹框 -->
+<view class="page {{theme === 'day' ? 'theme-day' : 'theme-night'}}">
+
+  <!-- 加载中 / 失败 -->
+  <view class="state-box" wx:if="{{loadError}}">
+    <view class="state-icon">📡</view>
+    <view class="state-title">{{t.LOAD_FAILED_HINT || '加载失败'}}</view>
+    <view class="state-btn" bindtap="onRetry">{{t.RETRY || '重试'}}</view>
+  </view>
+  <view class="state-box" wx:elif="{{loading}}">
+    <view class="state-title">{{t.LOADING || '加载中...'}}</view>
+  </view>
+
+  <block wx:else>
+    <!-- ══ 头部概览 ══ -->
+    <view class="sh-head" wx:if="{{share}}">
+      <view class="sh-cover">
+        <image wx:if="{{share.coverUrl}}" src="{{share.coverUrl}}" mode="aspectFill" />
+        <view class="sh-dur" wx:if="{{share.durationText}}">{{share.durationText}}</view>
+        <view class="sh-play">▶</view>
+      </view>
+
+      <view class="sh-who">
+        <view class="sh-avatar">
+          <image wx:if="{{share.curator.avatarUrl}}" src="{{share.curator.avatarUrl}}" mode="aspectFill" />
+          <text wx:else>🙋</text>
+        </view>
+        <view class="sh-who-main">
+          <view class="sh-name">{{share.curator.name}}</view>
+          <view class="sh-meta">
+            <text wx:if="{{share.curator.platformLabel}}">{{share.curator.platformLabel}}</text>
+            <text wx:if="{{share.curator.platformLabel}}" class="dot">·</text>
+            <text>{{t.PRO_FOLLOWERS || '粉丝'}} {{followerText}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="sh-title">{{share.title}}</view>
+      <view class="sh-sub">{{share.curator.name}} · {{t.PRO_SHARE_SUB || '本次训练分享'}}</view>
+
+      <view class="sh-stat">
+        <view class="shs"><text class="shs-b">{{share.itemCount}}</text>{{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</view>
+        <view class="shs"><text class="shs-b">{{groups.length}}</text>{{t.PRO_SHARE_GROUP_UNIT || '个类别'}}</view>
+        <view class="shs" wx:if="{{share.durationText}}"><text class="shs-b">{{share.durationText}}</text>{{t.PRO_SHARE_DURATION_UNIT || '时长'}}</view>
+      </view>
+
+      <view class="sh-src">
+        <view class="sh-src-t">{{t.PRO_SHARE_SOURCE_VIDEO || '来源视频'}}</view>
+        <view class="sh-vid">{{share.sourceVideoId}}</view>
+      </view>
+    </view>
+
+    <!-- ══ 类别面板 ══ -->
+    <view class="section">
+      <view class="section-header">
+        <view class="section-title">{{t.PRO_SHARE_ACTIONS_TITLE || '这次训练的动作'}}</view>
+        <view class="section-sub">
+          {{t.PRO_SHARE_ACTIONS_SUB || '这一支视频里的动作，按功能类别分组 · 默认只展开第一个面板'}}
+        </view>
+      </view>
+
+      <view
+        class="acc-panel {{item.open ? 'is-open' : ''}}"
+        wx:for="{{groups}}"
+        wx:for-item="item"
+        wx:for-index="groupIndex"
+        wx:key="key"
+      >
+        <view class="acc-head" bindtap="onGroupTap" data-key="{{item.key}}">
+          <text class="acc-caret">›</text>
+          <text class="acc-name">{{item.title}}</text>
+          <text class="acc-n">{{item.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</text>
+        </view>
+
+        <view class="acc-body" wx:if="{{item.open}}">
+          <view
+            class="act-row"
+            wx:for="{{item.items}}"
+            wx:for-item="it"
+            wx:for-index="itemIndex"
+            wx:key="id"
+            bindtap="onItemTap"
+            data-group-index="{{groupIndex}}"
+            data-item-index="{{itemIndex}}"
+          >
+            <view class="ar-time" wx:if="{{it.sourceTimeText}}">{{it.sourceTimeText}}</view>
+            <view class="ar-main">
+              <view class="ar-title">{{it.title}}</view>
+              <view class="ar-librow">
+                <!-- 已匹配 → 库内动作名;  未匹配 → 弱化文字, 不做徽标 -->
+                <text class="ar-lib" wx:if="{{it.matched}}">{{it.nameZh}}</text>
+                <text class="ar-lib is-none" wx:else>{{t.PRO_SHARE_NO_MATCH || '暂无匹配动作'}}</text>
+              </view>
+            </view>
+            <text class="ar-chev">›</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="state-box" wx:if="{{groups.length === 0}}">
+        <view class="state-icon">🏅</view>
+        <view class="state-title">{{t.PRO_SHARE_EMPTY || '这次训练还没有动作'}}</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ══ 动作弹框(达人视频 + 训练要点 + 库内动作卡 + 开始训练) ══ -->
+  <pro-action-sheet
+    isOpen="{{sheetOpen}}"
+    item="{{sheetItem}}"
+    curator="{{share.curator}}"
+    theme="{{theme}}"
+    bind:close="onSheetClose"
+    bind:starttraining="onStartTraining"
+  />
+
+  <!-- 复用现有"添加动作"弹层: 填重量/次数 → exercise.add -->
+  <add-exercise-modal
+    isOpen="{{showAddModal}}"
+    sessionId="{{sessionId}}"
+    preselectedExercise="{{preselectedExercise}}"
+    theme="{{theme}}"
+    bind:close="onAddModalClose"
+    bind:exerciseadded="onAddModalExerciseAdded"
+  />
+</view>

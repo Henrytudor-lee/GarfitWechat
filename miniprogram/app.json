@@ -12,7 +12,8 @@
     "pages/guide/index",
     "pages/pro/index",
     "pages/pro/curator/index",
-    "pages/pro/board/index"
+    "pages/pro/board/index",
+    "pages/pro/share/index"
   ],
   "window": {
     "backgroundColor": "#131313",

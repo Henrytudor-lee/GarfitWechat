@@ -1,4 +1,6 @@
-<!--pages/activity/index.wxml — 活动页(目前只有「牛人推荐」板块)-->
+<!--pages/activity/index.wxml — 活动页
+     ① 达人推荐(训练分享卡片流, 整卡可点) → pages/pro/share/index
+     ② 达人列表 → pages/pro/curator/index -->
 <view class="page {{theme === 'day' ? 'theme-day' : 'theme-night'}}">
 
   <!-- Top App Bar -->
@@ -10,11 +12,111 @@
     <view class="page-subtitle-text">{{t.ACTIVITY_PAGE_SUB || '活动精选 · 社区内容'}}</view>
   </view>
 
-  <!-- 板块: 牛人推荐 -->
+  <!-- ══ 板块: 达人推荐(训练分享卡片) ══ -->
   <view class="section">
     <view class="section-header">
-      <view class="section-title">{{t.ACTIVITY_BOARD_PRO || '牛人推荐'}}</view>
-      <view class="section-sub">{{t.ACTIVITY_BOARD_PRO_SUB || '达人推荐的动作，看完直接记进训练'}}</view>
+      <view class="section-title">{{t.ACTIVITY_BOARD_PRO || '达人推荐'}}</view>
+      <view class="section-sub">{{t.ACTIVITY_BOARD_PRO_SUB || '看见达人怎么练 · 一支视频就是一次训练分享'}}</view>
+    </view>
+
+    <!-- 加载中 -->
+    <view class="state-box" wx:if="{{sharesLoading && shares.length === 0}}">
+      <view class="state-title">{{t.ACTIVITY_LOADING || '加载中…'}}</view>
+    </view>
+
+    <!-- 加载失败(可重试) -->
+    <view class="state-box" wx:elif="{{sharesError && shares.length === 0}}">
+      <view class="state-icon">📡</view>
+      <view class="state-title">{{t.ACTIVITY_SHARE_FAILED || '训练分享加载失败，点这里重试'}}</view>
+      <view class="state-btn" bindtap="onRetryShare">{{t.ACTIVITY_RETRY || '重试'}}</view>
+    </view>
+
+    <!-- 空态 -->
+    <view class="state-box" wx:elif="{{shares.length === 0}}">
+      <view class="state-icon">🏅</view>
+      <view class="state-title">{{t.ACTIVITY_SHARE_EMPTY || '暂时还没有训练分享'}}</view>
+      <view class="state-hint">{{t.ACTIVITY_EMPTY_HINT || '有新内容时会第一时间更新'}}</view>
+    </view>
+
+    <block wx:else>
+      <!-- 头条: 大卡 -->
+      <view class="share-card" bindtap="onShareTap" data-id="{{shareLead.id}}">
+        <view class="share-cover">
+          <image wx:if="{{shareLead.coverUrl}}" src="{{shareLead.coverUrl}}" mode="aspectFill" />
+          <view class="share-dur" wx:if="{{shareLead.durationText}}">{{shareLead.durationText}}</view>
+          <view class="share-play">▶</view>
+        </view>
+        <view class="share-body">
+          <view class="share-who">
+            <view class="share-avatar">
+              <image wx:if="{{shareLead.curator.avatarUrl}}" src="{{shareLead.curator.avatarUrl}}" mode="aspectFill" />
+              <text wx:else>🙋</text>
+            </view>
+            <text class="share-name">{{shareLead.curator.name}}</text>
+            <text class="share-plat" wx:if="{{shareLead.curator.platformLabel}}">{{shareLead.curator.platformLabel}}</text>
+          </view>
+          <view class="share-title">{{shareLead.title}}</view>
+          <view class="share-meta">
+            <text wx:if="{{shareLead.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{shareLead.durationText}}</text>
+            <text wx:if="{{shareLead.durationText}}" class="dot">·</text>
+            <text>{{shareLead.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</text>
+          </view>
+          <view class="share-chips">
+            <text class="share-chip" wx:for="{{shareLead.categories}}" wx:for-item="c" wx:key="key">
+              {{c.title}} <text class="share-chip-n">{{c.itemCount}}</text>
+            </text>
+          </view>
+          <view class="share-go">{{t.PRO_SHARE_GO || '看这次训练'}} <text class="share-arrow">›</text></view>
+        </view>
+      </view>
+
+      <!-- 其余: 行卡 -->
+      <view
+        class="share-row"
+        wx:for="{{shareRest}}"
+        wx:key="id"
+        bindtap="onShareTap"
+        data-id="{{item.id}}"
+      >
+        <view class="share-row-cover">
+          <image wx:if="{{item.coverUrl}}" src="{{item.coverUrl}}" mode="aspectFill" />
+          <view class="share-row-dur" wx:if="{{item.durationText}}">{{item.durationText}}</view>
+        </view>
+        <view class="share-row-main">
+          <view class="share-row-who">
+            <view class="share-row-avatar">
+              <image wx:if="{{item.curator.avatarUrl}}" src="{{item.curator.avatarUrl}}" mode="aspectFill" />
+              <text wx:else>🙋</text>
+            </view>
+            <text class="share-row-name">{{item.curator.name}}</text>
+            <text class="share-plat" wx:if="{{item.curator.platformLabel}}">{{item.curator.platformLabel}}</text>
+          </view>
+          <view class="share-row-title">{{item.title}}</view>
+          <view class="share-row-meta">
+            <text wx:if="{{item.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{item.durationText}}</text>
+            <text wx:if="{{item.durationText}}" class="dot">·</text>
+            <text>{{item.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</text>
+          </view>
+          <view class="share-chips">
+            <text class="share-chip" wx:for="{{item.categories}}" wx:for-item="c" wx:key="key">
+              {{c.title}} <text class="share-chip-n">{{c.itemCount}}</text>
+            </text>
+          </view>
+        </view>
+        <text class="share-arrow">›</text>
+      </view>
+
+      <!-- 列表尾部 -->
+      <view class="load-more" wx:if="{{sharesLoading}}">{{t.ACTIVITY_LOADING || '加载中…'}}</view>
+      <view class="load-more" wx:elif="{{!shareHasMore}}">{{t.ACTIVITY_NO_MORE || '没有更多了'}}</view>
+    </block>
+  </view>
+
+  <!-- ══ 板块: 达人列表 ══ -->
+  <view class="section">
+    <view class="section-header">
+      <view class="section-title">{{t.ACTIVITY_CURATORS || '达人'}}</view>
+      <view class="section-sub">{{t.ACTIVITY_CURATORS_SUB || '正在分享训练的达人'}}</view>
     </view>
 
     <!-- 加载中 -->
@@ -25,14 +127,14 @@
     <!-- 加载失败(可重试) -->
     <view class="state-box" wx:elif="{{loadError && curators.length === 0}}">
       <view class="state-icon">📡</view>
-      <view class="state-title">{{t.ACTIVITY_FAILED || '牛人推荐加载失败，点这里重试'}}</view>
+      <view class="state-title">{{t.ACTIVITY_FAILED || '达人推荐加载失败，点这里重试'}}</view>
       <view class="state-btn" bindtap="onRetry">{{t.ACTIVITY_RETRY || '重试'}}</view>
     </view>
 
     <!-- 空态 -->
     <view class="state-box" wx:elif="{{curators.length === 0}}">
       <view class="state-icon">🏅</view>
-      <view class="state-title">{{t.ACTIVITY_EMPTY || '暂时还没有牛人推荐内容'}}</view>
+      <view class="state-title">{{t.ACTIVITY_EMPTY || '暂时还没有达人推荐内容'}}</view>
       <view class="state-hint">{{t.ACTIVITY_EMPTY_HINT || '有新内容时会第一时间更新'}}</view>
     </view>
 
