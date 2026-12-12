@@ -192,6 +192,9 @@
         </view>
       </view>
 
+      <!-- ⚠️ 2026-12-12: 删除改成**真的从 sets 里摘掉**(见 index.js 的 deleteSet),
+           所以这里没有"已删除"的行, 左侧编号 {{index + 1}} 天然连续。
+           之前是打 deleted 标记 + CSS 隐藏 → 数组下标不连续 → 编号跳号。 -->
       <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
 
         <!-- 编号: 圆点包在 cell 里(cell 定列宽, 圆点自己保持正圆) -->

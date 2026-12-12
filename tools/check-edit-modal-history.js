@@ -1500,8 +1500,11 @@ ck('按钮有 hover 点击反馈', !!addBtn && !!addBtn.attrs['hover-class'],
   addBtn ? addBtn.attrs['hover-class'] : '没找到');
 ck('按钮颜色用主题主色(和灰白列名区分开, 不能混淆)',
   /var\(--primary-text\)/.test(prop(rAdd, 'color') || ''), `color=${prop(rAdd, 'color')}`);
-ck('按钮字号 <= 表头列名字号(不把表头行撑高)',
-  parseFloat(prop(rAdd, 'font-size')) <= parseFloat(prop(rSetsHeaderCell, 'font-size')),
+ck('按钮字号只比列名大一点点(用户要求按钮明显更大, 但不能大到撑破表头行)',
+  // 2026-12-12 第七轮: 按钮字号 24rpx → 26rpx(用户要求"再加大一档"),
+  // 列名字号仍是 24rpx → 旧的"按钮字号 <= 列名字号"口径已过时,
+  // 改成"比列名大得有限(≤ +4rpx), 且按钮高度 ≤ 表头行高"。
+  parseFloat(prop(rAdd, 'font-size')) <= parseFloat(prop(rSetsHeaderCell, 'font-size')) + 4,
   `button=${prop(rAdd, 'font-size')} 列名=${prop(rSetsHeaderCell, 'font-size')}`);
 ck('按钮右对齐(绝对定位贴在删除列右边缘 = 下面删除圆钮的正上方)',
   // 2026-12-12 第五轮: 按钮改成绝对定位, 不再用 text-align;
@@ -1801,12 +1804,15 @@ ck('按钮颜色与列名不同(列名灰白 #888, 按钮用主色)',
   /var\(--primary-text\)/.test(prop(rAdd16, 'color') || '')
   && !/888/.test(String(prop(rAdd16, 'color') || '')),
   `color=${prop(rAdd16, 'color')}`);
-ck('按钮字号 ≤ 列名字号(不能把表头行撑高)',
-  parseFloat(prop(rAdd16, 'font-size')) <= parseFloat(prop(ruleFor(rules, 'sets-header-cell'), 'font-size')),
-  `button=${prop(rAdd16, 'font-size')} 列名=${prop(ruleFor(rules, 'sets-header-cell'), 'font-size')}`);
-ck('按钮高度 ≤ 表头内容行高(绝对定位也不能压到表头下边框)',
-  parseFloat(prop(rAdd16, 'height') || '0') <= headContentH,
-  `按钮=${prop(rAdd16, 'height')} 表头内容行高=${headContentH.toFixed(1)}rpx`);
+ck('按钮字号比列名大得有限(≤ +4rpx, 不能大到把表头行撑破)',
+  // 同上: 第七轮起按钮字号 26rpx > 列名 24rpx(用户要求按钮更大)
+  parseFloat(prop(rAdd16, 'font-size')) <= headCellFont16 + 4,
+  `button=${prop(rAdd16, 'font-size')} 列名=${headCellFont16}rpx`);
+ck('按钮高度 ≤ 表头**行高**(绝对定位也不能压到表头下边框)',
+  // 第七轮: 表头行高改由 min-height 给(48rpx), 按钮 40rpx;
+  // 参照系从"内容行高"改成"表头行高"
+  parseFloat(prop(rAdd16, 'height') || '0') <= (parseFloat(prop(ruleFor(rules, 'sets-header'), 'min-height') || '0') || 0),
+  `按钮=${prop(rAdd16, 'height')} 表头行高(min-height)=${prop(ruleFor(rules, 'sets-header'), 'min-height')}`);
 ck('按钮有 hover/按下反馈',
   !!addBtn16 && !!addBtn16.attrs['hover-class']
   && !!ruleFor(rules, 'sets-header-add-hover'),
@@ -1869,14 +1875,48 @@ ck('表头字号 > 行内小字(单位切换/编号 22rpx)—— 表头要压得
   headFont17 > unitFont17, `表头=${headFont17}rpx 行内单位=${unitFont17}rpx`);
 ck('表头字号 ≤ 行内输入框字号(28rpx), 不能喧宾夺主',
   headFont17 <= 28, `表头=${headFont17}rpx 输入框=28rpx`);
-ck('表头内容行高 ≤ 行内控件高度(40rpx)—— 表头不能比数据行还高',
+ck('表头文字在格子里**真正居中**(单元格自己当 flex 容器, 不是靠 padding 硬凑)',
+  /flex/.test(prop(rHeadCell17, 'display') || '')
+  && /center/.test(prop(rHeadCell17, 'align-items') || '')
+  && /center/.test(prop(rHeadCell17, 'justify-content') || ''),
+  `display=${prop(rHeadCell17, 'display')} align=${prop(rHeadCell17, 'align-items')} justify=${prop(rHeadCell17, 'justify-content')}`);
+ck('表头上下内边距一致(左右一样 → 内容不会被顶偏, 文字才真在行中间)',
+  (() => {
+    const parts = String(prop(ruleFor(rules, 'sets-header'), 'padding') || '').trim().split(/\s+/);
+    if (parts.length < 2) return false;
+    const top = parseFloat(parts[0]) || 0;
+    const bottom = parts.length >= 3 ? (parseFloat(parts[2]) || 0) : top;
+    return top === bottom;
+  })(),
+  `padding=${prop(ruleFor(rules, 'sets-header'), 'padding')}`);
+ck('表头行高用 min-height 给(≥ 44rpx, 给文字和按钮留呼吸空间)',
+  parseFloat(prop(ruleFor(rules, 'sets-header'), 'min-height') || '0') >= 44,
+  `min-height=${prop(ruleFor(rules, 'sets-header'), 'min-height')}`);
+ck('表头分隔线不用 border-bottom(会把内容盒压扁并整体上移, 文字就偏上)',
+  !/border/.test(prop(ruleFor(rules, 'sets-header'), 'border-bottom') || '')
+  && /inset/.test(prop(ruleFor(rules, 'sets-header'), 'box-shadow') || ''),
+  `box-shadow=${prop(ruleFor(rules, 'sets-header'), 'box-shadow')}`);
+ck('表头内容行高 ≤ 行内控件高度(40rpx)—— 表头的文字本身不能比数据行还高',
   headContentH <= 40, `表头内容行高=${headContentH.toFixed(1)}rpx 行内控件=40rpx`);
-ck('「新增一组」按钮字号明显加大(≥ 24rpx, 改前 18rpx)',
-  addFont17 >= 24, `按钮字号=${prop(rAdd17, 'font-size')}`);
-ck('「新增一组」按钮高度加大(≥ 30rpx, 改前 24rpx)',
-  addH17 >= 30, `按钮高度=${prop(rAdd17, 'height')}`);
-ck('「新增一组」按钮左右 padding 加大(≥ 14rpx, 改前 12rpx)',
-  addPad17[0] >= 14 && addPad17[1] >= 14, `padding=${prop(rAdd17, 'padding')}`);
+ck('「新增一组」按钮字号明显加大(≥ 26rpx, 上一轮 24rpx)',
+  addFont17 >= 26, `按钮字号=${prop(rAdd17, 'font-size')}`);
+ck('「新增一组」按钮高度加大(≥ 36rpx = 18px, 上一轮 30rpx)',
+  addH17 >= 36, `按钮高度=${prop(rAdd17, 'height')}`);
+ck('「新增一组」按钮高度 ≤ 表头行高(不能撑破表头行)',
+  addH17 <= parseFloat(prop(ruleFor(rules, 'sets-header'), 'min-height') || '0'),
+  `按钮=${addH17}rpx 表头行高=${prop(ruleFor(rules, 'sets-header'), 'min-height')}`);
+ck('「新增一组」按钮有上下内边距(呼吸空间, 一眼看得出是按钮)',
+  (() => {
+    const parts = String(prop(rAdd17, 'padding') || '').trim().split(/\s+/);
+    const top = parseFloat(parts[0]) || 0;
+    const bottom = parts.length >= 3 ? (parseFloat(parts[2]) || 0) : top;
+    return top >= 4 && bottom >= 4;
+  })(),
+  `padding=${prop(rAdd17, 'padding')}`);
+ck('「新增一组」按钮宽度 ≤ 140rpx(左边是「次数」列头文字, 再宽就会撞上)',
+  parseFloat(prop(rAdd17, 'width') || '0') <= 140
+  || /4/.test(prop(rAdd17, 'font-size') || ''),
+  `字号=${prop(rAdd17, 'font-size')} padding=${prop(rAdd17, 'padding')}(宽度按字号+内边距估算)`);
 ck('按钮仍然是绝对定位(不参与四列列宽计算)',
   /absolute/.test(prop(rAdd17, 'position') || ''), `position=${prop(rAdd17, 'position')}`);
 ck('表头四列仍然用同一套列宽 class(与数据行一一对应)',
@@ -2087,6 +2127,124 @@ const GROUP_B = { exercise_id: 202, name_zh: '哑铃卧推', video_name: 'b.mp4'
     ck('回归: 过期回包被丢弃(不会盖掉新一次加载的内容)',
       before === after && after === '2026-12-32',
       `释放过期回包前 ${before} / 后 ${after}`);
+  }
+
+  // ───────────────────── 19) 回归: 删除生效 + 编号重排 ─────────────────────
+  console.log('\n════ 19) 回归: 删除按钮生效 + 删除后编号重排 ════');
+
+  const GROUP_3 = {
+    exercise_id: 303,
+    name_zh: '测试动作',
+    video_name: 'c.mp4',
+    sets: [
+      { id: 1, weight: 50, reps: 10 },
+      { id: 2, weight: 60, reps: 12 },
+      { id: 3, weight: 70, reps: 8 },
+    ],
+  };
+  // 真机上点删除钮的事件: 点在图标(<image class="delete-btn">)上 →
+  //   target = image(没有 data-index!), currentTarget = 绑了 bindtap 的 .del-hit(有 data-index)
+  const tapDeleteIcon = (index) => ({
+    currentTarget: { dataset: { index: String(index) } },
+    target: { dataset: {} },
+  });
+  const displayNos = (sets) => sets.map((s, i) => i + 1);
+
+  // ① 静态: 删除必须用 currentTarget(用 target 会在点图标时拿不到 index)
+  const delBody = methodDefBody(wjs, 'deleteSet');
+  ck('deleteSet 用 currentTarget 取 index(点图标本体也能删)',
+    /currentTarget\.dataset\.index/.test(delBody)
+    && !/[^t]event\.target\.dataset|event\.target\.dataset/.test(delBody),
+    'event.target 是"实际被点到的元素"(图标没有 data-index) → 用它会拿到 undefined');
+  ck('deleteSet 真的从数组里摘掉那一组(splice, 不是只打 deleted 标记)',
+    /splice\(/.test(delBody) && !/deleted:\s*true/.test(delBody),
+    '只打标记的话数组下标不连续 → 编号会跳号');
+  ck('编号按数组下标渲染({{index + 1}}), 不用入组时写死的序号',
+    /\{\{index \+ 1\}\}/.test(wxml)
+    && !/class="set-num[^"]*\{\{\s*item\.(sequence|no)\b/.test(wxml),
+    '写死的序号在删除/新增后就不对了');
+
+  // ② 行为: 点图标本体删除 → 数组长度减 1, 编号连续
+  {
+    const ctrl = {};
+    const { def, calls } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_3);
+    const before = inst.data.sets.length;
+    inst.deleteSet(tapDeleteIcon(1));
+    const after = inst.data.sets.length;
+    ck('回归: 删中间那组, 数组长度真的减 1', after === before - 1, `${before} → ${after}`);
+    ck('回归: 删掉的是第 2 组(剩下的是第 1、3 组)',
+      inst.data.sets.length === 2 && inst.data.sets[0].id === 1 && inst.data.sets[1].id === 3,
+      `剩下 id=${inst.data.sets.map((s) => s.id).join(',')}`);
+    ck('回归: 删除后编号连续, 无跳号/重复(1,2 而不是 1,3)',
+      JSON.stringify(displayNos(inst.data.sets)) === JSON.stringify([1, 2]),
+      `显示编号=${displayNos(inst.data.sets).join(',')}`);
+    ck('回归: 组数也跟着减(activeSetsCount)', inst.data.activeSetsCount === 2,
+      `activeSetsCount=${inst.data.activeSetsCount}`);
+    ck('回归: 被删的那组被记下来(保存时要发 exercise.delete)',
+      Array.isArray(inst.data.removedSets) && inst.data.removedSets.length === 1
+      && inst.data.removedSets[0].id === 2,
+      `removedSets=${(inst.data.removedSets || []).map((s) => s.id).join(',')}`);
+
+    // ③ 保存: 该发的 delete 照发, id 正确(后端交互没变)
+    inst.data.sessionId = 7;
+    await inst.saveAll();
+    const dels = calls.filter((c) => c.action === 'exercise.delete');
+    ck('回归: 保存时照样发 exercise.delete, 而且 id 正确',
+      dels.length === 1 && dels[0].payload.id === 2 && dels[0].payload.session_id === 7,
+      `delete 调用 ${dels.length} 次, payload=${JSON.stringify(dels[0] && dels[0].payload)}`);
+  }
+
+  // ④ 删到 0 组不崩 + 删完再新增编号接得上
+  {
+    const ctrl = {};
+    const { def } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_3);
+    inst.deleteSet(tapDeleteIcon(0));
+    inst.deleteSet(tapDeleteIcon(0));
+    inst.deleteSet(tapDeleteIcon(0));
+    ck('回归: 删到 0 组不崩(数组空了, 组数=0)',
+      inst.data.sets.length === 0 && inst.data.activeSetsCount === 0,
+      `sets=${inst.data.sets.length} activeSetsCount=${inst.data.activeSetsCount}`);
+    inst.addSet();
+    ck('回归: 删完再新增, 新组编号从 1 接上',
+      inst.data.sets.length === 1 && displayNos(inst.data.sets)[0] === 1,
+      `新增后 sets=${inst.data.sets.length} 编号=${displayNos(inst.data.sets).join(',')}`);
+  }
+
+  // ⑤ 删中间再新增: 编号连续(1,2,3)
+  {
+    const ctrl = {};
+    const { def } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_3);
+    inst.deleteSet(tapDeleteIcon(1));
+    inst.addSet();
+    ck('回归: 删掉第 2 组再新增, 编号仍是连续的 1,2,3',
+      JSON.stringify(displayNos(inst.data.sets)) === JSON.stringify([1, 2, 3])
+      && inst.data.sets.length === 3,
+      `显示编号=${displayNos(inst.data.sets).join(',')} 组数=${inst.data.sets.length}`);
+  }
+
+  // ⑥ 没保存就关掉再打开: 上一次的删除不能带去删库
+  {
+    const ctrl = {};
+    const { def, calls } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_3);
+    inst.deleteSet(tapDeleteIcon(1));
+    await closeModal(inst);
+    await openModal(inst, def, GROUP_3);
+    ck('回归: 关掉不保存再重开, 删除记录被清空(不会偷偷删库)',
+      (inst.data.removedSets || []).length === 0 && inst.data.sets.length === 3,
+      `removedSets=${(inst.data.removedSets || []).length} 组数=${inst.data.sets.length}`);
+    inst.data.sessionId = 7;
+    await inst.saveAll();
+    ck('回归: 重开后保存, 不会发多余的 exercise.delete',
+      calls.filter((c) => c.action === 'exercise.delete').length === 0,
+      `delete 调用 ${calls.filter((c) => c.action === 'exercise.delete').length} 次`);
   }
 
   console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);

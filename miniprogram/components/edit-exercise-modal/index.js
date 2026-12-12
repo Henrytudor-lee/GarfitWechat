@@ -194,6 +194,11 @@ Component({
 
   data: {
     sets: [],
+    // ⚠️ 2026-12-12: 删除改成"真的从 sets 里摘掉"(编号要连续)，
+    //    被摘掉的组放这里 —— 保存时照着它发 exercise.delete。
+    //    每次打开弹层都会重置(见 observers)→ 关掉不保存再重开,
+    //    不会把上一次没保存的删除带去删库。
+    removedSets: [],
     countMode: 'weight_reps',   // 计量方式: weight_reps | duration | distance_duration
     activeSetsCount: 0,
     saving: false,
@@ -241,6 +246,9 @@ Component({
           t: pickDict(),
           countMode,
           sets,
+          // ⚠️ 打开弹层 = 一次新的编辑会话 → 上一次没保存的删除**不带过来**
+          //    (否则关掉不保存再重开, 保存时会把上次删的组真删了)
+          removedSets: [],
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
           flashIndex: -1,
@@ -276,6 +284,8 @@ Component({
         this.setData({
           countMode,
           sets,
+          // ⚠️ 换动作 = 新的编辑对象 → 上一个动作的删除记录不带过来
+          removedSets: [],
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
           flashIndex: -1,
@@ -705,10 +715,35 @@ Component({
     },
 
     deleteSet(event) {
-      const index = event.target.dataset.index;
+      // ⚠️⚠️ 2026-12-12 用户报"删除按钮**有时**删不掉"(点了没反应):
+      //    根因在这里取的是 **event.target** ——
+      //    target 是"实际被点到的那个元素", 点在图标(<image class="delete-btn">)上时
+      //    target 就是那个 image, 而 image 上**没有 data-index** → index = undefined
+      //    → sets[undefined] = {...} 只是给数组挂了个叫 "undefined" 的属性,
+      //      数组长度不变 → 界面毫无反应(看起来就是"点了没反应")。
+      //    点在图标外围那圈透明热区(.del-hit 自己)上时, target 才是 .del-hit,
+      //    才有 data-index → 偶尔又能删成功 → 所以用户感觉是"**有时**删不掉"。
+      //    修法: 用 **currentTarget**(绑事件的这个元素, 它永远带 data-index)。
+      const index = Number(event.currentTarget.dataset.index);
       const sets = [...this.data.sets];
-      sets[index] = { ...sets[index], deleted: true };
-      this.setData({ sets, activeSetsCount: sets.filter(s => !s.deleted).length });
+      if (!Number.isInteger(index) || index < 0 || index >= sets.length) return;
+      const removed = sets[index];
+      // ⚠️ 2026-12-12 用户报"删完编号不重排"(删掉第 2 组, 第 3 组还显示 3):
+      //    根因是删除只**打 deleted 标记**(为了保存时知道要删哪些),
+      //    被标记的行仍然留在数组里(靠 CSS display:none 藏起来)
+      //    → 数组下标不连续 → 左边编号按 index 渲染就跳号了。
+      //    现在改成**真的从数组里摘掉**:
+      //      ① 数组长度减 1(组数真的少了);
+      //      ② 下标连续 → 编号 {{index + 1}} 自动连续, 不会跳号/重复;
+      //      ③ 行内各控件的 data-index 仍然对得上(它们用的就是数组下标)。
+      //    被摘掉的那组记到 removedSets —— 保存时照样要发 exercise.delete,
+      //    后端交互完全不变(同样的 exercise.delete + 同样的 id)。
+      sets.splice(index, 1);
+      this.setData({
+        sets,
+        removedSets: [...(this.data.removedSets || []), removed],
+        activeSetsCount: sets.length,
+      });
     },
 
     addSet() {
@@ -911,8 +946,7 @@ Component({
           }
         }
 
-        const toDelete = sets.filter(s => {
-          if (!s.deleted) return false;
+        const toDelete = (this.data.removedSets || []).filter(s => {
           // ★ 新增的组还没入库, 从来不需要发 delete
           //   (原来会拿临时 id 去调 delete → 后端报 500 → 整个保存中断)
           if (s.isNew) return false;
