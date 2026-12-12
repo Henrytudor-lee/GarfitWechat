@@ -16,3 +16,6 @@ backend/
 
 # Backup files (created during migration)
 *.bak
+
+/docs/*
+/tools/*
