@@ -189,6 +189,7 @@ module.exports = {
   "DOWNLOADING_VIDEO": "下载中",
   "VIDEO_SAVED": "已保存到相册",
   "VIDEO_SAVE_FAILED": "视频保存失败",
+  "VIDEO_SAVE_NOT_VIDEO": "服务器返回的不是视频文件(可能是链接失效), 请换个动作再试",
   "VIDEO_SAVE_TIP": "保存视频",
   "VIDEO_SAVE_AUTH": "需要相册权限才能保存视频, 请在设置里允许",
   "VIDEO_PRIVACY_DENIED": "需要同意《用户隐私保护指引》才能保存视频, 请在弹窗中点击允许",

@@ -1,23 +1,33 @@
 /**
  * 校验「下载动作演示视频到相册」模块
  *
- * 覆盖两层:
+ * 覆盖三层:
  *   1) utils/video-save.js —— saveRemoteVideoToAlbum 的行为契约
  *      (先授权后下载 / 进度回调 / 错误原样透传 / 成功返回值)
+ *      **以及按真实容器类型决定扩展名**(mp4 / mov / webm / 非视频)
  *   2) components/video-download-btn —— 静态断言
  *      (模块存在、_progress 初值、detached 守卫、防重复下载、WXML 走 _t())
+ *   3) 组件运行时行为 —— 真加载一次组件, 走一遍点按
  *
  * ⚠️ 为什么要写这个脚本:
  *   这个模块的逻辑全在 wx 的回调里(没有真机就没法跑),
- *   而它有两条最容易写错的约定:
+ *   而它有三条最容易写错的约定:
  *     ① **先隐私授权再下载** —— 顺序反了就是"下载几十 MB 才弹隐私窗",
  *        体验极差, 但代码上完全看不出来;
  *     ② **错误原样透传** —— privacy.js 靠 err.errno === 112 判断
- *        "后台没声明隐私类型", 组件靠 err.errMsg 的正则分流四类错误。
+ *        "后台没声明隐私类型", 组件靠 err.errMsg 的正则分流五类错误。
  *        一旦被包成普通 Error(errno 丢了), 组件就会把 112 误判成
  *        "相册权限被拒", 弹一个"去设置"按钮 —— 用户点了没用, 真正的原因是
  *        开发者没在后台勾隐私类型。
- *   这两条光看代码容易漏, 所以用 mock 把 wx 的回调序列固定下来, 断言顺序和错误字段。
+ *     ③ **按文件头判容器, 不是按扩展名** —— 这条是 2026-12-12 新加的:
+ *        用户反馈"下载的文件没有后缀而且打不开", 实测发现服务端对
+ *        同一个地址, 带 .mp4 返回真视频(ftypisom), 不带 .mp4 返回
+ *        nginx 的 404 HTML 页。所以"改个后缀"救不了 —— 拿到 HTML 的
+ *        时候硬改 .mp4 一样打不开, 反而把垃圾存进了相册。
+ *        必须按文件头魔数判定: 是视频就给对应扩展名, 不是视频就拒绝。
+ *        mock 里因此放的是**真字节**(见 MP4_BYTES / WEBM_BYTES / HTML_BYTES),
+ *        字符串 mock 只能证明"代码没崩", 证不出判定对不对。
+ *   这三条光看代码容易漏, 所以用 mock 把 wx 的回调序列固定下来, 断言顺序和错误字段。
  *
  * 用法: node tools/check-video-save.js
  */
@@ -37,19 +47,127 @@ const ck = (label, cond, extra = '') => {
 // ────────────────────────────── mock wx ──────────────────────────────
 
 /**
+ * 造几份"不同容器"的文件内容
+ *
+ * ⚠️ 为什么 mock 里要放**真字节**而不是 'mp4' 这种字符串:
+ *   utils/video-save.js 判定容器靠的是**文件头魔数**(ftyp / EBML / RIFF),
+ *   字符串 mock 测不出判定对不对 —— 只能证明"代码没崩"。
+ *   这里的字节就是从线上真实文件头抠下来的(见 tools/check-video-save.js 头注释)。
+ */
+const MP4_BYTES = (() => {
+  const b = Buffer.alloc(32);
+  b.writeUInt32BE(0x00000020, 0);   // box size
+  b.write('ftyp', 4, 'ascii');      // ─┐
+  b.write('isom', 8, 'ascii');      //  │ major brand
+  b.write('isom', 12, 'ascii');     //  │ compatible brands
+  b.write('iso2', 16, 'ascii');     //  │
+  b.write('avc1', 20, 'ascii');     //  │
+  b.write('mp41', 24, 'ascii');     // ─┘
+  return new Uint8Array(b);
+})();
+
+const WEBM_BYTES = new Uint8Array([
+  0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10,
+]);
+
+// nginx 的 404 错误页 —— 线上实测就是这一段(153 字节)
+const HTML_BYTES = new Uint8Array(Buffer.from(
+  '<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n'
+  + '<hr><center>nginx/1.24.0</center>\r\n</body>\r\n</html>\r\n',
+));
+
+const MOV_BYTES = (() => {
+  const b = Buffer.alloc(32);
+  b.writeUInt32BE(0x00000020, 0);
+  b.write('ftyp', 4, 'ascii');
+  b.write('qt  ', 8, 'ascii');      // QuickTime major brand
+  b.write('qt  ', 12, 'ascii');
+  return new Uint8Array(b);
+})();
+
+const UNKNOWN_BYTES = new Uint8Array([0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb]);
+
+/**
  * 造一个假的 wx 全局对象
  *
  * @param {object} opts
  *   - privacy: 'pass' | 'deny' | 'unsupported'   隐私授权行为
  *   - download: 'ok' | 'fail' | 'non200' | 'nopath'
  *   - save: 'ok' | 'errno112' | 'authdeny' | 'netfail' | 'unsupported'
+ *   - content: Uint8Array —— 下载下来的**文件内容**(决定容器判定结果)
  * @param {object[]} calls 调用序列(按发生顺序记录)
  */
 function makeWx(opts, calls) {
   const o = opts || {};
   const record = (name, extra) => calls.push(extra ? { name, ...extra } : { name });
 
+  // ── 虚拟文件系统 ──
+  // filePath → 文件内容; fd → 文件内容
+  const fsFiles = new Map();
+  const fsFds = new Map();
+
   const wxMock = {
+    // 用户目录 —— video-save.js 的所有落盘路径都基于它
+    env: { USER_DATA_PATH: 'wxfile://usr' },
+
+    // ── 文件系统 ──
+    getFileSystemManager() {
+      return {
+        open(o2) {
+          const content = fsFiles.get(o2.filePath);
+          if (!content) {
+            if (o2.fail) o2.fail({ errMsg: 'open:fail no such file' });
+            return;
+          }
+          const fd = `fd_${fsFds.size}`;
+          fsFds.set(fd, content);
+          o2.success({ fd });
+        },
+        read(o2) {
+          const content = fsFds.get(o2.fd);
+          if (!content) {
+            if (o2.fail) o2.fail({ errMsg: 'read:fail bad file descriptor' });
+            return;
+          }
+          const pos = o2.position || 0;
+          const n = Math.max(0, Math.min(o2.length || 0, content.length - pos));
+          new Uint8Array(o2.arrayBuffer).set(content.subarray(pos, pos + n), 0);
+          o2.success({ bytesRead: n });
+        },
+        close(o2) {
+          fsFds.delete(o2.fd);
+          if (o2.success) o2.success({});
+        },
+        readFile(o2) {
+          const content = fsFiles.get(o2.filePath);
+          if (!content) {
+            if (o2.fail) o2.fail({ errMsg: 'readFile:fail no such file' });
+            return;
+          }
+          // wx 的 readFile 不传 encoding 时返回 ArrayBuffer
+          o2.success({ data: content.slice().buffer });
+        },
+        writeFile(o2) {
+          fsFiles.set(o2.filePath, new Uint8Array(o2.data));
+          if (o2.success) o2.success({});
+        },
+        copyFile(o2) {
+          const content = fsFiles.get(o2.srcPath);
+          if (!content) {
+            if (o2.fail) o2.fail({ errMsg: 'copyFile:fail no such file' });
+            return;
+          }
+          fsFiles.set(o2.destPath, content.slice());
+          o2.success({});
+        },
+        unlink(o2) {
+          fsFiles.delete(o2.filePath);
+          if (o2.success) o2.success({});
+        },
+      };
+    },
+
     // 隐私授权
     requirePrivacyAuthorize(o2) {
       record('requirePrivacyAuthorize');
@@ -64,7 +182,7 @@ function makeWx(opts, calls) {
 
     // 下载
     downloadFile(o2) {
-      record('downloadFile', { url: o2.url });
+      record('downloadFile', { url: o2.url, filePath: o2.filePath });
       const task = {
         onProgressUpdate(cb) {
           record('onProgressUpdate');
@@ -80,7 +198,11 @@ function makeWx(opts, calls) {
         } else if (o.download === 'nopath') {
           o2.success({ statusCode: 200 });
         } else {
-          o2.success({ statusCode: 200, tempFilePath: 'wxfile://tmp/vid.mp4' });
+          // 下载到的内容由 opts.content 决定 —— 默认是 mp4
+          const content = o.content || MP4_BYTES;
+          const local = o2.filePath || 'wxfile://tmp/vid.mp4';
+          fsFiles.set(local, content);
+          o2.success({ statusCode: 200, filePath: o2.filePath, tempFilePath: local });
         }
       }, 0);
       return task;
@@ -105,7 +227,7 @@ function makeWx(opts, calls) {
       }, 0);
     },
 
-    // UI 提示 —— 组件层要靠它区分"隐私没声明"/"权限被拒"/"其它失败"
+    // UI 提示 —— 组件层要靠它区分"隐私没声明"/"权限被拒"/"不是视频"/"其它失败"
     showToast(o2) {
       record('showToast', { title: o2.title, icon: o2.icon });
     },
@@ -167,6 +289,106 @@ console.log('\n════ 1) 正常路径: 授权 → 下载 → 存相册 ═
     ck('onProgress 收到的是 0~100 的整数', progress.every((p) => typeof p === 'number' && p >= 0 && p <= 100),
       JSON.stringify(progress));
     ck('存相册用的是带 .mp4 扩展名的路径', /\.mp4$/.test(res.filePath), res.filePath);
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // 容器判定 —— 2026-12-12 新增
+  //
+  // ⚠️ 这一段是本次修复的核心, 别删:
+  //   用户反馈"下载的文件没有后缀而且打不开"。实测(线上 curl):
+  //     · https://gfit.l2ee.top/exer_videos/xxx.mp4 → 200, Content-Type: video/mp4,
+  //       文件头 000000206674797069736f6d = ftypisom(真 ISO BMFF)
+  //     · 同一个地址去掉 .mp4 → 404, Content-Type: text/html,
+  //       文件体是 nginx 的 404 错误页(<html><head><title>404 Not Found…)
+  //   所以"下载完改名 .mp4"只是**看起来**修好了:
+  //     · 拿到 HTML 时改名叫 .mp4 → 存进相册照样打不开, 还留了个垃圾文件
+  //     · 真容器是 webm 时改名叫 .mp4 → 相册按 mp4 解析, 一样打不开
+  //   正确做法: 按文件头魔数判容器, 是视频就给对应扩展名, 不是视频直接拒绝。
+  // ──────────────────────────────────────────────────────────────────
+  console.log('\n════ 1b) 容器判定: mp4 / mov / webm 按真实字节给扩展名 ════');
+  {
+    const { mod } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok' });
+    const d = mod.detectVideoContainer;
+
+    const mp4 = d(MP4_BYTES);
+    ck('mp4 文件头(ftyp+isom) → .mp4',
+      mp4 && mp4.kind === 'video' && mp4.ext === '.mp4', JSON.stringify(mp4));
+
+    const mov = d(MOV_BYTES);
+    ck('QuickTime 文件头(ftyp+qt) → .mov',
+      mov && mov.kind === 'video' && mov.ext === '.mov', JSON.stringify(mov));
+
+    const webm = d(WEBM_BYTES);
+    ck('WebM 文件头(EBML 1a45dfa3) → .webm',
+      webm && webm.kind === 'video' && webm.ext === '.webm', JSON.stringify(webm));
+
+    const html = d(HTML_BYTES);
+    ck('HTML 错误页 → 判定为 html(不是视频)',
+      html && html.kind === 'html', JSON.stringify(html));
+
+    const unknown = d(UNKNOWN_BYTES);
+    ck('无法识别的二进制 → 判定为 unknown',
+      unknown && unknown.kind === 'unknown', JSON.stringify(unknown));
+  }
+
+  console.log('\n════ 1c) 下载到 mp4 → 存相册的路径是 .mp4 ════');
+  {
+    const { mod, calls } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok', content: MP4_BYTES });
+    const res = await mod.saveRemoteVideoToAlbum('https://gfit.l2ee.top/exer_videos/a.mp4', {});
+    ck('返回的 filePath 带 .mp4', /\.mp4$/.test(res.filePath), res.filePath);
+    ck('返回的 ext 是 .mp4', res.ext === '.mp4', res.ext);
+    const saved = calls.find((c) => c.name === 'saveVideoToPhotosAlbum');
+    ck('存相册用的路径带 .mp4', saved && /\.mp4$/.test(saved.filePath), saved && saved.filePath);
+  }
+
+  console.log('\n════ 1d) 下载到 webm → 存相册的路径是 .webm(不是硬编码 .mp4) ════');
+  {
+    const { mod, calls } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok', content: WEBM_BYTES });
+    const res = await mod.saveRemoteVideoToAlbum('https://gfit.l2ee.top/exer_videos/a.webm', {});
+    ck('返回的 filePath 带 .webm', /\.webm$/.test(res.filePath), res.filePath);
+    ck('返回的 ext 是 .webm', res.ext === '.webm', res.ext);
+    const saved = calls.find((c) => c.name === 'saveVideoToPhotosAlbum');
+    ck('存相册用的路径带 .webm', saved && /\.webm$/.test(saved.filePath), saved && saved.filePath);
+    ck('没有把 webm 硬改成 .mp4', saved && !/\.mp4$/.test(saved.filePath), saved && saved.filePath);
+  }
+
+  console.log('\n════ 1e) 下载到 HTML 错误页 → 拒绝保存, 报错 ════');
+  {
+    const { mod, calls } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok', content: HTML_BYTES });
+    let err = null;
+    try {
+      await mod.saveRemoteVideoToAlbum('https://gfit.l2ee.top/exer_videos/a.mp4', {});
+    } catch (e) { err = e; }
+    ck('reject 了', !!err);
+    ck('错误信息说明"不是视频文件"',
+      err && /not a video/i.test(String(err.errMsg || err.message || '')),
+      err && (err.errMsg || err.message));
+    ck('**没有**把垃圾存进相册', !names(calls).includes('saveVideoToPhotosAlbum'),
+      names(calls).join(' → '));
+  }
+
+  console.log('\n════ 1f) 下载到未知二进制 → 拒绝保存 ════');
+  {
+    const { mod, calls } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok', content: UNKNOWN_BYTES });
+    let err = null;
+    try {
+      await mod.saveRemoteVideoToAlbum('https://gfit.l2ee.top/exer_videos/a.mp4', {});
+    } catch (e) { err = e; }
+    ck('reject 了', !!err);
+    ck('**没有**存进相册', !names(calls).includes('saveVideoToPhotosAlbum'),
+      names(calls).join(' → '));
+  }
+
+  console.log('\n════ 1g) 占位素材名(NULL) → 不下载, 直接拒绝 ════');
+  {
+    const { mod, calls } = loadModule({ privacy: 'pass', download: 'ok', save: 'ok' });
+    let err = null;
+    try {
+      await mod.saveRemoteVideoToAlbum('https://gfit.l2ee.top/exer_videos/NULL', {});
+    } catch (e) { err = e; }
+    ck('reject 了', !!err);
+    ck('根本没有发起下载(省一次流量)',
+      !names(calls).includes('downloadFile'), names(calls).join(' → '));
   }
 
   console.log('\n════ 2) 隐私授权被拒 → 不能开始下载 ════');

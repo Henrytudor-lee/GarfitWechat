@@ -27,6 +27,7 @@ const FALLBACK_I18N = {
     DOWNLOADING_VIDEO: '下载中',
     VIDEO_SAVED: '已保存到相册',
     VIDEO_SAVE_FAILED: '视频保存失败',
+    VIDEO_SAVE_NOT_VIDEO: '服务器返回的不是视频文件(可能是链接失效), 请换个动作再试',
     VIDEO_SAVE_TIP: '保存视频',
     VIDEO_SAVE_AUTH: '需要相册权限才能保存视频, 请在设置里允许',
     VIDEO_PRIVACY_DENIED: '需要同意《用户隐私保护指引》才能保存视频, 请在弹窗中点击允许',
@@ -39,6 +40,7 @@ const FALLBACK_I18N = {
     DOWNLOADING_VIDEO: 'Downloading',
     VIDEO_SAVED: 'Saved to album',
     VIDEO_SAVE_FAILED: 'Failed to save video',
+    VIDEO_SAVE_NOT_VIDEO: 'The server did not return a video file (the link may be broken). Try another exercise.',
     VIDEO_SAVE_TIP: 'Save video',
     VIDEO_SAVE_AUTH: 'Album permission is required to save the video. Enable it in Settings.',
     VIDEO_PRIVACY_DENIED: 'You need to accept the User Privacy Protection Guidelines to save the video. Tap Allow in the popup.',
@@ -200,7 +202,7 @@ Component({
     },
 
     /**
-     * 错误分四类提示 —— 用户该做的事完全不同, 不能一句"保存失败"打发
+     * 错误分五类提示 —— 用户该做的事完全不同, 不能一句"保存失败"打发
      */
     _showError(err) {
       const msg = String((err && err.errMsg) || (err && err.message) || '');
@@ -228,7 +230,19 @@ Component({
         return;
       }
 
-      // 3) 用户拒了相册权限 → 引导去设置里开
+      // 3) 服务端返回的不是视频(HTML 错误页 / 未知容器)
+      //    ⚠️ 必须排在 auth deny 那条前面:
+      //    "not a video file" 里没有 deny/auth 字样, 但保险起见排前面更稳。
+    if (/not a video|not video file|unknown video/i.test(msg)) {
+      wx.showModal({
+        title: this._t('VIDEO_SAVE_FAILED'),
+        content: this._t('VIDEO_SAVE_NOT_VIDEO'),
+        showCancel: false,
+      });
+      return;
+    }
+
+      // 4) 用户拒了相册权限 → 引导去设置里开
       if (/auth deny|authorize|deny/i.test(msg)) {
         wx.showModal({
           title: this._t('VIDEO_SAVE_TIP'),
@@ -239,7 +253,7 @@ Component({
         return;
       }
 
-      // 4) 网络/文件等其它问题
+      // 5) 网络/文件等其它问题
       wx.showToast({ title: this._t('VIDEO_SAVE_FAILED'), icon: 'none' });
     },
   },

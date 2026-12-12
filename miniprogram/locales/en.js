@@ -189,6 +189,7 @@ module.exports = {
   "DOWNLOADING_VIDEO": "Downloading",
   "VIDEO_SAVED": "Saved to album",
   "VIDEO_SAVE_FAILED": "Failed to save video",
+  "VIDEO_SAVE_NOT_VIDEO": "The server did not return a video file (the link may be broken). Try another exercise.",
   "VIDEO_SAVE_TIP": "Save video",
   "VIDEO_SAVE_AUTH": "Album permission is required to save the video. Enable it in Settings.",
   "VIDEO_PRIVACY_DENIED": "You need to accept the User Privacy Protection Guidelines to save the video. Tap Allow in the popup.",
