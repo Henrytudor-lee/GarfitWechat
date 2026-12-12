@@ -11,6 +11,8 @@
  *   ② custom-tabbar 的 tabs 数组顺序与 app.json 一致
  *   ③ 两张图标存在、是合法 PNG、尺寸 81×81、颜色分别是 #52525b / #ccf200,
  *      且**与其它图标不是同一份文件**(防止复制现成图标冒充)
+ *   ③b 活动图标的**非透明像素包围盒**与其它 tab 图标同一档(防止以后再画小),
+ *      实测数字由 tools/measure-tab-icons.js 给出
  *   ④ 活动页存在, 调用 pro.curators, 点达人跳 pages/pro/curator/index,
  *      有 加载中 / 失败重试 / 空态 三态, tabbar 高亮 active="activity"
  *   ⑤ locales/zh.js 与 locales/en.js 的 ACTIVITY_* key 一一对应
@@ -24,6 +26,7 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { execSync } = require('child_process');
+const { measureIcon } = require('./measure-tab-icons.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const MP = path.join(ROOT, 'miniprogram');
@@ -219,6 +222,97 @@ section('③ 图标: 存在 / 81×81 / 颜色 / 不是复制品');
     const dup2 = others.filter((f) => f !== 'activity-active.png' && hashOf(f) === b.hash);
     check('activity-active.png 不是其它图标的复制品', dup2.length === 0, `与 ${dup2.join(', ')} 相同`);
     check('普通态与选中态不是同一份文件', a.hash !== b.hash);
+  }
+}
+
+// ────────────────────────────────────────────────
+section('③b 图标尺寸: 活动图标与其它 tab 图标同一档');
+{
+  const iconsDir = path.join(MP, 'images', 'icons');
+  // 其它四枚 tab 图标(普通态)—— 活动图标要对齐的就是它们
+  const PEERS = [
+    ['dumbbell.png', '训练'],
+    ['library.png', '动作库'],
+    ['bar-chart.png', '统计'],
+    ['user.png', '我的'],
+  ];
+  const peers = PEERS.map(([f, label]) => ({
+    label,
+    m: measureIcon(path.join(iconsDir, f)),
+  }));
+  const peerW = peers.map((p) => p.m.bbox.w);
+  const peerH = peers.map((p) => p.m.bbox.h);
+  const minW = Math.min(...peerW);
+  const maxW = Math.max(...peerW);
+  const minH = Math.min(...peerH);
+  const maxH = Math.max(...peerH);
+  const minInk = Math.min(...peers.map((p) => p.m.ink));
+
+  console.log(
+    `  · 其它图标包围盒: ${peers.map((p) => `${p.label} ${p.m.bbox.w}×${p.m.bbox.h}`).join(' | ')}` +
+    `  → 同档区间 宽 ${minW}~${maxW} / 高 ${minH}~${maxH}, 最小墨量 ${minInk}`,
+  );
+
+  const normalFile = path.join(iconsDir, 'activity.png');
+  const activeFile = path.join(iconsDir, 'activity-active.png');
+  if (fs.existsSync(normalFile) && fs.existsSync(activeFile)) {
+    const act = measureIcon(normalFile);
+    const actActive = measureIcon(activeFile);
+    console.log(
+      `  · 活动图标包围盒: ${act.bbox.w}×${act.bbox.h}` +
+      ` (占画布 ${act.ratioW}×${act.ratioH}, 墨量 ${act.ink})`,
+    );
+
+    // 下限: 不能明显小于同档最小的那个(这就是"画小了"的回归线)
+    const lowerW = minW * 0.9;
+    const lowerH = minH * 0.9;
+    check(
+      '活动图标包围盒宽度 ≥ 同档最小宽的 90%',
+      act.bbox.w >= lowerW,
+      `${act.bbox.w} vs 下限 ${lowerW.toFixed(1)}(同档 ${minW}~${maxW})`,
+    );
+    check(
+      '活动图标包围盒高度 ≥ 同档最小高的 90%',
+      act.bbox.h >= lowerH,
+      `${act.bbox.h} vs 下限 ${lowerH.toFixed(1)}(同档 ${minH}~${maxH})`,
+    );
+    // 上限: 不超过同档最大的那个, 也不许画出画布
+    check(
+      '活动图标包围盒宽度 ≤ 同档最大宽',
+      act.bbox.w <= maxW,
+      `${act.bbox.w} vs 同档最大 ${maxW}`,
+    );
+    check(
+      '活动图标包围盒高度 ≤ 同档最大高',
+      act.bbox.h <= maxH,
+      `${act.bbox.h} vs 同档最大 ${maxH}`,
+    );
+    check(
+      '活动图标没超出 81×81 画布',
+      act.bbox.x >= 0 && act.bbox.y >= 0 &&
+        act.bbox.x + act.bbox.w <= act.w && act.bbox.y + act.bbox.h <= act.h,
+      `bbox=(${act.bbox.x},${act.bbox.y}) ${act.bbox.w}×${act.bbox.h} / 画布 ${act.w}×${act.h}`,
+    );
+    // 占画布比例: 画布用满是其它图标的普遍做法(0.82~1.00)
+    check(
+      '活动图标占画布比例 ≥ 0.85',
+      act.ratioW >= 0.85 && act.ratioH >= 0.85,
+      `${act.ratioW} × ${act.ratioH}`,
+    );
+    // 墨量 = 视觉重量, 不能只有同档的一半(改之前是 1547, 同档最小 2587)
+    check(
+      '活动图标墨量 ≥ 同档最小墨量的 75%',
+      act.ink >= minInk * 0.75,
+      `${act.ink} vs 下限 ${Math.round(minInk * 0.75)}(同档最小 ${minInk})`,
+    );
+    // 普通态 / 选中态必须是同一个图形, 只是颜色不同
+    check(
+      '普通态与选中态包围盒一致',
+      act.bbox.w === actActive.bbox.w && act.bbox.h === actActive.bbox.h,
+      `${act.bbox.w}×${act.bbox.h} vs ${actActive.bbox.w}×${actActive.bbox.h}`,
+    );
+  } else {
+    check('活动图标存在(尺寸断言前置条件)', false, 'activity.png / activity-active.png 缺失');
   }
 }
 
