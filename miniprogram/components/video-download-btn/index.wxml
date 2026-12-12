@@ -1,0 +1,15 @@
+<!--components/video-download-btn/index.wxml—视频播放器上的悬浮下载按钮-->
+<!--
+  ⚠️ 文案不要直接写 {{t.DOWNLOAD_VIDEO}}:
+     i18n 字典(app.globalData.t)是启动时的快照, 新增 key 没重新编译时取不到,
+     会渲染成空白。所以文案由组件在 JS 里用 _t() 算好后放进 _label。
+-->
+<view
+  class="vdb {{_busy ? 'vdb-busy' : ''}}"
+  bindtap="onTap"
+  hover-class="vdb-hover"
+  hover-stay-time="80"
+>
+  <text class="vdb-icon">{{_busy ? '⟳' : '↓'}}</text>
+  <text class="vdb-text">{{_label}}</text>
+</view>

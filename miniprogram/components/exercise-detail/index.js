@@ -59,6 +59,13 @@ Component({
       type: Boolean,
       value: false,
     },
+    // 是否显示"下载演示视频到本地"悬浮按钮
+    // ⚠️ 只有动作库弹层开了 —— 分享类页面(训练分享/动作分享)是给别人看的,
+    //    那里放下载按钮没意义, 还挡住视频画面
+    showDownload: {
+      type: Boolean,
+      value: false,
+    },
     tipText: {
       type: String,
       value: '',

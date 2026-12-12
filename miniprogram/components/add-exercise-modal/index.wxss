@@ -704,6 +704,8 @@
 
 /* Step 2 video */
 .video-wrap {
+  /* 悬浮下载按钮要贴着视频右上角 —— 需要定位上下文 */
+  position: relative;
   margin: 0 32rpx 24rpx;
   border-radius: 16rpx;
   overflow: hidden;

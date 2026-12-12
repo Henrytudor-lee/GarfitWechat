@@ -1,6 +1,7 @@
 {
   "component": true,
   "usingComponents": {
-    "set-timer": "../set-timer/index"
+    "set-timer": "../set-timer/index",
+    "video-download-btn": "../video-download-btn/index"
   }
 }

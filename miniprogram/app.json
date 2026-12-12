@@ -18,7 +18,7 @@
   },
   "permission": {
     "scope.writePhotosAlbum": {
-      "desc": "用于保存训练分享海报到相册"
+      "desc": "用于保存训练分享海报和动作演示视频到相册"
     }
   },
   "__usePrivacyCheck__": true,

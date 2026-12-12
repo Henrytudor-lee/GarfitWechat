@@ -167,6 +167,7 @@
         imgPrefix="{{imgPrefix}}"
         vidPrefix="{{vidPrefix}}"
         show-video-tip="{{true}}"
+        show-download="{{true}}"
         tip-text="{{t.NO_DEMO_VIDEO_FOR_THIS_EXERCISE_YET}}"
         tip-sub-text="{{t.SHOWING_PREVIEW_IMAGE_ONLY}}"
       />

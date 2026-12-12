@@ -13,8 +13,9 @@
 //      3. 统一识别"没声明"这类错误, 让页面能给出能看懂的提示
 //
 // 用到的隐私接口:
-//   wx.saveImageToPhotosAlbum → 相册(仅写入)
-//   wx.chooseImage            → 相册(仅读取) + 摄像头(可拍照时)
+//   wx.saveImageToPhotosAlbum  → 相册(仅写入)
+//   wx.saveVideoToPhotosAlbum  → 相册(仅写入)
+//   wx.chooseImage             → 相册(仅读取) + 摄像头(可拍照时)
 
 /**
  * 是不是"隐私协议没声明"导致的失败(errno 112)

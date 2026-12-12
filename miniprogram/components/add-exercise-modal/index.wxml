@@ -149,6 +149,11 @@
           <!-- Video -->
           <view wx:if="{{selectedItem.video_name}}" class="video-wrap">
             <video class="step2-video" src="{{vidPrefix}}/exer_videos/{{selectedItem.video_name}}" mode="aspectFill" show-center-play-btn show-play-btn enable-progress-gesture></video>
+            <!-- 下载演示视频到本地相册(悬浮在视频右上角) -->
+            <video-download-btn
+              src="{{vidPrefix}}/exer_videos/{{selectedItem.video_name}}"
+              locale="{{locale}}"
+            />
           </view>
           <view wx:else class="video-placeholder">
             <view class="video-placeholder-icon">🎬</view>

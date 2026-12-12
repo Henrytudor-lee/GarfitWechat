@@ -22,6 +22,16 @@
       <text class="exd-placeholder-icon">🏋️</text>
     </view>
 
+    <!-- 下载演示视频到本地相册(悬浮在视频右上角)
+         ⚠️ 必须放在上面 if/elif/else 链**之后**:
+            wx:elif 只能紧跟 wx:if, 插在中间会把 image 的 wx:elif
+            绑到按钮的 wx:if 上 → 视频和图片会同时渲染出来。 -->
+    <video-download-btn
+      wx:if="{{showDownload && exercise.video_name}}"
+      src="{{vidPrefix}}/exer_videos/{{exercise.video_name}}"
+      locale="{{locale}}"
+    />
+
     <!-- 视频缺失提示: 叠在图片/占位符底部 -->
     <view wx:if="{{showVideoTip && !exercise.video_name}}" class="exd-tip">
       <text class="exd-tip-icon">🎬</text>
