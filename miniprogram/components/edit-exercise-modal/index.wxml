@@ -3,17 +3,19 @@
   ⚠️ 2026-12-12 改造(用户要求): 动作编辑界面**直接全屏**,
      从上到下四块, 每块高度固定, 超出部分**在块内滚动**:
        ① 动作名称行   .modal-header    固定高度, 不滚动
-       ② 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚
+       ② 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
        ③ 训练历史     .fold-history   固定高度, 历史多了在这一块内部滚
-       ④ 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
+       ④ 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚(带表头)
      底部 .modal-footer(保存/取消)在四块**之外**, 常驻可见。
      ⚠️ 全屏之后遮罩被完全盖住 → 点遮罩关闭不再成立,
         关闭入口改成"头部右上角 ✕"+"底部取消"两处, 不会出现退不出去。
+     ⚠️ 顶部让出状态栏/微信胶囊高度(header 的 padding-top, 见 index.js 的
+        computeHeaderStyle): 头部内容落在胶囊**下方**, ✕ 完整可见可点。
 -->
 <view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen && group}}" bindtap="onMaskTap">
   <view class="modal-sheet" catchtap="onSheetTap">
 
-    <!-- ① 动作名称行(固定高度, 不滚动) -->
+    <!-- ① 动作名称行(固定高度, 不滚动; 顶部让出状态栏/胶囊) -->
     <view class="modal-header" style="{{headerStyle}}">
       <view class="header-left">
         <image wx:if="{{group.image_name}}" class="header-img" src="{{imgPrefix}}/exer_images/{{group.image_name}}" mode="aspectFill" />
@@ -32,77 +34,60 @@
       </view>
     </view>
 
-    <!-- ② 动作配置列表(固定高度, 组多了在列表内部滚) -->
-    <scroll-view class="sets-list" scroll-y scroll-into-view="{{scrollIntoView}}">
-      <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
-
-        <!-- Set Number -->
-        <view class="set-num">{{index + 1}}</view>
-
-        <!-- 计时类: 秒数 / 距离类: 公里
-             ⚠️ 2026-11-07 修正: 原来这里是 wx:if(duration) → wx:if(distance) → wx:else,
-             而 wx:else 配对的是**紧邻的上一个 if**(distance 那个) →
-             duration 模式下 "距离 if 为 false → 走 else" → 重量/单位/次数被一起渲染,
-             计时类动作显示成四段(用户截图)。
-             现在只用 wx:if, 条件互斥, 不依赖 if/else 配对规则. -->
-        <view class="set-field" wx:if="{{item.isDuration}}">
-          <view class="field-label">{{t.SET_DURATION}}</view>
-          <view class="field-row">
-            <view class="field-btn" bindtap="decDuration" data-index="{{index}}">−</view>
-            <input class="field-input" type="number" value="{{item.durationStr}}" bindinput="onDurationInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incDuration" data-index="{{index}}">+</view>
-          </view>
+    <!-- ══════════════════════════════════════════════════════
+         ② 演示视频(固定高度区域, 原生 <video> 不会盖住底部按钮)
+         ⚠️ 2026-12-12 起**默认展开**(见 index.js 的 data.videoExpanded=true),
+            并且挪到了训练历史**上面**。
+         ⚠️ 展开即渲染 <video>, 但**不自动播放**(没有 autoplay)。(固定高度区域, 原生 <video> 不会盖住底部按钮)
+         ⚠️ <video> 是**原生组件**, 会盖住同层的普通 view。
+            所以收起时**绝对不渲染** <video>(wx:if 控制),
+            展开时才创建 —— 见 index.js 的 videoExpanded。
+         ⚠️ 视频地址零请求: group.video_name 已经在弹层数据里
+            (后端 exercise.list 是 SELECT e.*)。
+         ══════════════════════════════════════════════════════ -->
+    <view class="fold fold-video">
+      <view class="fold-head" bindtap="toggleVideo" hover-class="fold-head-hover">
+        <view class="fold-head-left">
+          <text class="fold-title">{{t.EDIT_VIDEO_TITLE}}</text>
         </view>
-
-        <view class="set-field" wx:if="{{item.isDistance}}">
-          <view class="field-label">{{t.DISTANCE}}</view>
-          <view class="field-row">
-            <view class="field-btn" bindtap="decDistance" data-index="{{index}}">−</view>
-            <input class="field-input" type="digit" value="{{item.distanceStr}}" bindinput="onDistanceInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incDistance" data-index="{{index}}">+</view>
-          </view>
+        <view class="fold-head-right">
+          <text class="fold-state">{{videoExpanded ? t.EDIT_FOLD_COLLAPSE : t.EDIT_FOLD_EXPAND}}</text>
+          <text class="fold-arrow">{{videoExpanded ? '▾' : '▸'}}</text>
         </view>
-
-        <!-- 重量 + 单位: 三种模式都显示
-             ⚠️ 2026-11-07: 原来重量区是"次数类专属", 计时/距离类直接不显示。
-             但计时/距离类动作**也可能是负重的**:
-             手握两个哑铃的交叉跳跃、负重爬坡步行、背负装备的登山 …
-             所以重量对这三类都是"这个 set 额外承受的负重", 0 = 自重。 -->
-        <view class="set-field">
-          <view class="field-label">{{item.isRepsMode ? t.WEIGHT : t.LOAD}}</view>
-          <view class="field-row">
-            <view class="field-btn" bindtap="decWeight" data-index="{{index}}">−</view>
-            <input class="field-input" type="digit" value="{{item.weightStr}}" bindinput="onWeightInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incWeight" data-index="{{index}}">+</view>
-          </view>
-        </view>
-
-        <view class="set-field set-field-unit">
-          <view class="field-label">{{t.UNIT}}</view>
-          <view class="unit-toggle">
-            <view class="unit-btn {{item.weight_unit === 'kg' ? 'active' : ''}}" bindtap="setUnit" data-index="{{index}}" data-weight-unit="kg">KG</view>
-            <view class="unit-btn {{item.weight_unit === 'lb' ? 'active' : ''}}" bindtap="setUnit" data-index="{{index}}" data-weight-unit="lb">LB</view>
-          </view>
-        </view>
-
-        <!-- 次数: 只有次数类才有(计时类按时长、距离类按距离) -->
-        <view class="set-field" wx:if="{{item.isRepsMode}}">
-          <view class="field-label">{{t.REPS}}</view>
-          <view class="field-row">
-            <view class="field-btn" bindtap="decReps" data-index="{{index}}">−</view>
-            <input class="field-input" type="number" value="{{item.repsStr}}" bindinput="onRepsInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incReps" data-index="{{index}}">+</view>
-          </view>
-        </view>
-
-        <!-- Delete -->
-        <image class="delete-btn" src="/images/icons/delete.png" bindtap="deleteSet" data-index="{{index}}"></image>
-
       </view>
-    </scroll-view>
+
+      <view class="fold-body" wx:if="{{videoExpanded}}">
+        <view class="fold-state-line" wx:if="{{videoLoading}}">{{t.LOADING}}</view>
+
+        <view class="fold-state-line fold-state-error" wx:if="{{videoError}}" bindtap="retryVideo">{{t.EDIT_VIDEO_ERROR}}</view>
+
+        <!-- 有视频 → 播放 + 下载到相册(复用 components/video-download-btn) -->
+        <view class="video-wrap" wx:if="{{!videoLoading && !videoError && videoName}}">
+          <video class="edit-video"
+                 src="{{vidPrefix}}/exer_videos/{{videoName}}"
+                 mode="aspectFill"
+                 show-center-play-btn
+                 show-play-btn
+                 enable-progress-gesture
+                 binderror="onVideoError"></video>
+          <video-download-btn src="{{vidPrefix}}/exer_videos/{{videoName}}" locale="{{locale}}" />
+        </view>
+
+        <!-- 没有视频 → 空态(与 add 弹层 / 库页保持同一套文案) -->
+        <view class="video-placeholder"
+              wx:if="{{!videoLoading && !videoError && videoResolved && !videoName}}">
+          <view class="video-placeholder-icon">🎬</view>
+          <text class="video-placeholder-text">{{t.NO_DEMO_VIDEO_HINT}}</text>
+          <text class="video-placeholder-sub">{{t.NO_DEMO_VIDEO_CONTACT}}</text>
+        </view>
+      </view>
+    </view>
 
     <!-- ══════════════════════════════════════════════════════
          ③ 训练历史(固定高度, 历史多了在这一块内部滚)
+         ⚠️ 2026-12-12 起**默认展开**(见 index.js 的 data.historyExpanded=true):
+            打开弹层就请求一次 exercise.getHistory, 内容直接可见。
+         ⚠️ 用户手动收起后保持收起, 不会在本次打开期间被自动展开回去。(固定高度, 历史多了在这一块内部滚)
          ⚠️ 默认收起(见 index.js 的 data.historyExpanded=false):
             收起时不渲染内容, 也不发请求 —— 弹层打开本身零额外开销。
             展开时才调 exercise.getHistory。
@@ -159,51 +144,87 @@
       </view>
     </view>
 
-    <!-- ══════════════════════════════════════════════════════
-         ④ 演示视频(固定高度区域, 原生 <video> 不会盖住底部按钮)
-         ⚠️ <video> 是**原生组件**, 会盖住同层的普通 view。
-            所以收起时**绝对不渲染** <video>(wx:if 控制),
-            展开时才创建 —— 见 index.js 的 videoExpanded。
-         ⚠️ 视频地址零请求: group.video_name 已经在弹层数据里
-            (后端 exercise.list 是 SELECT e.*)。
-         ══════════════════════════════════════════════════════ -->
-    <view class="fold fold-video">
-      <view class="fold-head" bindtap="toggleVideo" hover-class="fold-head-hover">
-        <view class="fold-head-left">
-          <text class="fold-title">{{t.EDIT_VIDEO_TITLE}}</text>
+    <!-- ④ 动作配置列表(固定高度, 组多了在列表内部滚)
+         ⚠️ 2026-12-12: 按用户要求, 这一块挪到**最下面**(训练历史之后、底部按钮之前)。
+         ⚠️ 2026-12-12 改造: 配置列表改成**带表头的紧凑表格** ——
+            表头(重量/单位/次数)放在列表里、循环之前, 和下面每一行
+            用**同一套列宽 class**(col-num / col-flex / col-unit / col-del),
+            所以列天然对齐, 不靠"每格自己流式排布"。
+            行内不再重复写"重量/单位/次数"三个说明文字(表头已经说了),
+            纵向空间因此省下来。 -->
+    <scroll-view class="sets-list" scroll-y scroll-into-view="{{scrollIntoView}}">
+
+      <!-- 表头(随列表一起滚, 不吸顶 —— 吸顶要多占一行的固定高度) -->
+      <view class="sets-header">
+        <!-- 组号列: 无标题, 只是为了跟下面各列对齐 -->
+        <view class="sets-header-cell col-num"></view>
+        <!-- 列 A: 重量 / 负重(负重语义下沿用 LOAD, 不写成"重量") -->
+        <view class="sets-header-cell col-flex">
+          <text wx:if="{{countMode === 'weight_reps'}}">{{t.WEIGHT}}</text>
+          <text wx:if="{{countMode === 'duration'}}">{{t.LOAD}}</text>
+          <text wx:if="{{countMode === 'distance_duration'}}">{{t.LOAD}}</text>
         </view>
-        <view class="fold-head-right">
-          <text class="fold-state">{{videoExpanded ? t.EDIT_FOLD_COLLAPSE : t.EDIT_FOLD_EXPAND}}</text>
-          <text class="fold-arrow">{{videoExpanded ? '▾' : '▸'}}</text>
+        <!-- 列 B: 单位 -->
+        <view class="sets-header-cell col-unit">{{t.UNIT}}</view>
+        <!-- 列 C: 次数 / 时长 / 距离(跟着计量方式走) -->
+        <view class="sets-header-cell col-flex">
+          <text wx:if="{{countMode === 'weight_reps'}}">{{t.REPS}}</text>
+          <text wx:if="{{countMode === 'duration'}}">{{t.DURATION}}</text>
+          <text wx:if="{{countMode === 'distance_duration'}}">{{t.DISTANCE}}</text>
         </view>
+        <!-- 删除列: 无标题, 为了对齐 -->
+        <view class="sets-header-cell col-del"></view>
       </view>
 
-      <view class="fold-body" wx:if="{{videoExpanded}}">
-        <view class="fold-state-line" wx:if="{{videoLoading}}">{{t.LOADING}}</view>
+      <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
 
-        <view class="fold-state-line fold-state-error" wx:if="{{videoError}}" bindtap="retryVideo">{{t.EDIT_VIDEO_ERROR}}</view>
+        <!-- 组号 -->
+        <view class="set-num col-num">{{index + 1}}</view>
 
-        <!-- 有视频 → 播放 + 下载到相册(复用 components/video-download-btn) -->
-        <view class="video-wrap" wx:if="{{!videoLoading && !videoError && videoName}}">
-          <video class="edit-video"
-                 src="{{vidPrefix}}/exer_videos/{{videoName}}"
-                 mode="aspectFill"
-                 show-center-play-btn
-                 show-play-btn
-                 enable-progress-gesture
-                 binderror="onVideoError"></video>
-          <video-download-btn src="{{vidPrefix}}/exer_videos/{{videoName}}" locale="{{locale}}" />
+        <!-- 列 A: 重量 / 负重(不再重复写说明文字) -->
+        <view class="set-cell col-flex">
+          <view class="field-row">
+            <view class="field-btn" bindtap="decWeight" data-index="{{index}}">−</view>
+            <input class="field-input" type="digit" value="{{item.weightStr}}" bindinput="onWeightInput" data-index="{{index}}" />
+            <view class="field-btn" bindtap="incWeight" data-index="{{index}}">+</view>
+          </view>
         </view>
 
-        <!-- 没有视频 → 空态(与 add 弹层 / 库页保持同一套文案) -->
-        <view class="video-placeholder"
-              wx:if="{{!videoLoading && !videoError && videoResolved && !videoName}}">
-          <view class="video-placeholder-icon">🎬</view>
-          <text class="video-placeholder-text">{{t.NO_DEMO_VIDEO_HINT}}</text>
-          <text class="video-placeholder-sub">{{t.NO_DEMO_VIDEO_CONTACT}}</text>
+        <!-- 列 B: 单位(KG/LB 切换本体, 说明文字在表头) -->
+        <view class="set-cell col-unit">
+          <view class="unit-toggle">
+            <view class="unit-btn {{item.weight_unit === 'kg' ? 'active' : ''}}" bindtap="setUnit" data-index="{{index}}" data-weight-unit="kg">KG</view>
+            <view class="unit-btn {{item.weight_unit === 'lb' ? 'active' : ''}}" bindtap="setUnit" data-index="{{index}}" data-weight-unit="lb">LB</view>
+          </view>
         </view>
+
+        <!-- 列 C: 次数 / 时长 / 距离(按计量方式切换, 格子位置不变 → 表头一直对得上)
+             ⚠️ 计时类动作**也可能是负重的**(手握哑铃的交叉跳跃、负重爬坡…),
+             所以重量列在计时/距离类里依然存在, 只是标题写"负重"。 -->
+        <view class="set-cell col-flex">
+          <!-- 次数类: 时长 / 距离类都不显示, 只有次数列有内容 -->
+          <view class="field-row" wx:if="{{item.isDuration}}">
+            <view class="field-btn" bindtap="decDuration" data-index="{{index}}">−</view>
+            <input class="field-input" type="number" value="{{item.durationStr}}" bindinput="onDurationInput" data-index="{{index}}" />
+            <view class="field-btn" bindtap="incDuration" data-index="{{index}}">+</view>
+          </view>
+          <view class="field-row" wx:if="{{item.isDistance}}">
+            <view class="field-btn" bindtap="decDistance" data-index="{{index}}">−</view>
+            <input class="field-input" type="digit" value="{{item.distanceStr}}" bindinput="onDistanceInput" data-index="{{index}}" />
+            <view class="field-btn" bindtap="incDistance" data-index="{{index}}">+</view>
+          </view>
+          <view class="field-row" wx:if="{{item.isRepsMode}}">
+            <view class="field-btn" bindtap="decReps" data-index="{{index}}">−</view>
+            <input class="field-input" type="number" value="{{item.repsStr}}" bindinput="onRepsInput" data-index="{{index}}" />
+            <view class="field-btn" bindtap="incReps" data-index="{{index}}">+</view>
+          </view>
+        </view>
+
+        <!-- Delete -->
+        <image class="delete-btn col-del" src="/images/icons/delete.png" bindtap="deleteSet" data-index="{{index}}"></image>
+
       </view>
-    </view>
+    </scroll-view>
 
     <!-- 底部操作区(在四块之外, 常驻可见) -->
     <view class="modal-footer">

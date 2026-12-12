@@ -88,34 +88,37 @@ function getCapsuleRect() {
  * 算全屏头部的避让样式(内联 style)
  *
  * ⚠️ 为什么要算: 弹层全屏铺满之后, 头部就在屏幕最上面 ——
- *    ① 状态栏区域: 头部整体下移 statusBarHeight, 不然会被时间/电量压住;
- *    ② 胶囊按钮: 头部右侧让出 (屏幕宽 - 胶囊左边缘), ✕ 才点得到。
+ *    页面是 navigationStyle: custom, 微信胶囊按钮**浮在页面内容之上**
+ *    (不是原生导航栏的一部分), 会压住右上角的 ✕ → 用户点不到 → 退不出去。
+ *
+ * ⚠️ 口径(2026-12-12): 头部内容整体落到胶囊**底边之下**
+ *    (cap.bottom + 4px) —— 不是"跟胶囊并排"。
+ *    这样 ✕ 既不会被胶囊压住, 也不会贴在状态栏区域里, 热区完整可点。
+ *
+ * ⚠️ 胶囊位置取不到时的兜底: "状态栏高度 + 40px"
+ *    (标准胶囊 32px 高 + 4px 间隙 + 4px 余量), **绝不写 0** ——
+ *    写 0 就等于没让位, ✕ 还是会撞上胶囊/状态栏。
  *
  * ⚠️ windowTop > 0 说明页面用的是原生导航栏(WebView 已经在导航栏下面),
- *    那时胶囊和状态栏都不在内容区里 → 不用避让。
- *
- * 拿不到任何信息时返回空串 —— CSS 里的 env()/rpx 兜底继续生效。
+ *    胶囊和状态栏都不在内容区里 → 不用让位。
  */
 function computeHeaderStyle() {
   const info = getWindowMetrics();
-  const styles = [];
-
   const windowTop = (info && typeof info.windowTop === 'number') ? info.windowTop : 0;
-  if (windowTop <= 0) {
-    // ① 状态栏: 头部整体往下挪
-    const statusBarHeight = (info && info.statusBarHeight) || 0;
-    if (statusBarHeight > 0) styles.push(`margin-top: ${statusBarHeight}px`);
+  if (windowTop > 0) return '';   // 原生导航栏: 内容区本来就在胶囊下面, 不用让位
 
-    // ② 胶囊: 右侧让位(操作按钮挪到胶囊左边)
-    const cap = getCapsuleRect();
-    const windowWidth = (info && info.windowWidth) || 0;
-    if (cap && windowWidth > 0) {
-      const padRight = Math.round(windowWidth - cap.left + 8);
-      if (padRight > 0) styles.push(`padding-right: ${padRight}px`);
-    }
+  const statusBarHeight = (info && info.statusBarHeight) || 0;
+  const cap = getCapsuleRect();
+
+  let topInset = 0;
+  if (cap && cap.bottom > 0) {
+    topInset = Math.round(cap.bottom + 4);
+  } else {
+    topInset = Math.round((statusBarHeight || 20) + 40);
   }
+  if (topInset <= 0) topInset = 40;   // 兜底的兜底: 绝不写 0
 
-  return styles.join('; ');
+  return `padding-top: ${topInset}px;`;
 }
 
 
@@ -170,8 +173,8 @@ Component({
     locale: 'zh',
     t: {},
     isFavorite: false,
-    // ── 折叠段①: 训练历史(默认收起, 展开才请求) ──
-    historyExpanded: false,
+    // ── 折叠段①: 训练历史(2026-12-12 起**默认展开**, 打开即请求) ──
+    historyExpanded: true,
     historyLoading: false,
     historyLoaded: false,
     historyError: false,
@@ -180,8 +183,8 @@ Component({
     historyDaysText: '',
     historyTruncated: false,
     historyFootText: '',
-    // ── 折叠段②: 演示视频(默认收起, 展开才创建 <video>) ──
-    videoExpanded: false,
+    // ── 折叠段②: 演示视频(2026-12-12 起**默认展开**, 打开即解析地址) ──
+    videoExpanded: true,
     videoLoading: false,
     videoResolved: false,
     videoError: false,
@@ -202,6 +205,8 @@ Component({
         // 同步 favor 状态
         const favorExercises = app.globalData.favorExercises || [];
         const isFavorite = favorExercises.includes(this.data.group.exercise_id);
+        // 记住当前动作: 换动作时 group 观察者靠它判断"是不是同一个动作"
+        this._activeExerciseId = this.data.group.exercise_id;
         this.setData({
           imgPrefix: app.globalData.imagePrefix || '',
           locale: app.globalData.language || 'zh',
@@ -210,34 +215,32 @@ Component({
           sets,
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
-          // 每次打开都是收起的: 折叠段默认收起, 历史/视频按需加载
-          historyExpanded: false,
-          historyLoading: false,
-          historyLoaded: false,
-          historyError: false,
-          historyGroups: [],
-          historyTotalDays: 0,
-          historyDaysText: '',
-          historyTruncated: false,
-          historyFootText: '',
-          videoExpanded: false,
-          videoLoading: false,
-          videoResolved: false,
-          videoError: false,
-          videoName: '',
-          vidPrefix: app.globalData.videoPrefix || '',
           flashIndex: -1,
           scrollIntoView: '',
           // 全屏头部避让(状态栏 / 微信胶囊)—— 每次打开都重算
           headerStyle: computeHeaderStyle(),
         });
+        // 两个折叠段: 默认展开 + 打开就把内容拉出来(见 initFoldSections)
+        this.initFoldSections();
       }
     },
     'group': function(group) {
       if (group && this.data.isOpen) {
+        // ⚠️ 父组件一次 setData 同时设了 showEditModal + editingGroup,
+        //    所以**打开弹层时 isOpen 和 group 两个观察者都会触发**。
+        //    同一个动作 → 直接返回:
+        //      ① 不重复发请求(否则一次打开会打两次 exercise.getHistory);
+        //      ② 不作废 isOpen 观察者刚发出去的历史请求
+        //         (作废了就等于把 seq 递增, 回包会被当成过期丢掉)。
+        const sameExercise = this._activeExerciseId !== undefined
+          && this._activeExerciseId !== null
+          && Number(this._activeExerciseId) === Number(group.exercise_id);
+        if (sameExercise) return;
+
         // ⚠️ 作废在飞的历史/视频请求: 换了动作之后, 上一个动作的回包不能写进来
         this._historySeq = (this._historySeq || 0) + 1;
         this._videoSeq = (this._videoSeq || 0) + 1;
+        this._activeExerciseId = group.exercise_id;
         const countMode = pickCountMode(group);
         const sets = buildSets(group.sets, countMode);
         const favorExercises = app.globalData.favorExercises || [];
@@ -247,27 +250,13 @@ Component({
           sets,
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
-          // 换了动作 → 折叠段重新收起, 上一个动作的历史/视频不能留在界面上
-          historyExpanded: false,
-          historyLoading: false,
-          historyLoaded: false,
-          historyError: false,
-          historyGroups: [],
-          historyTotalDays: 0,
-          historyDaysText: '',
-          historyTruncated: false,
-          historyFootText: '',
-          videoExpanded: false,
-          videoLoading: false,
-          videoResolved: false,
-          videoError: false,
-          videoName: '',
-          vidPrefix: app.globalData.videoPrefix || '',
           flashIndex: -1,
           scrollIntoView: '',
           // 全屏头部避让(状态栏 / 微信胶囊)—— 换动作时同样要重算
           headerStyle: computeHeaderStyle(),
         });
+        // 换动作 → 折叠段按**默认展开**处理 + 重新拉内容
+        this.initFoldSections();
       }
     },
   },
@@ -282,6 +271,48 @@ Component({
 
     onSheetTap() {
       // Empty — catchtap on modal-sheet stops event bubbling so child taps don't reach mask
+    },
+
+    /**
+     * 两个折叠段的默认态: **展开**
+     *
+     * ⚠️ 2026-12-12 用户要求: 打开弹层就直接看到训练历史和演示视频,
+     *    不用再点一下"展开"。
+     *    代价是打开弹层会多打一次 exercise.getHistory(+ 一次视频地址解析),
+     *    这正是用户要的 —— 不为了"打开零请求"把内容藏起来。
+     *
+     * ⚠️ 幂等: isOpen / group 两个观察者**同一次打开里可能都触发**
+     *    (父组件一次 setData 同时设了 showEditModal 和 editingGroup),
+     *    所以这里只在"没加载过、也没在加载"时才发请求;
+     *    loadHistory / loadVideo 里还各有一道在飞闸门兜底。
+     *    → 一次打开 = 一次 exercise.getHistory, 不会变成两次。
+     *
+     * ⚠️ 用户手动收起后不会被自动展开回来:
+     *    只有"打开弹层"和"换动作"这两个入口会调本方法,
+     *    折叠头 toggle 只改自己的状态, 不会反向把这里的状态顶回去。
+     */
+    initFoldSections() {
+      const needHistory = !this.data.historyLoaded && !this.data.historyLoading;
+      const needVideo = !this.data.videoResolved && !this.data.videoLoading;
+      this.setData({
+        // 默认展开
+        historyExpanded: true,
+        videoExpanded: true,
+        // 清掉上一个动作的残留
+        // ⚠️ 不动 loading 标志: 正在飞的那个请求还在, 不能把它擦掉
+        historyLoaded: false,
+        historyError: false,
+        historyGroups: [],
+        historyTotalDays: 0,
+        historyDaysText: '',
+        historyTruncated: false,
+        historyFootText: '',
+        videoResolved: false,
+        videoError: false,
+        videoName: '',
+      });
+      if (needHistory) this.loadHistory();
+      if (needVideo) this.loadVideo();
     },
 
     onFavoriteTap() {
@@ -370,6 +401,10 @@ Component({
     async loadHistory() {
       const group = this.data.group;
       if (!group || !group.exercise_id) return;
+      // ⚠️ 防重复请求: 打开弹层时 isOpen / group 两个观察者可能都触发一次
+      //    (父组件一次 setData 同时设了两个属性), 这里只放行一个在飞的请求。
+      if (this._historyInFlight) return;
+      this._historyInFlight = true;
 
       const reqId = group.exercise_id;
       // 请求序号守卫 —— 用**自增序号**而不是 exercise_id:
@@ -405,6 +440,9 @@ Component({
         console.error('Failed to load exercise history', err);
         if (this._historySeq !== seq) return;
         this.setData({ historyLoading: false, historyError: true, historyLoaded: false });
+      } finally {
+        // 放行下一次请求(闸门只防"同时在飞", 不防"之后再请求")
+        this._historyInFlight = false;
       }
     },
 
@@ -529,6 +567,9 @@ Component({
     async loadVideo() {
       const group = this.data.group;
       if (!group) return;
+      // ⚠️ 防重复请求(同 loadHistory: 打开弹层时两个观察者可能都触发一次)
+      if (this._videoInFlight) return;
+      this._videoInFlight = true;
 
       const reqId = group.exercise_id;
       // 请求序号守卫(同 loadHistory: 用自增序号, 不用 exercise_id)
@@ -559,6 +600,8 @@ Component({
         console.error('Failed to load exercise video', err);
         if (this._videoSeq !== seq) return;
         this.setData({ videoLoading: false, videoError: true, videoResolved: true });
+      } finally {
+        this._videoInFlight = false;
       }
     },
 

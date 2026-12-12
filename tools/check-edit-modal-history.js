@@ -359,20 +359,129 @@ function computeVisibility(root, scope) {
 
 const root = parse(wxml);
 
+// ── 组件 JS 的区块切片(用来精确断言, 不靠"整文件里有没有某个字符串") ──
+// ⚠️ 为什么切: "默认展开""打开即请求""不重复请求"这几条, 光看整文件
+//    会命中注释或别的方法体, 断言就成了摆设。
+const observersBlock = wjs.slice(wjs.indexOf('observers:'), wjs.indexOf('methods:'));
+const dataBlock = wjs.slice(wjs.indexOf('data: {'), wjs.indexOf('observers:'));
+const isOpenBlock = observersBlock.slice(
+  observersBlock.indexOf("'isOpen'"),
+  observersBlock.indexOf("'group'")
+);
+const groupBlock = observersBlock.slice(observersBlock.indexOf("'group'"));
+const initFoldBlock = methodDefBody(wjs, 'initFoldSections');
+
+/**
+ * 剥掉注释(WXML / WXSS 通用)
+ *
+ * ⚠️ 为什么需要: 注释里经常**提到**某个类名/属性
+ *    (比如 "⚠️ .field-label 已整条删掉"), 不剥注释的话
+ *    "这个类还在不在"这种断言会被注释里的字面量命中 → 误判。
+ */
+function stripComments(src) {
+  return String(src).replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+}
+
+/**
+ * 取某个方法**定义**的方法体
+ *
+ * ⚠️ 为什么不能直接用 methodBody: 它找的是第一次出现的 `name(`,
+ *    而 `this.initFoldSections();` 这种**调用**出现在定义之前 →
+ *    会切到错误的一段。
+ */
+function methodDefBody(src, name) {
+  const re = new RegExp('\\b' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(src);
+  if (!m) return '';
+  let i = m.index + m[0].length - 1;
+  let depth = 0;
+  let quote = null;
+  for (; i < src.length; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '/' && src[i + 1] === '/') {
+      const nl = src.indexOf('\n', i);
+      i = nl < 0 ? src.length : nl;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return src.slice(m.index + m[0].length, i);
+    }
+  }
+  return '';
+}
+
+/**
+ * 取某个节点在给定 scope 下**可见**的文本
+ * (把 {{t.XXX}} 换成字典里的值, 并跳过 wx:if 为假的子树)
+ */
+function visibleText(node, scope) {
+  if (!node) return '';
+  // 兄弟链: wx:if / wx:elif / wx:else 的配对规则
+  const show = new Map();
+  let chain = null;
+  for (const child of node.children) {
+    if (!child.tag || child.type === 'text') continue;
+    const a = child.attrs || {};
+    let visible;
+    if (a['wx:if'] !== undefined) {
+      visible = evalExpr(a['wx:if'], scope);
+      chain = { passed: visible };
+    } else if (a['wx:elif'] !== undefined) {
+      visible = chain && !chain.passed ? evalExpr(a['wx:elif'], scope) : false;
+      if (chain) chain.passed = chain.passed || visible;
+    } else if (a['wx:else'] !== undefined) {
+      visible = chain && !chain.passed;
+      if (chain) chain.passed = true;
+    } else {
+      visible = true;
+      chain = null;
+    }
+    show.set(child, visible);
+  }
+  let out = '';
+  for (const c of node.children) {
+    if (!c.tag) {
+      if (c.type === 'text') {
+        out += c.text.replace(/\{\{\s*t\.([A-Z_][A-Z0-9_]*)\s*\}\}/g,
+          (m, k) => ((scope.t && scope.t[k]) !== undefined ? scope.t[k] : m));
+      }
+      continue;
+    }
+    if (show.get(c) === false) continue;
+    out += visibleText(c, scope);
+  }
+  return out;
+}
+
 // ───────────────────────── 1) 折叠段默认收起 ─────────────────────────
 console.log('\n════ 1) 折叠段默认收起(打开弹层零请求) ════');
 
 // data 里的初始值
-ck('data.historyExpanded 默认 false',
-  /historyExpanded:\s*false/.test(wjs));
-ck('data.videoExpanded 默认 false',
-  /videoExpanded:\s*false/.test(wjs));
+// ⚠️ 2026-12-12 用户要求: 两个折叠段**默认展开**(打开就能直接看到历史和视频,
+//    不用再点一下"展开"); 代价是打开弹层会打一次 exercise.getHistory。
+ck('data.historyExpanded 默认 true(默认展开)',
+  /historyExpanded:\s*true/.test(dataBlock));
+ck('data.videoExpanded 默认 true(默认展开)',
+  /videoExpanded:\s*true/.test(dataBlock));
 
-// 观察者里每次打开都要重置成收起
-ck('isOpen 观察者把 historyExpanded 重置为 false',
-  /'isOpen'[\s\S]*?historyExpanded:\s*false/.test(wjs));
-ck('isOpen 观察者把 videoExpanded 重置为 false',
-  /'isOpen'[\s\S]*?videoExpanded:\s*false/.test(wjs));
+// 观察者里每次打开都要重置成展开态
+ck('isOpen 观察者把 historyExpanded 重置为 true(默认展开)',
+  /initFoldSections\(\)/.test(isOpenBlock) && /historyExpanded:\s*true/.test(initFoldBlock));
+ck('isOpen 观察者把 videoExpanded 重置为 true(默认展开)',
+  /initFoldSections\(\)/.test(isOpenBlock) && /videoExpanded:\s*true/.test(initFoldBlock));
 
 // WXML: 两个折叠 body 都由 wx:if 控制
 const foldBodies = findAll(root, 'view').filter((n) => hasClass(n, 'fold-body'));
@@ -807,6 +916,7 @@ const rFoldBody = ruleFor(rules, 'fold-body');
 const rFoldScroll = ruleFor(rules, 'fold-scroll');
 const rFooter = ruleFor(rules, 'modal-footer');
 const rVideoWrap = ruleFor(rules, 'video-wrap');
+const rSetItem = ruleFor(rules, 'set-item');
 
 ck('CSS 规则能解析出 .modal-sheet', !!rSheet);
 ck('CSS 规则能解析出 .modal-header', !!rHeader);
@@ -841,8 +951,8 @@ ck('.modal-sheet 是 flex 纵向容器(四块才排得下)',
 //       现在基准高度写死, 折叠段各有各的固定高度, 谁也抢不到谁的。
 const listFlex = prop(rList, 'flex') || '';
 ck('.sets-list 用 flex:1(吃剩余空间, 不留空档)', /^1\b/.test(listFlex), `flex=${listFlex}`);
-ck('.sets-list 的 flex-basis 是 30vh(配置区有固定高度基准)',
-  /30vh/.test(listFlex), `flex=${listFlex}`);
+ck('.sets-list 的 flex-basis 是 26vh(配置区有固定高度基准; 顶部让出状态栏后调小)',
+  /26vh/.test(listFlex), `flex=${listFlex}`);
 const listMinRaw = prop(rList, 'min-height');
 const listMin = parseFloat(listMinRaw);
 ck('.sets-list 有 min-height 保底(配置区只缩不消失)',
@@ -875,8 +985,8 @@ ck('.fold-body 自己滚(超出部分在这一块内部, 不溢出压到保存�
 //       现在是定高: 展开/收起时下面三块的位置纹丝不动。
 const foldVh = parseFloat(prop(rFoldScroll, 'height'));
 ck('.fold-scroll 有固定高度(height)', !Number.isNaN(foldVh), `height=${prop(rFoldScroll, 'height')}`);
-ck('.fold-scroll 高度在 15~22vh(不挤掉配置区)',
-  foldVh >= 15 && foldVh <= 22, `${foldVh}vh`);
+ck('.fold-scroll 高度在 14~17vh(顶部让出状态栏后调小, 不挤掉配置区)',
+  foldVh >= 14 && foldVh <= 17, `${foldVh}vh`);
 ck('.fold-scroll 内部滚动', /auto|scroll/.test(prop(rFoldScroll, 'overflow-y') || ''),
   `overflow-y=${prop(rFoldScroll, 'overflow-y')}`);
 ck('.fold-scroll 高度明显小于屏幕(历史区不会把屏幕顶满)',
@@ -890,8 +1000,8 @@ const rVidBody = rules.find((r) => /^\.fold-video\s+\.fold-body/.test(r.selector
 ck('CSS 规则能解析出 .fold-video .fold-body(视频块)', !!rVidBody);
 const vidBlockVh = parseFloat(prop(rVidBody, 'height'));
 ck('视频区有固定高度', !Number.isNaN(vidBlockVh), `height=${prop(rVidBody, 'height')}`);
-ck('视频区不超过屏幕的 1/4(原生 <video> 盖不住底部按钮)',
-  !Number.isNaN(vidBlockVh) && vidBlockVh <= 25, `${vidBlockVh}vh`);
+ck('视频区在 16~19vh(顶部让出状态栏后调小; 原生 <video> 盖不住底部按钮)',
+  !Number.isNaN(vidBlockVh) && vidBlockVh >= 16 && vidBlockVh <= 19, `${vidBlockVh}vh`);
 ck('视频区不溢出(overflow:hidden, 不撑破固定高度压到保存按钮)',
   /hidden/.test(prop(rVidBody, 'overflow') || ''), `overflow=${prop(rVidBody, 'overflow')}`);
 ck('.video-wrap 撑满视频区(视频高度跟着固定高度走)',
@@ -909,7 +1019,6 @@ ck('历史折叠体同时带 fold-body + fold-scroll 两个 class',
 
 // ───────────────────── 9) 全屏四块布局(顺序 / 固定高度 / 关闭与保存常驻) ─────────────────────
 console.log('\n════ 9) 全屏四块布局: 顺序 / 固定高度 / 关闭与保存常驻 ════');
-
 const sheetNode = findByClass(root, 'modal-sheet');
 const maskNode = findByClass(root, 'modal-mask');
 ck('WXML 里有 .modal-sheet', !!sheetNode);
@@ -925,14 +1034,16 @@ const iList = kidIdx('sets-list');
 const iHistory = kidIdx('fold-history');
 const iVideo = kidIdx('fold-video');
 const iFooter = kidIdx('modal-footer');
-ck('四块齐全(名称行 / 配置列表 / 训练历史 / 演示视频)',
-  [iHeader, iList, iHistory, iVideo].every((i) => i >= 0),
-  `header=${iHeader} list=${iList} history=${iHistory} video=${iVideo}`);
-ck('四块从上到下: 名称行 → 配置列表 → 训练历史 → 演示视频',
-  iHeader >= 0 && iList > iHeader && iHistory > iList && iVideo > iHistory,
-  `header=${iHeader} list=${iList} history=${iHistory} video=${iVideo}`);
+ck('四块齐全(名称行 / 演示视频 / 训练历史 / 动作配置列表)',
+  [iHeader, iVideo, iHistory, iList].every((i) => i >= 0),
+  `header=${iHeader} video=${iVideo} history=${iHistory} list=${iList}`);
+ck('四块从上到下: 名称行 → 演示视频 → 训练历史 → 动作配置列表',
+  iHeader >= 0 && iVideo > iHeader && iHistory > iVideo && iList > iHistory,
+  `header=${iHeader} video=${iVideo} history=${iHistory} list=${iList}`);
 ck('底部保存区在四块之后(不属于四块, 常驻)',
-  iFooter > iVideo && iFooter >= 0, `footer=${iFooter}`);
+  iFooter > iList && iFooter >= 0, `footer=${iFooter}`);
+ck('动作配置列表在**最下面**(训练历史之后、底部按钮之前)',
+  iList > iHistory && iList < iFooter, `list=${iList} footer=${iFooter}`);
 
 // 9.2 ① 名称行: 固定高度, 不滚动
 ck('.modal-header 有固定高度', !!prop(rHeader, 'height'), `height=${prop(rHeader, 'height')}`);
@@ -965,6 +1076,9 @@ ck('历史块与视频块是两个不同元素(不是同一个 view)',
     const v = findByClass(root, 'fold-video');
     return !!h && !!v && h !== v && h.parent === v.parent;
   })());
+ck('配置列表排在最后(训练历史之后), 但仍然自己滚',
+  iList > iHistory && /auto|scroll/.test(prop(rList, 'overflow-y') || ''),
+  `list=${iList} overflow-y=${prop(rList, 'overflow-y')}`);
 
 // 9.5 关闭入口: 全屏之后遮罩点不到关闭 → 必须有明确入口
 const closeNode = findByClass(root, 'action-btn-close');
@@ -995,13 +1109,16 @@ ck('headerStyle 换动作时也重算(两个观察者都算)', headerStyleHits >
 
 // 9.7 高度预算: 四块 + 头部 + 底部必须装得进屏幕
 //     (装不下 → 底部保存按钮被顶出屏幕 → 用户保存不了, 所以这条是硬约束)
+//     ⚠️ 2026-12-12: 头部顶部让出状态栏/胶囊高度(statusBar + 40px 兜底带),
+//        所以预算里要把这段让位高度算进去。
 const rpxToPx = (rpx, screenWidth) => (rpx * screenWidth) / 750;
-const HEADER_RPX = 120;                       // .modal-header 固定高度
+const HEADER_RPX = 120;                       // .modal-header 内容区固定高度
 const FOLD_HEAD_RPX = 22 * 2 + 26 * 1.4;       // 折叠头: 上下 padding + 标题一行
 const FOOTER_RPX = 24 * 2 + 96;               // .modal-footer: 上下 padding + 按钮
 const MIN_LIST_RPX = 240;                     // .sets-list 的 min-height 保底
-const HIST_VH = parseFloat(prop(rFoldScroll, 'height')) / 100;   // 18vh
-const VIDEO_VH = parseFloat(prop(rVidBody, 'height')) / 100;     // 20vh
+const CAPSULE_BAND_PX = 40;                   // 状态栏下方让出胶囊的兜底高度
+const HIST_VH = parseFloat(prop(rFoldScroll, 'height')) / 100;   // 15vh
+const VIDEO_VH = parseFloat(prop(rVidBody, 'height')) / 100;     // 18vh
 const DEVICES = [
   { name: 'iPhone SE(375×667)', w: 375, h: 667, status: 20, safe: 0 },
   { name: 'iPhone 14(390×844)', w: 390, h: 844, status: 47, safe: 34 },
@@ -1009,16 +1126,220 @@ const DEVICES = [
   { name: '小屏 Android(360×640)', w: 360, h: 640, status: 24, safe: 0 },
 ];
 for (const d of DEVICES) {
-  // 最坏情况: 历史 + 视频都展开
-  const fixed = rpxToPx(HEADER_RPX, d.w)
+  // 最坏情况: 历史 + 视频都展开(而且现在**默认就是展开的**, 所以这是常态)
+  const topInset = d.status + CAPSULE_BAND_PX;          // 状态栏 + 胶囊带
+  const fixed = topInset
+    + rpxToPx(HEADER_RPX, d.w)
     + rpxToPx(FOLD_HEAD_RPX, d.w) * 2
     + HIST_VH * d.h + VIDEO_VH * d.h
-    + rpxToPx(FOOTER_RPX, d.w) + d.safe + d.status;
+    + rpxToPx(FOOTER_RPX, d.w) + d.safe;
   const left = d.h - fixed;
   ck(`${d.name}: 四块 + 头尾装得进屏幕, 配置区还剩 ${Math.round(left)}px(保底 ${Math.round(rpxToPx(MIN_LIST_RPX, d.w))}px)`,
     left >= rpxToPx(MIN_LIST_RPX, d.w),
-    `固定块=${Math.round(fixed)}px / 屏幕=${d.h}px`);
+    `固定块=${Math.round(fixed)}px(含顶部让位 ${topInset}px) / 屏幕=${d.h}px`);
 }
+
+// ───────────────────── 10) 配置列表表头化(紧凑表格) ─────────────────────
+console.log('\n════ 10) 配置列表表头化: 表头存在 / 三列文案 / 列对齐 / 行内无 label ════');
+
+const headerNode = findByClass(root, 'sets-header');
+ck('WXML 里有 .sets-header(表头行)', !!headerNode);
+
+const listKids = ((listNode && listNode.children) || []).filter((c) => c.tag && c.type !== 'text');
+ck('表头在 .sets-list 内部(是列表的一部分)',
+  !!(headerNode && listNode && headerNode.parent === listNode));
+ck('表头在循环之前(表头是列表的第一块)',
+  !!(headerNode && listKids[0] === headerNode),
+  listKids.map((n) => (classList(n)[0] || n.tag)).join(' → '));
+ck('循环(wx:for)排在表头后面',
+  listKids.findIndex((n) => n.attrs && n.attrs['wx:for'] !== undefined) > 0);
+
+// 表头 5 格 + 数据行 5 格, 两边用**同一批列宽 class** → 列天然对齐
+const HEADER_COLS = ['col-num', 'col-flex', 'col-unit', 'col-flex', 'col-del'];
+const headerCells = headerNode
+  ? headerNode.children.filter((c) => c.tag && hasClass(c, 'sets-header-cell'))
+  : [];
+ck('表头 5 格(组号 / 重量 / 单位 / 次数 / 删除)', headerCells.length === 5,
+  `实际=${headerCells.length}`);
+ck('表头每格都挂了列宽 class',
+  headerCells.length === 5
+  && headerCells.every((c, i) => classList(c).includes(HEADER_COLS[i])),
+  headerCells.map((c) => classList(c).filter((x) => x.startsWith('col-')).join('')).join(' | '));
+
+const setItemNode = findByClass(root, 'set-item');
+const rowCells = setItemNode ? setItemNode.children.filter((c) => c.tag) : [];
+const rowCols = rowCells.map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '');
+ck('数据行 5 格, 列宽 class 与表头一一对应',
+  rowCells.length === 5 && rowCells.every((c, i) => rowCols[i] === HEADER_COLS[i]),
+  rowCols.join(' | '));
+
+// 三种计量方式下的表头文案(复用既有 locale key, 不新增)
+const headTexts = (mode, dict) =>
+  headerCells.map((c) => visibleText(c, { countMode: mode, t: dict }).trim());
+const zhHeads = {
+  weight_reps: headTexts('weight_reps', zh),
+  duration: headTexts('duration', zh),
+  distance_duration: headTexts('distance_duration', zh),
+};
+ck('表头(次数类): [空][重量][单位][次数][空]',
+  JSON.stringify(zhHeads.weight_reps) === JSON.stringify(['', '重量', '单位', '次数', '']),
+  JSON.stringify(zhHeads.weight_reps));
+ck('表头(计时类): [空][负重][单位][时长][空]',
+  JSON.stringify(zhHeads.duration) === JSON.stringify(['', '负重', '单位', '时长', '']),
+  JSON.stringify(zhHeads.duration));
+ck('表头(距离类): [空][负重][单位][距离][空]',
+  JSON.stringify(zhHeads.distance_duration) === JSON.stringify(['', '负重', '单位', '距离', '']),
+  JSON.stringify(zhHeads.distance_duration));
+
+const enHeads = headTexts('weight_reps', en);
+ck('表头(英文, 次数类): [空][WEIGHT][UNIT][REPS][空]',
+  JSON.stringify(enHeads) === JSON.stringify(['', 'WEIGHT', 'UNIT', 'REPS', '']),
+  JSON.stringify(enHeads));
+ck('表头复用了既有 key(WEIGHT/LOAD/UNIT/REPS/DURATION/DISTANCE), 没新增 key',
+  /t\.WEIGHT/.test(wxml) && /t\.LOAD/.test(wxml) && /t\.UNIT/.test(wxml)
+  && /t\.REPS/.test(wxml) && /t\.DURATION/.test(wxml) && /t\.DISTANCE/.test(wxml));
+
+// 行内不再重复写"重量/单位/次数"
+ck('WXML 里已经没有 .field-label(说明文字挪到表头了)', !/field-label/.test(wxml));
+ck('WXSS 里也已经删掉 .field-label 规则', !/\.field-label/.test(stripComments(wxss)));
+ck('数据行里没有任何 field-label 节点',
+  findAll(root, 'view').filter((n) => hasClass(n, 'field-label')).length === 0);
+
+// 列对齐的 CSS 契约
+const rSetsHeader = ruleFor(rules, 'sets-header');
+ck('CSS 规则能解析出 .sets-header', !!rSetsHeader);
+ck('.sets-header 与 .set-item 用同一套 gap(否则列会错位)',
+  !!rSetsHeader && !!rSetItem
+  && (prop(rSetsHeader, 'gap') || '') === (prop(rSetItem, 'gap') || ''),
+  `header gap=${prop(rSetsHeader, 'gap')} / row gap=${prop(rSetItem, 'gap')}`);
+ck('.col-num/.col-unit/.col-del 是固定列宽',
+  ['col-num', 'col-unit', 'col-del'].every((cls) => {
+    const r = ruleFor(rules, cls);
+    return !!r && /^0 0 /.test((prop(r, 'flex') || '').trim());
+  }),
+  ['col-num', 'col-unit', 'col-del'].map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'flex')}`).join(' '));
+ck('.col-flex 是 1fr(两列均分剩余宽度)',
+  /^1 1 0/.test(((prop(ruleFor(rules, 'col-flex'), 'flex') || '')).trim()),
+  `col-flex=${prop(ruleFor(rules, 'col-flex'), 'flex')}`);
+ck('表头左右内边距 24rpx = 列表 12rpx + 行 12rpx(和数据列对齐)',
+  /24rpx/.test(prop(rSetsHeader, 'padding') || ''), `padding=${prop(rSetsHeader, 'padding')}`);
+ck('表头不吸顶(随列表一起滚, 不占额外高度)',
+  !/position:\s*(sticky|fixed)/.test(prop(rSetsHeader, 'position') || ''),
+  `position=${prop(rSetsHeader, 'position')}`);
+
+// 紧凑化数值: 控件热区 ≥ 44px, 行内边距收紧
+const rFieldBtn = ruleFor(rules, 'field-btn');
+const rFieldInput = ruleFor(rules, 'field-input');
+const rUnitToggle = ruleFor(rules, 'unit-toggle');
+ck('.field-btn 高度 ≥ 88rpx(44px 点按热区)',
+  parseFloat(prop(rFieldBtn, 'height')) >= 88, `height=${prop(rFieldBtn, 'height')}`);
+ck('.field-input 高度 ≥ 88rpx(44px 点按热区)',
+  parseFloat(prop(rFieldInput, 'height')) >= 88, `height=${prop(rFieldInput, 'height')}`);
+ck('.unit-toggle 高度 ≥ 88rpx(和另两个控件同高, 行内才齐)',
+  parseFloat(prop(rUnitToggle, 'height')) >= 88, `height=${prop(rUnitToggle, 'height')}`);
+const rowPadding = prop(rList, 'padding');
+const itemPadding = prop(rSetItem, 'padding') || '';
+ck('.set-item 内边距收紧到 8rpx(上下)',
+  /(^|\s)8rpx(\s|$)/.test(itemPadding), `padding=${itemPadding}`);
+ck('.set-item 行间距收紧到 12rpx',
+  parseFloat(prop(rSetItem, 'margin-bottom')) <= 12,
+  `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
+
+// ───────────────────── 11) 两个折叠段默认展开 ─────────────────────
+console.log('\n════ 11) 两个折叠段默认展开(打开就能看到内容) ════');
+
+ck('initFoldSections 里 historyExpanded 默认 true', /historyExpanded:\s*true/.test(initFoldBlock));
+ck('initFoldSections 里 videoExpanded 默认 true', /videoExpanded:\s*true/.test(initFoldBlock));
+ck('isOpen 观察者会调 initFoldSections(打开即展开)', /initFoldSections\(\)/.test(isOpenBlock));
+ck('group 观察者会调 initFoldSections(换动作按默认展开处理)',
+  /initFoldSections\(\)/.test(groupBlock));
+ck('initFoldSections 会拉历史 + 拉视频(打开即请求)',
+  /loadHistory\(\)/.test(initFoldBlock) && /loadVideo\(\)/.test(initFoldBlock));
+
+// 折叠头文案: 展开时显示"收起"
+ck('历史折叠头展开时显示「收起」',
+  /historyExpanded\s*\?\s*t\.EDIT_FOLD_COLLAPSE\s*:\s*t\.EDIT_FOLD_EXPAND/.test(wxml));
+ck('视频折叠头展开时显示「收起」',
+  /videoExpanded\s*\?\s*t\.EDIT_FOLD_COLLAPSE\s*:\s*t\.EDIT_FOLD_EXPAND/.test(wxml));
+ck('zh 收起文案是「收起」', zh.EDIT_FOLD_COLLAPSE === '收起', zh.EDIT_FOLD_COLLAPSE);
+ck('zh 展开文案是「展开」', zh.EDIT_FOLD_EXPAND === '展开', zh.EDIT_FOLD_EXPAND);
+
+// 不重复请求: 一次打开 = 一次 exercise.getHistory
+ck('initFoldSections 只在"没加载过且没在加载"时才请求',
+  /needHistory/.test(initFoldBlock) && /needVideo/.test(initFoldBlock));
+ck('loadHistory 有在飞闸门(一次打开只发一次请求)',
+  /_historyInFlight/.test(methodDefBody(wjs, 'loadHistory')));
+ck('loadVideo 有在飞闸门(一次打开只发一次请求)',
+  /_videoInFlight/.test(methodDefBody(wjs, 'loadVideo')));
+ck('group 观察者对"同一个动作"直接返回(不重复请求, 也不作废在飞请求)',
+  /sameExercise/.test(groupBlock) && /if \(sameExercise\) return;/.test(groupBlock));
+
+// 手动收起后不会被自动展开回来
+const toggleHistBody = methodDefBody(wjs, 'toggleHistory');
+const toggleVidBody = methodDefBody(wjs, 'toggleVideo');
+ck('toggleHistory 不会把 historyExpanded 设回 true',
+  !/historyExpanded:\s*true/.test(toggleHistBody));
+ck('toggleVideo 不会把 videoExpanded 设回 true',
+  !/videoExpanded:\s*true/.test(toggleVidBody));
+ck('historyExpanded: true 全文件只出现在 data 与 initFoldSections 两处',
+  (wjs.match(/historyExpanded:\s*true/g) || []).length === 2,
+  `命中=${(wjs.match(/historyExpanded:\s*true/g) || []).length}`);
+ck('videoExpanded: true 全文件只出现在 data 与 initFoldSections 两处',
+  (wjs.match(/videoExpanded:\s*true/g) || []).length === 2,
+  `命中=${(wjs.match(/videoExpanded:\s*true/g) || []).length}`);
+
+// 视频不自动播放
+ck('<video> 没有 autoplay(展开即渲染, 但不自动播)',
+  !/autoplay/.test(stripComments(wxml)));
+
+// 默认展开时内容直接可见
+const defaultScope = { ...closedScope, historyExpanded: true, videoExpanded: true };
+const defaultVis = computeVisibility(root, defaultScope);
+ck('默认展开时 <video> 直接渲染(不用再点一下展开)',
+  defaultVis.get(videoNodes[0]) === true, `visible=${defaultVis.get(videoNodes[0])}`);
+ck('默认展开时历史内容区直接可见',
+  defaultVis.get(histBodyNode) === true, `visible=${defaultVis.get(histBodyNode)}`);
+
+// ───────────────────── 12) 顶部状态栏让位 / ✕ 热区 / 新高度数值 ─────────────────────
+console.log('\n════ 12) 顶部让出状态栏 + ✕ 热区 + 各块新高度 ════');
+
+const computeHeaderBlock = methodDefBody(wjs, 'computeHeaderStyle');
+const rActionClose = ruleFor(rules, 'action-btn-close');
+ck('头部用内联 style 让出顶部(padding-top)',
+  /class="modal-header" style="\{\{headerStyle\}\}"/.test(wxml));
+ck('computeHeaderStyle 产出 padding-top', /padding-top/.test(computeHeaderBlock));
+ck('按胶囊**底边**让位(cap.bottom + 4 → 头部内容落在胶囊下方)',
+  /cap\.bottom/.test(computeHeaderBlock) && /\+ 4/.test(computeHeaderBlock));
+ck('胶囊位置取不到时有兜底(状态栏 + 40px), 不写 0',
+  /\+ 40/.test(computeHeaderBlock));
+ck('让位高度有二次兜底(绝不写 0)', /topInset\s*=\s*40/.test(computeHeaderBlock));
+ck('头部用 content-box(让位高度加在 120rpx 之外, 不挤内容区)',
+  (prop(rHeader, 'box-sizing') || '') === 'content-box', `box-sizing=${prop(rHeader, 'box-sizing')}`);
+ck('头部内容高度仍是 120rpx', (prop(rHeader, 'height') || '') === '120rpx',
+  `height=${prop(rHeader, 'height')}`);
+ck('✕ 的点按热区 ≥ 44px(88rpx)',
+  parseFloat(prop(rActionClose, 'height')) >= 88, `height=${prop(rActionClose, 'height')}`);
+ck('✕ 有 44px 高度下限(rpx 按屏宽换算, 360px 窄屏上 88rpx 只有 42px)',
+  (prop(rActionClose, 'min-height') || '') === '44px', `min-height=${prop(rActionClose, 'min-height')}`);
+ck('输入框 / ± 按钮 / 单位切换也都有 44px 高度下限',
+  ['field-btn', 'field-input', 'unit-toggle'].every((cls) =>
+    (prop(ruleFor(rules, cls), 'min-height') || '') === '44px'),
+  ['field-btn', 'field-input', 'unit-toggle']
+    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'min-height')}`).join(' '));
+ck('头部三个按钮热区都 ≥ 44px',
+  ['action-btn-add', 'action-btn-fav', 'action-btn-close'].every((cls) => {
+    const r = ruleFor(rules, cls);
+    return !!r && parseFloat(prop(r, 'height')) >= 88;
+  }),
+  ['action-btn-add', 'action-btn-fav', 'action-btn-close']
+    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'height')}`).join(' '));
+
+// 各块新高度数值(改前 → 改后)
+ck('配置列表 flex-basis = 26vh(改前 30vh)', /26vh/.test(listFlex), `flex=${listFlex}`);
+ck('训练历史块 = 15vh(改前 18vh)', Math.abs(foldVh - 15) < 0.01, `${foldVh}vh`);
+ck('演示视频块 = 18vh(改前 20vh)', Math.abs(vidBlockVh - 18) < 0.01, `${vidBlockVh}vh`);
+ck('配置列表 min-height 保底仍是 240rpx(不会被压成 0)',
+  parseFloat(prop(rList, 'min-height')) >= 240, `min-height=${prop(rList, 'min-height')}`);
 
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);

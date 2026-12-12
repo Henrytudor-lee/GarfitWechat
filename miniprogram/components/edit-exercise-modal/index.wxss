@@ -53,21 +53,20 @@
 
 /* ① 动作名称行 —— 固定高度, 不滚动
    ⚠️ 高度固定(120rpx)而不是"由内容撑开": 名字再长也不许把下面三块挤走。
-   ⚠️ 状态栏/微信胶囊的避让用**内联 style**(headerStyle)做:
-      页面是 navigationStyle: custom —— 胶囊按钮浮在页面内容之上,
+   ⚠️ **顶部让出状态栏/微信胶囊**: 页面是 navigationStyle: custom ——
+      胶囊按钮浮在页面内容之上(不是原生导航栏的一部分),
       全屏后不避让的话, 右上角的 ✕ 会被胶囊盖住 → 用户退不出去。
-      详见 index.js 的 computeHeaderStyle。 */
+      所以 index.js 的 computeHeaderStyle 按胶囊的**真实底边**算一个
+      padding-top 塞进内联 style, 头部内容整体落在胶囊**下方** → ✕ 完整可见可点。
+      ⚠️ box-sizing: content-box: 120rpx 是**内容区**高度,
+         padding-top 加在它**外面**(不挤掉内容区), 头部总高 = 120rpx + 让位高度。 */
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* ⚠️ padding-right 的 190rpx 是**胶囊兜底**: 拿不到胶囊位置时(老基础库),
-     右上角的 ✕ 会被微信胶囊盖住 → 用户退不出去。
-     190rpx ≈ 屏幕宽的 1/4, 正好让开胶囊(胶囊宽约 87px + 7px 边距)。
-     正常情况下 index.js 会用胶囊的**真实位置**算一个 px 值覆盖它。 */
-  padding: 0 190rpx 0 32rpx;
+  padding: 0 32rpx;
   height: 120rpx;
-  box-sizing: border-box;
+  box-sizing: content-box;
   flex-shrink: 0;
   overflow: hidden;
   border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
@@ -84,6 +83,15 @@
 .header-img {
   width: 88rpx;
   height: 88rpx;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 20rpx;
   object-fit: cover;
   background: rgba(255, 255, 255, 0.05);
@@ -127,9 +135,20 @@
   margin-left: 20rpx;
 }
 
+/* ⚠️ 2026-12-12: 三个头部按钮统一 88rpx(375px 屏宽下 = 44px) ——
+   ✕ 是退出弹层的入口, 点按热区不能低于 44px(iOS 最小可点尺寸)。 */
 .action-btn-add {
-  width: 64rpx;
-  height: 64rpx;
+  width: 88rpx;
+  height: 88rpx;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   background: var(--primary);
   color: #000;
@@ -142,8 +161,17 @@
 }
 
 .action-btn-close {
-  width: 64rpx;
-  height: 64rpx;
+  width: 88rpx;
+  height: 88rpx;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
@@ -155,8 +183,17 @@
 }
 
 .action-btn-fav {
-  width: 64rpx;
-  height: 64rpx;
+  width: 88rpx;
+  height: 88rpx;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
+  /* ⚠️ rpx 按**屏宽**换算: 360px 窄屏上 88rpx 只有 42px */
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   display: flex;
@@ -172,8 +209,8 @@
   background: rgba(204, 242, 0, 0.18);
 }
 .action-btn-fav-icon {
-  width: 40rpx;
-  height: 40rpx;
+  width: 52rpx;
+  height: 52rpx;
   filter: grayscale(1) brightness(1.5);
   opacity: 0.45;
   transition: filter 0.2s ease, opacity 0.2s ease;
@@ -192,23 +229,79 @@
       展开历史/视频时屏幕空间不够, 先被压扁的就是这一块;
       没有保底 → 配置区(重量/单位/次数)整块消失(2026-12-12 用户截图)。 */
 .sets-list {
-  flex: 1 1 30vh;
+  flex: 1 1 26vh;
   min-height: 240rpx;
   overflow-y: auto;
   box-sizing: border-box;
   padding: 18rpx 12rpx;
 }
 
-/* Each set row */
+/* ══════════════════════════════════════════════════════════════════
+   配置列表的栅格: 表头和每一行**共用同一套列宽 class**
+   ⚠️ 为什么必须共用: 表头要跟下面各列对齐, 如果两边各写各的
+      (表头用 flex:1、数据行用固定宽度), 宽度一变就错位。
+      所以列宽只在这里定义一次, 表头行和数据行都挂同一批 class。
+   ⚠️ 列序(三种计量方式通用):
+        [组号] [重量/负重] [单位] [次数/时长/距离] [删除]
+      计时类/距离类动作的"重量"格是**额外负重**, 标题写"负重"(LOAD)。
+   ══════════════════════════════════════════════════════════════════ */
+.col-num {
+  flex: 0 0 52rpx;
+}
+
+.col-flex {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.col-unit {
+  flex: 0 0 128rpx;
+}
+
+.col-del {
+  flex: 0 0 48rpx;
+}
+
+/* 表头行 —— 与数据行同一套列宽 + 同一套 gap + 同一套左右内边距 */
+.sets-header {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  /* ⚠️ 左右 24rpx = 列表自身 12rpx + 行卡片自身 12rpx
+     (行里的格子起点也在 24rpx 处) → 表头和数据列严格对齐 */
+  padding: 2rpx 24rpx 10rpx;
+  margin-bottom: 4rpx;
+  box-sizing: border-box;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.sets-header-cell {
+  font-size: 20rpx;
+  color: #888;
+  font-weight: 700;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Each set row —— 和表头共用同一套列宽 class */
 .set-item {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 12rpx;
   background: var(--set-item-bg);
   border-radius: 20rpx;
-  padding: 20rpx;
-  margin-bottom: 16rpx;
+  /* ⚠️ 2026-12-12 紧凑化: 行内不再有"重量/单位/次数"说明文字,
+     上下 padding 从 20rpx 收到 8rpx, 行间距从 16rpx 收到 12rpx */
+  padding: 8rpx 12rpx;
+  margin-bottom: 12rpx;
   box-sizing: border-box;
+}
+
+/* 表格里的一个格子 */
+.set-cell {
+  min-width: 0;
 }
 
 .set-item.deleted {
@@ -237,12 +330,12 @@
 
 /* Set number circle */
 .set-num {
-  width: 36rpx;
-  height: 36rpx;
+  width: 48rpx;
+  height: 48rpx;
   border-radius: 50%;
   background: var(--primary);
   color: #000;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -250,25 +343,9 @@
   flex-shrink: 0;
 }
 
-/* Field label */
-.field-label {
-  font-size: 18rpx;
-  color: #666;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin-bottom: 8rpx;
-}
-
-/* Each field (weight / reps) */
-.set-field {
-  flex: 1;
-  min-width: 0;
-}
-
-.set-field-unit {
-  flex: 0 0 auto;
-}
+/* ⚠️ .field-label 已在 2026-12-12 的表格化改造里**整条删掉** ——
+   说明文字挪到表头了, 每行不再重复写"重量/单位/次数"。
+   (留着它就白占一行 18rpx 字号 + 8rpx 边距, 纵向空间省不下来。) */
 
 /* +/- buttons + input row */
 .field-row {
@@ -283,26 +360,33 @@
      .field-btn   48rpx 固定
      .field-input 没写 height → 被内容撑到 ~65rpx   ← 高出 17rpx
      .unit-btn    由 padding 撑出 ~44rpx            ← 矮 4rpx
-   现在统一到 48rpx, 输入框用 line-height 让文字垂直居中。 */
+   ⚠️ 2026-12-12 紧凑化: 三个控件统一从 48rpx 提到 **88rpx(44px)** ——
+      行内虽然不再有说明文字, 但点按热区不能缩水:
+      原来的 48rpx = 24px, 远小于 iOS 的 44px 最小可点尺寸。
+      现在 88rpx(375px 屏宽下正好 44px), 手指按得准。 */
 .field-btn {
-  width: 48rpx;
-  height: 48rpx;
+  width: 64rpx;
+  height: 88rpx;
+  /* ⚠️ 窄屏(360px)上 88rpx 只有 42px → 用 px 兜住 44px 下限 */
+  min-height: 44px;
   border-radius: 12rpx;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
-  font-size: 28rpx;
+  font-size: 30rpx;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .field-input {
   flex: 1;
   min-width: 0;
-  height: 48rpx;
-  line-height: 48rpx;     /* 文字垂直居中 */
+  height: 88rpx;
+  min-height: 44px;   /* 窄屏上兜住 44px 点按热区 */
+  line-height: 88rpx;     /* 文字垂直居中 */
   padding: 0 4rpx;        /* 上下 padding 去掉(高度已由 line-height 承担) */
-  box-sizing: border-box; /* border 算进 48rpx, 否则实际是 50 */
+  box-sizing: border-box; /* border 算进 88rpx, 否则实际是 90 */
   text-align: center;
   font-size: 28rpx;
   font-weight: 700;
@@ -315,8 +399,10 @@
 /* Unit toggle */
 .unit-toggle {
   display: flex;
-  height: 48rpx;
-  box-sizing: border-box;   /* border 算进 48rpx */
+  height: 88rpx;
+  min-height: 44px;   /* 窄屏上兜住 44px */
+  width: 100%;
+  box-sizing: border-box;   /* border 算进 88rpx */
   align-items: center;
   border-radius: 12rpx;
   overflow: hidden;
@@ -324,9 +410,10 @@
 }
 
 .unit-btn {
-  height: 46rpx;            /* 48 - 上下 border 2rpx */
-  padding: 0 16rpx;
-  font-size: 20rpx;
+  height: 86rpx;            /* 88 - 上下 border 2rpx */
+  flex: 1 1 0;
+  padding: 0 8rpx;
+  font-size: 22rpx;
   font-weight: 700;
   color: #666;
   display: flex;
@@ -340,10 +427,10 @@
   color: #000;
 }
 
-/* Delete button */
+/* Delete button —— 与 .col-del 列宽一致(48rpx) */
 .delete-btn {
-  width: 42rpx;
-  height: 42rpx;
+  width: 48rpx;
+  height: 48rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -452,7 +539,7 @@
       scroll-view 只给 max-height 时内部滚动不生效(高度由内容撑开),
       普通 view 的 overflow 是标准 CSS, 行为可预期。 */
 .fold-scroll {
-  height: 18vh;
+  height: 15vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-top: 8rpx;
@@ -519,7 +606,7 @@
    ⚠️ 用 overflow:hidden 而不是 auto: 视频区里没有需要滚动的内容,
       让它溢出就会顶到下面的保存按钮。 */
 .fold-video .fold-body {
-  height: 20vh;
+  height: 18vh;
   overflow: hidden;
   padding: 8rpx 32rpx 12rpx;
 }
@@ -662,9 +749,6 @@
 }
 .modal-mask.theme-day .set-item {
   background: var(--set-item-bg);
-}
-.modal-mask.theme-day .field-label {
-  color: #666;
 }
 .modal-mask.theme-day .field-btn {
   background: rgba(0, 0, 0, 0.06);
