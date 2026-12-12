@@ -1,9 +1,20 @@
 <!--components/edit-exercise-modal/index.wxml-->
+<!--
+  ⚠️ 2026-12-12 改造(用户要求): 动作编辑界面**直接全屏**,
+     从上到下四块, 每块高度固定, 超出部分**在块内滚动**:
+       ① 动作名称行   .modal-header    固定高度, 不滚动
+       ② 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚
+       ③ 训练历史     .fold-history   固定高度, 历史多了在这一块内部滚
+       ④ 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
+     底部 .modal-footer(保存/取消)在四块**之外**, 常驻可见。
+     ⚠️ 全屏之后遮罩被完全盖住 → 点遮罩关闭不再成立,
+        关闭入口改成"头部右上角 ✕"+"底部取消"两处, 不会出现退不出去。
+-->
 <view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen && group}}" bindtap="onMaskTap">
   <view class="modal-sheet" catchtap="onSheetTap">
 
-    <!-- Header -->
-    <view class="modal-header">
+    <!-- ① 动作名称行(固定高度, 不滚动) -->
+    <view class="modal-header" style="{{headerStyle}}">
       <view class="header-left">
         <image wx:if="{{group.image_name}}" class="header-img" src="{{imgPrefix}}/exer_images/{{group.image_name}}" mode="aspectFill" />
         <view wx:else class="header-img header-img-placeholder">🏋️</view>
@@ -21,7 +32,7 @@
       </view>
     </view>
 
-    <!-- Sets List -->
+    <!-- ② 动作配置列表(固定高度, 组多了在列表内部滚) -->
     <scroll-view class="sets-list" scroll-y scroll-into-view="{{scrollIntoView}}">
       <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
 
@@ -91,14 +102,16 @@
     </scroll-view>
 
     <!-- ══════════════════════════════════════════════════════
-         折叠段 ①: 训练历史
+         ③ 训练历史(固定高度, 历史多了在这一块内部滚)
          ⚠️ 默认收起(见 index.js 的 data.historyExpanded=false):
             收起时不渲染内容, 也不发请求 —— 弹层打开本身零额外开销。
             展开时才调 exercise.getHistory。
          ⚠️ 折叠头**常驻**(不随内容消失): 用户得知道"这里能看历史"。
             所以空态是"标题还在 + body 给一行空文案", 而不是整个模块不渲染。
+         ⚠️ .fold-body 与 .fold-scroll 是**同一个元素**(两个 class 并列):
+            既能"固定 18vh", 又能在屏幕不够时被压小并自己滚。
          ══════════════════════════════════════════════════════ -->
-    <view class="fold">
+    <view class="fold fold-history">
       <view class="fold-head" bindtap="toggleHistory" hover-class="fold-head-hover">
         <view class="fold-head-left">
           <text class="fold-title">{{t.EDIT_HISTORY_TITLE}}</text>
@@ -111,9 +124,9 @@
         </view>
       </view>
 
-      <!-- ⚠️ 2026-12-12 布局修复: 历史区自己滚(.fold-scroll 的 max-height),
+      <!-- ⚠️ 2026-12-12 布局修复: 历史区自己滚(.fold-scroll 的固定高度),
            而且和 .fold-body 是**同一个元素** ——
-           这样弹层空间不够时, 折叠段收缩的是这一块(而不是把上面的
+           这样弹层空间不够时, 收缩的是这一块(而不是把上面的
            配置区压没), 历史区自己变成更小的滚动窗口。 -->
       <view class="fold-body fold-scroll" wx:if="{{historyExpanded}}">
         <!-- 加载中 -->
@@ -147,14 +160,14 @@
     </view>
 
     <!-- ══════════════════════════════════════════════════════
-         折叠段 ②: 演示视频
+         ④ 演示视频(固定高度区域, 原生 <video> 不会盖住底部按钮)
          ⚠️ <video> 是**原生组件**, 会盖住同层的普通 view。
             所以收起时**绝对不渲染** <video>(wx:if 控制),
             展开时才创建 —— 见 index.js 的 videoExpanded。
          ⚠️ 视频地址零请求: group.video_name 已经在弹层数据里
             (后端 exercise.list 是 SELECT e.*)。
          ══════════════════════════════════════════════════════ -->
-    <view class="fold">
+    <view class="fold fold-video">
       <view class="fold-head" bindtap="toggleVideo" hover-class="fold-head-hover">
         <view class="fold-head-left">
           <text class="fold-title">{{t.EDIT_VIDEO_TITLE}}</text>
@@ -192,8 +205,10 @@
       </view>
     </view>
 
-    <!-- Save Button -->
+    <!-- 底部操作区(在四块之外, 常驻可见) -->
     <view class="modal-footer">
+      <!-- 全屏后点遮罩关不掉了 → 底部留一个明确的取消入口 -->
+      <view class="cancel-btn" bindtap="closeModal" hover-class="cancel-btn-hover">{{t.CANCEL}}</view>
       <button class="save-btn {{saving ? 'disabled' : ''}}" bindtap="saveAll" disabled="{{saving}}">{{saving ? t.SAVING : t.SAVE_CHANGES}}</button>
     </view>
 

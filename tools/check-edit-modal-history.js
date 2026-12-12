@@ -133,6 +133,32 @@ function hasClass(node, cls) {
   return !!c && c.split(/\s+/).includes(cls);
 }
 
+/** 节点的 class 列表 */
+function classList(node) {
+  const c = node && node.attrs && node.attrs.class;
+  return c ? c.split(/\s+/).filter(Boolean) : [];
+}
+
+/**
+ * 按 class 找**第一个**节点(不限标签)
+ *
+ * ⚠️ 为什么不能只用 findAll(root,'view'): 配置列表是 <scroll-view>,
+ *    历史/视频块虽然是 view 但要区分 fold-history / fold-video ——
+ *    找"任意标签的某个 class"才够用。
+ */
+function findByClass(root, cls) {
+  let found = null;
+  (function walk(node) {
+    if (found) return;
+    for (const child of node.children) {
+      if (!child.tag || child.type === 'text') continue;
+      if (hasClass(child, cls)) { found = child; return; }
+      walk(child);
+    }
+  })(root);
+  return found;
+}
+
 /**
  * 取出 JS 源码里某个方法的方法体({ ... } 部分)
  *
@@ -377,8 +403,11 @@ ck('高亮/滚动先清空再设置(连点同一个 chip 也能重新触发)',
   /flashIndex:\s*-1[\s\S]{0,200}scrollIntoView:\s*''[\s\S]{0,300}flashIndex:\s*newIndex/.test(wjs));
 
 // 历史内容区自己滚(不能把弹层顶出去)
-ck('历史列表有高度上限 + 自己滚动',
-  /\.fold-scroll\s*\{[^}]*max-height/.test(wxss) && /\.fold-scroll\s*\{[^}]*overflow-y/.test(wxss));
+// ⚠️ 2026-12-12 布局换代: "底部抽屉(max-height)" → "全屏 + 每块固定高度"。
+//    这里从"有高度上限"改成"有固定高度" —— 保证的是同一件事:
+//    历史区的高度被定死, 内容超出在这一块内部滚, 不会把上面的配置区挤没。
+ck('历史列表有固定高度 + 自己滚动',
+  /\.fold-scroll\s*\{[^}]*height\s*:/.test(wxss) && /\.fold-scroll\s*\{[^}]*overflow-y/.test(wxss));
 
 // ───────────────────────── 2) 历史分组渲染 ─────────────────────────
 console.log('\n════ 2) 历史按天分组渲染(buildHistoryGroups) ════');
@@ -765,11 +794,12 @@ ck('buildApplyPatch 行为未变(仍是 add 弹层的扁平命名)',
   && legacy.repsStr === '10' && legacy.durationSec === undefined,
   JSON.stringify(legacy));
 
-// ───────────────────── 8) 弹层布局(展开折叠段不压没配置区) ─────────────────────
-console.log('\n════ 8) 弹层布局: 展开折叠段时配置区不能消失 ════');
+// ───────────────────── 8) 弹层布局(四块固定高度, 展开折叠段不压没配置区) ─────────────────────
+console.log('\n════ 8) 弹层布局: 四块固定高度, 展开折叠段时配置区不能消失 ════');
 
 const rules = cssRules(wxss);
 const rSheet = ruleFor(rules, 'modal-sheet');
+const rHeader = ruleFor(rules, 'modal-header');
 const rList = ruleFor(rules, 'sets-list');
 const rFold = ruleFor(rules, 'fold');
 const rFoldHead = ruleFor(rules, 'fold-head');
@@ -779,6 +809,7 @@ const rFooter = ruleFor(rules, 'modal-footer');
 const rVideoWrap = ruleFor(rules, 'video-wrap');
 
 ck('CSS 规则能解析出 .modal-sheet', !!rSheet);
+ck('CSS 规则能解析出 .modal-header', !!rHeader);
 ck('CSS 规则能解析出 .sets-list', !!rList);
 ck('CSS 规则能解析出 .fold', !!rFold);
 ck('CSS 规则能解析出 .fold-body', !!rFoldBody);
@@ -786,68 +817,208 @@ ck('CSS 规则能解析出 .fold-scroll', !!rFoldScroll);
 ck('CSS 规则能解析出 .modal-footer', !!rFooter);
 ck('CSS 规则能解析出 .video-wrap', !!rVideoWrap);
 
-// ① 弹层高度上限
-const sheetVh = parseFloat(prop(rSheet, 'max-height'));
-ck('.modal-sheet 有 max-height 上限', !Number.isNaN(sheetVh), `max-height=${prop(rSheet, 'max-height')}`);
-ck('.modal-sheet 上限在 85~88vh(弹层不再无限撑高)',
-  sheetVh >= 85 && sheetVh <= 88, `${sheetVh}vh`);
-ck('.modal-sheet 是 flex 纵向容器(高度才会按伸缩分配)',
+// ① 弹层高度: 全屏铺满(不再是"88vh 的抽屉")
+//    ⚠️ 2026-12-12 布局换代: 底部抽屉(max-height 88vh) → 全屏(height 100vh)。
+//       "有上限"换成"就是整屏" —— 保证的是同一件事:
+//       弹层永远占满可视区域, 四块的固定高度才有稳定的参照系。
+const sheetVh = parseFloat(prop(rSheet, 'height'));
+ck('.modal-sheet 高度就是 100vh(全屏铺满, 不再是抽屉)',
+  Math.abs(sheetVh - 100) < 0.01, `height=${prop(rSheet, 'height')}`);
+ck('.modal-sheet 宽度 100%',
+  /100%/.test(prop(rSheet, 'width') || ''), `width=${prop(rSheet, 'width')}`);
+ck('.modal-sheet 四边都定位到 0(等价于 inset:0, 老 WebView 也认)',
+  ['top', 'right', 'bottom', 'left'].every((k) => (prop(rSheet, k) || '') === '0'),
+  ['top', 'right', 'bottom', 'left'].map((k) => `${k}=${prop(rSheet, k)}`).join(' '));
+ck('.modal-sheet 自己不滚(滚动都发生在四块内部, 整屏不能一起滚)',
+  /hidden/.test(prop(rSheet, 'overflow') || ''), `overflow=${prop(rSheet, 'overflow')}`);
+ck('.modal-sheet 是 flex 纵向容器(四块才排得下)',
   /flex/.test(prop(rSheet, 'display') || '') && /column/.test(prop(rSheet, 'flex-direction') || ''),
   `display=${prop(rSheet, 'display')} direction=${prop(rSheet, 'flex-direction')}`);
 
-// ② 配置区: flex:1 + min-height 保底
+// ② 配置区: 固定高度基准 + min-height 保底 + 内部滚动
+//    ⚠️ 2026-12-12 布局换代: flex-basis 从 0 改成 30vh ——
+//       旧写法(flex-basis:0)让配置区"吃光剩余空间", 展开折叠段时它先被压扁;
+//       现在基准高度写死, 折叠段各有各的固定高度, 谁也抢不到谁的。
 const listFlex = prop(rList, 'flex') || '';
-ck('.sets-list 用 flex:1(吃剩余空间)', /^1\b/.test(listFlex), `flex=${listFlex}`);
-ck('.sets-list 的 flex-basis 是 0(组的位置不随折叠段展开上下跳)',
-  /0%|0\b/.test(listFlex), `flex=${listFlex}`);
+ck('.sets-list 用 flex:1(吃剩余空间, 不留空档)', /^1\b/.test(listFlex), `flex=${listFlex}`);
+ck('.sets-list 的 flex-basis 是 30vh(配置区有固定高度基准)',
+  /30vh/.test(listFlex), `flex=${listFlex}`);
 const listMinRaw = prop(rList, 'min-height');
 const listMin = parseFloat(listMinRaw);
 ck('.sets-list 有 min-height 保底(配置区只缩不消失)',
   !Number.isNaN(listMin) && listMin > 0, `min-height=${listMinRaw}`);
 ck('.sets-list 的 min-height 不是 0(0 = 没有保底, 会复现"配置区被压没")',
   listMinRaw !== '0');
+ck('.sets-list 内部滚动(组多了在列表里滚, 不撑破固定高度)',
+  /auto|scroll/.test(prop(rList, 'overflow-y') || ''), `overflow-y=${prop(rList, 'overflow-y')}`);
 
-// ③ 折叠段: 自己会收缩, 头部不缩
-ck('.fold 可收缩(空间不够时折叠段让位, 不压 sets-list)',
-  /1/.test(prop(rFold, 'flex-shrink') || ''), `flex-shrink=${prop(rFold, 'flex-shrink')}`);
-ck('.fold 的 min-height 是 0(允许被压小)',
+// ③ 折叠段: 高度固定, 头部不缩, body 自己滚
+//    ⚠️ 2026-12-12 布局换代: 折叠段从"可收缩(空间不够时让位)"改成"固定高度"。
+//       旧口径(让位)在这一版会出问题: 让位的是折叠段 → 展开历史时
+//       下面的视频块被顶出屏幕(保存按钮跟着被顶走)。
+//       现在折叠段高度定死, 屏幕不够时缩的是 .sets-list, 而它有 min-height 保底
+//       —— "展开折叠段时配置区不能消失"这条老保证仍然成立。
+ck('.fold 高度固定(flex-shrink:0, 不被兄弟块挤压)',
+  (prop(rFold, 'flex-shrink') || '') === '0', `flex-shrink=${prop(rFold, 'flex-shrink')}`);
+ck('.fold 的 min-height 是 0(内容自己滚, 不撑破固定高度)',
   (prop(rFold, 'min-height') || '') === '0', `min-height=${prop(rFold, 'min-height')}`);
 ck('.fold-head 不缩(标题始终可见)', (prop(rFoldHead, 'flex-shrink') || '') === '0',
   `flex-shrink=${prop(rFoldHead, 'flex-shrink')}`);
-ck('.fold-body 可收缩 + min-height:0(被压小时自己滚)',
-  /1/.test(prop(rFoldBody, 'flex-shrink') || '')
-  && (prop(rFoldBody, 'min-height') || '') === '0',
-  `flex-shrink=${prop(rFoldBody, 'flex-shrink')} min-height=${prop(rFoldBody, 'min-height')}`);
-ck('.fold-body 内部滚动(内容不溢出压到保存按钮)',
+ck('.fold-body 自己滚(超出部分在这一块内部, 不溢出压到保存按钮)',
   /auto|scroll/.test(prop(rFoldBody, 'overflow-y') || ''),
   `overflow-y=${prop(rFoldBody, 'overflow-y')}`);
 
-// ④ 历史区: 28~32vh + 自己滚
-const foldVh = parseFloat(prop(rFoldScroll, 'max-height'));
-ck('.fold-scroll 有 max-height', !Number.isNaN(foldVh), `max-height=${prop(rFoldScroll, 'max-height')}`);
-ck('.fold-scroll 高度在 28~32vh(不挤掉配置区)',
-  foldVh >= 28 && foldVh <= 32, `${foldVh}vh`);
+// ④ 历史区: 固定 18vh + 自己滚
+//    ⚠️ 2026-12-12 布局换代: max-height → height。
+//       旧写法(max-height)只能"最多 30vh", 内容少的时候历史区会贴着内容收缩,
+//       折叠段一展开/收起, 四块的高度就跟着跳 —— 这正是"每块高度固定"要消灭的。
+//       现在是定高: 展开/收起时下面三块的位置纹丝不动。
+const foldVh = parseFloat(prop(rFoldScroll, 'height'));
+ck('.fold-scroll 有固定高度(height)', !Number.isNaN(foldVh), `height=${prop(rFoldScroll, 'height')}`);
+ck('.fold-scroll 高度在 15~22vh(不挤掉配置区)',
+  foldVh >= 15 && foldVh <= 22, `${foldVh}vh`);
 ck('.fold-scroll 内部滚动', /auto|scroll/.test(prop(rFoldScroll, 'overflow-y') || ''),
   `overflow-y=${prop(rFoldScroll, 'overflow-y')}`);
-ck('.fold-scroll 上限明显小于弹层上限(历史区不会把弹层顶满)',
-  foldVh < sheetVh, `${foldVh}vh < ${sheetVh}vh`);
+ck('.fold-scroll 高度明显小于屏幕(历史区不会把屏幕顶满)',
+  foldVh < 100, `${foldVh}vh < 100vh`);
 
-// ⑤ 视频区: 不超过弹层的 1/3
-const vidVh = parseFloat(prop(rVideoWrap, 'max-height'));
-ck('.video-wrap 有高度上限', !Number.isNaN(vidVh), `max-height=${prop(rVideoWrap, 'max-height')}`);
-ck('.video-wrap 不超过弹层的 1/3',
-  !Number.isNaN(vidVh) && vidVh <= sheetVh / 3,
-  `${vidVh}vh vs 弹层 1/3=${(sheetVh / 3).toFixed(1)}vh`);
+// ⑤ 视频区: 固定高度(不超过屏幕 1/4), <video> 盖不住底部按钮
+//    ⚠️ 2026-12-12 布局换代: 限高从 .video-wrap(max-height 29vh)挪到
+//       视频块本身(.fold-video .fold-body, height 20vh) ——
+//       这样"视频区固定高度"和"原生 <video> 不越界"是同一件事。
+const rVidBody = rules.find((r) => /^\.fold-video\s+\.fold-body/.test(r.selector)) || null;
+ck('CSS 规则能解析出 .fold-video .fold-body(视频块)', !!rVidBody);
+const vidBlockVh = parseFloat(prop(rVidBody, 'height'));
+ck('视频区有固定高度', !Number.isNaN(vidBlockVh), `height=${prop(rVidBody, 'height')}`);
+ck('视频区不超过屏幕的 1/4(原生 <video> 盖不住底部按钮)',
+  !Number.isNaN(vidBlockVh) && vidBlockVh <= 25, `${vidBlockVh}vh`);
+ck('视频区不溢出(overflow:hidden, 不撑破固定高度压到保存按钮)',
+  /hidden/.test(prop(rVidBody, 'overflow') || ''), `overflow=${prop(rVidBody, 'overflow')}`);
+ck('.video-wrap 撑满视频区(视频高度跟着固定高度走)',
+  /100%/.test(prop(rVideoWrap, 'height') || ''), `height=${prop(rVideoWrap, 'height')}`);
 
 // ⑥ 保存按钮永远可见
 ck('.modal-footer 不缩(保存按钮始终可见)',
   (prop(rFooter, 'flex-shrink') || '') === '0', `flex-shrink=${prop(rFooter, 'flex-shrink')}`);
 
-// ⑦ 历史区与折叠 body 是同一个元素(才能"最多 30vh"且"还能被压小")
+// ⑦ 历史区与折叠 body 是同一个元素(才能"固定高度"且"还能被压小")
 const histBodyNode = foldBodies.find((n) => /historyExpanded/.test(n.attrs['wx:if'] || ''));
 ck('历史折叠体同时带 fold-body + fold-scroll 两个 class',
   !!histBodyNode && hasClass(histBodyNode, 'fold-body') && hasClass(histBodyNode, 'fold-scroll'),
   histBodyNode ? histBodyNode.attrs.class : '没找到');
+
+// ───────────────────── 9) 全屏四块布局(顺序 / 固定高度 / 关闭与保存常驻) ─────────────────────
+console.log('\n════ 9) 全屏四块布局: 顺序 / 固定高度 / 关闭与保存常驻 ════');
+
+const sheetNode = findByClass(root, 'modal-sheet');
+const maskNode = findByClass(root, 'modal-mask');
+ck('WXML 里有 .modal-sheet', !!sheetNode);
+ck('.modal-sheet 挂在 .modal-mask 下(遮罩层 + 全屏内容)',
+  !!maskNode && !!sheetNode && sheetNode.parent === maskNode);
+
+// 9.1 四块顺序: 名称行 → 配置列表 → 训练历史 → 演示视频 → 底部保存
+const sheetKids = ((sheetNode && sheetNode.children) || [])
+  .filter((c) => c.tag && c.type !== 'text');
+const kidIdx = (cls) => sheetKids.findIndex((n) => classList(n).includes(cls));
+const iHeader = kidIdx('modal-header');
+const iList = kidIdx('sets-list');
+const iHistory = kidIdx('fold-history');
+const iVideo = kidIdx('fold-video');
+const iFooter = kidIdx('modal-footer');
+ck('四块齐全(名称行 / 配置列表 / 训练历史 / 演示视频)',
+  [iHeader, iList, iHistory, iVideo].every((i) => i >= 0),
+  `header=${iHeader} list=${iList} history=${iHistory} video=${iVideo}`);
+ck('四块从上到下: 名称行 → 配置列表 → 训练历史 → 演示视频',
+  iHeader >= 0 && iList > iHeader && iHistory > iList && iVideo > iHistory,
+  `header=${iHeader} list=${iList} history=${iHistory} video=${iVideo}`);
+ck('底部保存区在四块之后(不属于四块, 常驻)',
+  iFooter > iVideo && iFooter >= 0, `footer=${iFooter}`);
+
+// 9.2 ① 名称行: 固定高度, 不滚动
+ck('.modal-header 有固定高度', !!prop(rHeader, 'height'), `height=${prop(rHeader, 'height')}`);
+ck('.modal-header 不参与伸缩(谁都不许压它)',
+  (prop(rHeader, 'flex-shrink') || '') === '0', `flex-shrink=${prop(rHeader, 'flex-shrink')}`);
+ck('.modal-header 不滚动(名字再长也不许把下面三块挤走)',
+  !/auto|scroll/.test(prop(rHeader, 'overflow') || ''), `overflow=${prop(rHeader, 'overflow')}`);
+ck('名称行里有图片(header-img)', /class="header-img/.test(wxml));
+ck('名称行里有动作名(header-name)', /class="header-name"/.test(wxml));
+ck('名称行里有组数(header-sets)', /class="header-sets"/.test(wxml));
+ck('名称行里有操作按钮(加号 / 收藏 / 关闭)',
+  /class="action-btn-add"/.test(wxml) && /class="action-btn-fav/.test(wxml)
+  && /class="action-btn-close"/.test(wxml));
+
+// 9.3 ② 配置列表: scroll-view + 固定高度 + 滚动指向
+const listNode = findByClass(root, 'sets-list');
+ck('配置列表是 <scroll-view>(原生滚动, 组多了在列表内部滚)',
+  !!listNode && listNode.tag === 'scroll-view', listNode ? listNode.tag : '没找到');
+ck('配置列表有 scroll-y(能滚)', !!listNode && listNode.attrs['scroll-y'] !== undefined);
+ck('配置列表保留 scroll-into-view(新增组后滚动指向新组)',
+  !!listNode && listNode.attrs['scroll-into-view'] === '{{scrollIntoView}}',
+  listNode ? listNode.attrs['scroll-into-view'] : '没找到');
+
+// 9.4 ③④ 历史 / 视频: 独立的固定高度块(不共用配置区)
+ck('训练历史是独立的块(fold-history)', iHistory > 0, `idx=${iHistory}`);
+ck('演示视频是独立的块(fold-video)', iVideo > 0, `idx=${iVideo}`);
+ck('历史块与视频块是两个不同元素(不是同一个 view)',
+  (() => {
+    const h = findByClass(root, 'fold-history');
+    const v = findByClass(root, 'fold-video');
+    return !!h && !!v && h !== v && h.parent === v.parent;
+  })());
+
+// 9.5 关闭入口: 全屏之后遮罩点不到关闭 → 必须有明确入口
+const closeNode = findByClass(root, 'action-btn-close');
+ck('头部右上角有 ✕ 关闭入口', !!closeNode && closeNode.attrs.bindtap === 'closeModal',
+  closeNode ? closeNode.attrs.bindtap : '没找到');
+const cancelNode = findByClass(root, 'cancel-btn');
+ck('底部有取消入口(全屏后点遮罩关不掉, 必须有第二个入口)',
+  !!cancelNode && cancelNode.attrs.bindtap === 'closeModal',
+  cancelNode ? cancelNode.attrs.bindtap : '没找到');
+ck('取消按钮复用既有文案 key t.CANCEL(不新增 i18n key)',
+  /\{\{t\.CANCEL\}\}/.test(wxml));
+ck('t.CANCEL 在 zh 里存在且非空',
+  typeof zh.CANCEL === 'string' && zh.CANCEL.length > 0, zh.CANCEL);
+ck('t.CANCEL 在 en 里存在且非空',
+  typeof en.CANCEL === 'string' && en.CANCEL.length > 0, en.CANCEL);
+ck('保存按钮仍在(常驻, flex-shrink:0)', !!findByClass(root, 'save-btn'));
+ck('关闭语义没变: 关闭走 closeModal(不保存)', /closeModal\(\)/.test(wjs));
+
+// 9.6 状态栏 / 微信胶囊避让(全屏头部会被胶囊盖住 ✕)
+ck('头部用内联 style 避让状态栏/微信胶囊',
+  /class="modal-header" style="\{\{headerStyle\}\}"/.test(wxml));
+ck('JS 里算了胶囊位置(getMenuButtonBoundingClientRect)',
+  /getMenuButtonBoundingClientRect/.test(wjs));
+ck('JS 里用了状态栏高度(statusBarHeight)', /statusBarHeight/.test(wjs));
+const headerStyleHits = (wjs.match(/headerStyle:\s*computeHeaderStyle\(\)/g) || []).length;
+ck('headerStyle 每次打开都重算(打开弹层时)', headerStyleHits >= 1, `命中=${headerStyleHits}`);
+ck('headerStyle 换动作时也重算(两个观察者都算)', headerStyleHits >= 2, `命中=${headerStyleHits}`);
+
+// 9.7 高度预算: 四块 + 头部 + 底部必须装得进屏幕
+//     (装不下 → 底部保存按钮被顶出屏幕 → 用户保存不了, 所以这条是硬约束)
+const rpxToPx = (rpx, screenWidth) => (rpx * screenWidth) / 750;
+const HEADER_RPX = 120;                       // .modal-header 固定高度
+const FOLD_HEAD_RPX = 22 * 2 + 26 * 1.4;       // 折叠头: 上下 padding + 标题一行
+const FOOTER_RPX = 24 * 2 + 96;               // .modal-footer: 上下 padding + 按钮
+const MIN_LIST_RPX = 240;                     // .sets-list 的 min-height 保底
+const HIST_VH = parseFloat(prop(rFoldScroll, 'height')) / 100;   // 18vh
+const VIDEO_VH = parseFloat(prop(rVidBody, 'height')) / 100;     // 20vh
+const DEVICES = [
+  { name: 'iPhone SE(375×667)', w: 375, h: 667, status: 20, safe: 0 },
+  { name: 'iPhone 14(390×844)', w: 390, h: 844, status: 47, safe: 34 },
+  { name: 'iPhone 14 Pro Max(430×932)', w: 430, h: 932, status: 59, safe: 34 },
+  { name: '小屏 Android(360×640)', w: 360, h: 640, status: 24, safe: 0 },
+];
+for (const d of DEVICES) {
+  // 最坏情况: 历史 + 视频都展开
+  const fixed = rpxToPx(HEADER_RPX, d.w)
+    + rpxToPx(FOLD_HEAD_RPX, d.w) * 2
+    + HIST_VH * d.h + VIDEO_VH * d.h
+    + rpxToPx(FOOTER_RPX, d.w) + d.safe + d.status;
+  const left = d.h - fixed;
+  ck(`${d.name}: 四块 + 头尾装得进屏幕, 配置区还剩 ${Math.round(left)}px(保底 ${Math.round(rpxToPx(MIN_LIST_RPX, d.w))}px)`,
+    left >= rpxToPx(MIN_LIST_RPX, d.w),
+    `固定块=${Math.round(fixed)}px / 屏幕=${d.h}px`);
+}
 
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);

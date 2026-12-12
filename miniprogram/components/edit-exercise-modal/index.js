@@ -41,7 +41,81 @@ function pickDict() {
   if (!dict.EDIT_VIDEO_ERROR) dict.EDIT_VIDEO_ERROR = '视频加载失败，点击重试';
   if (!dict.EDIT_FOLD_EXPAND) dict.EDIT_FOLD_EXPAND = '展开';
   if (!dict.EDIT_FOLD_COLLAPSE) dict.EDIT_FOLD_COLLAPSE = '收起';
+  // 底部取消按钮(全屏后遮罩点不到了, 取消是唯一的第二个退出入口)
+  if (!dict.CANCEL) dict.CANCEL = '取消';
   return dict;
+}
+
+/**
+ * 取窗口信息(状态栏高度 / 窗口宽度)
+ *
+ * ⚠️ getWindowInfo 是新接口, 老基础库没有 → 退回 getSystemInfoSync,
+ *    两个都拿不到就返回 null(下面的样式全部走 CSS 兜底)。
+ */
+function getWindowMetrics() {
+  try {
+    if (typeof wx.getWindowInfo === 'function') {
+      const info = wx.getWindowInfo();
+      if (info && info.windowWidth) return info;
+    }
+  } catch (e) { /* 换下一个接口 */ }
+  try {
+    if (typeof wx.getSystemInfoSync === 'function') {
+      return wx.getSystemInfoSync();
+    }
+  } catch (e) { /* 拿不到就算了 */ }
+  return null;
+}
+
+/**
+ * 取微信胶囊按钮的位置
+ *
+ * ⚠️ 页面是 navigationStyle: custom —— 胶囊按钮**浮在页面内容之上**,
+ *    不是原生导航栏的一部分。弹层改成全屏后, 胶囊会盖住
+ *    头部右上角的 ✕ → 用户点不到 → 退不出去。所以要按它的真实位置避让。
+ */
+function getCapsuleRect() {
+  try {
+    if (typeof wx.getMenuButtonBoundingClientRect === 'function') {
+      const r = wx.getMenuButtonBoundingClientRect();
+      if (r && r.width > 0 && r.left > 0) return r;
+    }
+  } catch (e) { /* 拿不到就靠 CSS 兜底 */ }
+  return null;
+}
+
+/**
+ * 算全屏头部的避让样式(内联 style)
+ *
+ * ⚠️ 为什么要算: 弹层全屏铺满之后, 头部就在屏幕最上面 ——
+ *    ① 状态栏区域: 头部整体下移 statusBarHeight, 不然会被时间/电量压住;
+ *    ② 胶囊按钮: 头部右侧让出 (屏幕宽 - 胶囊左边缘), ✕ 才点得到。
+ *
+ * ⚠️ windowTop > 0 说明页面用的是原生导航栏(WebView 已经在导航栏下面),
+ *    那时胶囊和状态栏都不在内容区里 → 不用避让。
+ *
+ * 拿不到任何信息时返回空串 —— CSS 里的 env()/rpx 兜底继续生效。
+ */
+function computeHeaderStyle() {
+  const info = getWindowMetrics();
+  const styles = [];
+
+  const windowTop = (info && typeof info.windowTop === 'number') ? info.windowTop : 0;
+  if (windowTop <= 0) {
+    // ① 状态栏: 头部整体往下挪
+    const statusBarHeight = (info && info.statusBarHeight) || 0;
+    if (statusBarHeight > 0) styles.push(`margin-top: ${statusBarHeight}px`);
+
+    // ② 胶囊: 右侧让位(操作按钮挪到胶囊左边)
+    const cap = getCapsuleRect();
+    const windowWidth = (info && info.windowWidth) || 0;
+    if (cap && windowWidth > 0) {
+      const padRight = Math.round(windowWidth - cap.left + 8);
+      if (padRight > 0) styles.push(`padding-right: ${padRight}px`);
+    }
+  }
+
+  return styles.join('; ');
 }
 
 
@@ -116,6 +190,8 @@ Component({
     // ── 回填反馈: 让"生效了"看得见(高亮 + 滚动到目标组) ──
     flashIndex: -1,
     scrollIntoView: '',
+    // ── 全屏头部的避让样式(状态栏 + 微信胶囊), 每次打开重算 ──
+    headerStyle: '',
   },
 
   observers: {
@@ -152,6 +228,8 @@ Component({
           vidPrefix: app.globalData.videoPrefix || '',
           flashIndex: -1,
           scrollIntoView: '',
+          // 全屏头部避让(状态栏 / 微信胶囊)—— 每次打开都重算
+          headerStyle: computeHeaderStyle(),
         });
       }
     },
@@ -187,6 +265,8 @@ Component({
           vidPrefix: app.globalData.videoPrefix || '',
           flashIndex: -1,
           scrollIntoView: '',
+          // 全屏头部避让(状态栏 / 微信胶囊)—— 换动作时同样要重算
+          headerStyle: computeHeaderStyle(),
         });
       }
     },

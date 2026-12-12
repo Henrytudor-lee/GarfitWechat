@@ -1,6 +1,29 @@
 /* components/edit-exercise-modal/index.wxss */
 
-/* Mask */
+/* ══════════════════════════════════════════════════════════════════════
+   全屏弹层(2026-12-12 改造)
+   ──────────────────────────────────────────────────────────────────────
+   用户要求: 动作编辑界面**直接全屏**, 从上到下四块 ——
+     ① 动作名称行   .modal-header    固定高度, 不滚动
+     ② 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚
+     ③ 训练历史     .fold-history   固定高度, 历史多了在这一块内部滚
+     ④ 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
+   底部 .modal-footer(保存/取消)在四块**之外**, 常驻可见。
+
+   ⚠️ 为什么之前"展开历史就把配置区压没了":
+     之前是**底部抽屉**(max-height 88vh), 空间靠 flex 伸缩分配 ——
+     折叠段一展开就把空间吃光, 被压扁的是 .sets-list(它可以缩到 0)。
+     现在是**全屏 + 每块固定高度**: 每块的高度由 CSS 定死,
+     内容超出就在**自己这一块**里滚, 谁也压不到谁。
+
+   ⚠️ 高度单位为什么混用 vh 和 rpx:
+     - 大块(配置列表 / 历史 / 视频)用 **vh**: 约束是"占屏幕的百分之几",
+       竖屏机型高度差异大, rpx(按屏宽换算)换算成屏幕高度会浮动,
+       四块加起来可能超出屏幕。
+     - 小块(名称行 / 折叠头 / 按钮)用 **rpx**: 跟着设计稿走, 视觉一致。
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* Mask —— 全屏之后它只是"背景板"(真正的内容都在 .modal-sheet 里) */
 .modal-mask {
   position: fixed;
   inset: 0;
@@ -8,65 +31,63 @@
   z-index: 9999;
 }
 
-/* Sheet — slides up from bottom
-   ⚠️ 2026-12-12 布局修复(展开"训练历史"后配置区被压没了):
-      根因是**伸缩分配**不对 ——
-        .sets-list  是 flex:1(min-height:0) → 空间不够时可缩到 0
-        .fold       是 flex-shrink:0          → 一点不让
-      于是折叠段一展开, 弹层空间被折叠段吃光, 被压扁的是 sets-list,
-      配置区(重量/单位/次数)整行消失 —— 用户看到的就是"展开后配置区没了"。
-      现在四件事一起做:
-        ① .modal-sheet 有 88vh 上限(弹层不再无限撑高)
-        ② .sets-list 有 min-height 保底(只缩不消失)
-        ③ .fold 改成可收缩(空间不够时折叠段自己让位, 头部不缩)
-        ④ .modal-footer flex-shrink:0(保存按钮永远可见) */
+/* Sheet —— 全屏铺满整个可视区域
+   ⚠️ 用 top/right/bottom/left 四个值而不是 inset: inset 在老版本
+      WebView 上不认, 写了等于没写 → 弹层会退回"内容高度"而不是全屏。 */
 .modal-sheet {
   position: fixed;
+  top: 0;
+  right: 0;
   bottom: 0;
   left: 0;
-  right: 0;
+  width: 100%;
+  height: 100vh;
   background: #1a1a1a;
-  border-radius: 32rpx 32rpx 0 0;
-  max-height: 88vh;
   display: flex;
   flex-direction: column;
+  /* 弹层自己**不滚**: 滚动只发生在四块内部(否则整屏一起滚,
+     "每块固定高度"就失去意义了) */
+  overflow: hidden;
   z-index: 10000;
 }
 
-/* Handle bar */
-.modal-sheet::before {
-  content: '';
-  display: block;
-  width: 80rpx;
-  height: 8rpx;
-  background: #444;
-  border-radius: 4rpx;
-  margin: 20rpx auto 0;
-  flex-shrink: 0;
-}
-
-/* Header */
+/* ① 动作名称行 —— 固定高度, 不滚动
+   ⚠️ 高度固定(120rpx)而不是"由内容撑开": 名字再长也不许把下面三块挤走。
+   ⚠️ 状态栏/微信胶囊的避让用**内联 style**(headerStyle)做:
+      页面是 navigationStyle: custom —— 胶囊按钮浮在页面内容之上,
+      全屏后不避让的话, 右上角的 ✕ 会被胶囊盖住 → 用户退不出去。
+      详见 index.js 的 computeHeaderStyle。 */
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 24rpx 32rpx;
-  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+  /* ⚠️ padding-right 的 190rpx 是**胶囊兜底**: 拿不到胶囊位置时(老基础库),
+     右上角的 ✕ 会被微信胶囊盖住 → 用户退不出去。
+     190rpx ≈ 屏幕宽的 1/4, 正好让开胶囊(胶囊宽约 87px + 7px 边距)。
+     正常情况下 index.js 会用胶囊的**真实位置**算一个 px 值覆盖它。 */
+  padding: 0 190rpx 0 32rpx;
+  height: 120rpx;
+  box-sizing: border-box;
   flex-shrink: 0;
+  overflow: hidden;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
 }
 
 .header-left {
   display: flex;
   align-items: center;
   gap: 20rpx;
+  min-width: 0;
+  flex: 1;
 }
 
 .header-img {
-  width: 96rpx;
-  height: 96rpx;
+  width: 88rpx;
+  height: 88rpx;
   border-radius: 20rpx;
   object-fit: cover;
   background: rgba(255, 255, 255, 0.05);
+  flex-shrink: 0;
 }
 
 .header-img-placeholder {
@@ -80,12 +101,17 @@
   display: flex;
   flex-direction: column;
   gap: 4rpx;
+  min-width: 0;
 }
 
 .header-name {
   font-size: 30rpx;
   font-weight: 700;
   color: #fff;
+  /* 名字太长时省略, 不许把右边的按钮挤走 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-sets {
@@ -97,6 +123,8 @@
   display: flex;
   align-items: center;
   gap: 16rpx;
+  flex-shrink: 0;
+  margin-left: 20rpx;
 }
 
 .action-btn-add {
@@ -110,6 +138,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .action-btn-close {
@@ -122,6 +151,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .action-btn-fav {
@@ -132,6 +162,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: transform 0.15s ease, background 0.2s ease;
 }
 .action-btn-fav:active {
@@ -152,17 +183,19 @@
   opacity: 1;
 }
 
-/* Sets list — scrollable
+/* ② 动作配置列表 —— 固定高度, 组多了在**列表内部**滚
+   ⚠️ flex: 1 1 30vh 的三个值各管一件事:
+        grow   1  → 吃掉四块之外剩下的空间(不留空档)
+        shrink 1  → 屏幕不够时, 缩的是**这一块**(有保底, 缩不到 0)
+        basis  30vh → 基准高度(约屏幕三成)
    ⚠️ min-height 是**保底**, 不是可选项:
-      折叠段展开时弹层空间不够, 先被压扁的就是这一块;
-      没有保底 → 配置区(重量/单位/次数)整块消失(2026-12-12 用户截图)。
-      240rpx ≈ 一行半 —— 至少永远看得见当前那一组在编辑什么。
-   ⚠️ flex-basis 用 0%: 让这一块**只吃剩余空间**(而不是按内容高度参与分配),
-      折叠段展开/收起时, 组的位置不跟着上下跳。 */
+      展开历史/视频时屏幕空间不够, 先被压扁的就是这一块;
+      没有保底 → 配置区(重量/单位/次数)整块消失(2026-12-12 用户截图)。 */
 .sets-list {
-  flex: 1 1 0%;
+  flex: 1 1 30vh;
   min-height: 240rpx;
   overflow-y: auto;
+  box-sizing: border-box;
   padding: 18rpx 12rpx;
 }
 
@@ -319,28 +352,17 @@
   color: #666;
 }
 
-/* Footer — save button always visible
-   ⚠️ flex-shrink:0 是硬要求: 折叠段展开把弹层撑满时,
-      保存按钮不能被挤到屏幕外(用户就保存不了了)。 */
-.modal-footer {
-  padding: 24rpx 32rpx;
-  padding-bottom: calc(24rpx + env(safe-area-inset-bottom, 0px));
-  flex-shrink: 0;
-  position: relative;
-  z-index: 2;
-}
-
 /* ══════════════════════════════════════════════════════════
-   折叠段(训练历史 / 演示视频)
-   —— 默认收起, 展开才渲染内容
+   ③④ 折叠段(训练历史 / 演示视频) —— 固定高度
    ══════════════════════════════════════════════════════════ */
 
 /* 折叠段本体
-   ⚠️ 可收缩(flex-shrink:1): 弹层空间不够时, 让位的是折叠段,
-      不是上面的配置区。头部不缩(用户得一直看得见"这里能展开"),
-      缩的是 body —— body 自己滚, 内容一条都不丢。 */
+   ⚠️ flex-shrink:0 —— 全屏四块布局下, 折叠段的高度是**定死的**
+      (折叠头 + 定高 body), 不允许被兄弟块挤压:
+      一旦允许缩, 展开历史时它会把下面的视频块顶出屏幕(底部的
+      保存按钮也跟着被顶走) —— 那正是这次要消灭的问题。 */
 .fold {
-  flex-shrink: 1;
+  flex-shrink: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -397,15 +419,17 @@
   line-height: 1;
 }
 
-/* 折叠段的展开体
-   ⚠️ overflow-y:auto: 折叠段被压缩时, 内容在这一块内部滚,
-      不会溢出压到下面的折叠段/保存按钮上。 */
+/* 折叠段的展开体 —— 内部滚动
+   ⚠️ overflow-y:auto: 内容超了在这一块里滚,
+      不会溢出压到下面的折叠段/保存按钮上。
+   ⚠️ 具体高度由各自的块给(.fold-scroll / .fold-video .fold-body),
+      这里只管"会滚"。 */
 .fold-body {
-  flex-shrink: 1;
-  min-height: 0;
+  flex-shrink: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 0 32rpx 24rpx;
+  padding: 0 32rpx 16rpx;
+  box-sizing: border-box;
 }
 
 /* 加载中 / 空态 / 失败态 —— 统一一行小字 */
@@ -419,19 +443,20 @@
   color: #ff6b6b;
 }
 
-/* 历史内容区: 自己滚, 不把弹层顶出去
-   (10 天 × 12 组 = 120 个 chip, 不加高度上限会把配置区压没)
-   ⚠️ 30vh(28~32vh 区间): 再高就会挤掉配置区的保底高度。
+/* ③ 训练历史: 固定高度, 历史多了在**这一块内部**滚
+   ⚠️ 18vh: 四块高度固定后, 历史区不能再"抢"空间 ——
+      抢了就会把配置区压没(2026-12-12 用户截图的老问题)。
    ⚠️ 这个类现在和 .fold-body 是**同一个元素**(WXML 里两个 class 并列),
-      所以它既能"最多 30vh", 又能在弹层空间不够时继续被压小并自己滚。
+      所以它既是"固定 18vh", 又能在屏幕不够时被继续压小并自己滚。
    ⚠️ 用普通 view 的 overflow-y 而不是 scroll-view:
       scroll-view 只给 max-height 时内部滚动不生效(高度由内容撑开),
       普通 view 的 overflow 是标准 CSS, 行为可预期。 */
 .fold-scroll {
-  max-height: 30vh;
+  height: 18vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-top: 8rpx;
+  box-sizing: border-box;
 }
 
 /* 历史分组(样式沿用 add 弹层的 .history-*, 同一套设计语言) */
@@ -487,21 +512,29 @@
   border-top: 1rpx solid rgba(255, 255, 255, 0.07);
 }
 
-/* 演示视频
-   ⚠️ 限高: 视频区**不超过弹层的 1/3**(弹层上限 88vh → 1/3 ≈ 29vh)。
-      再高就会把配置区压到保底线以下, 而且 <video> 是原生层,
-      太高还会盖住下面的折叠头/保存按钮。
-      (video-download-btn 是绝对定位盖在视频右上角的, 不占额外高度) */
+/* ④ 演示视频: 固定高度区域
+   ⚠️ 限高: 视频区不超过屏幕的 1/4(20vh) ——
+      再高就会把配置区和历史区挤没, 而且 <video> 是原生层,
+      太高还会盖住下面的保存按钮。
+   ⚠️ 用 overflow:hidden 而不是 auto: 视频区里没有需要滚动的内容,
+      让它溢出就会顶到下面的保存按钮。 */
+.fold-video .fold-body {
+  height: 20vh;
+  overflow: hidden;
+  padding: 8rpx 32rpx 12rpx;
+}
+
+/* video-download-btn 是绝对定位盖在视频右上角的, 不占额外高度 */
 .video-wrap {
   position: relative;
-  margin-top: 8rpx;
-  max-height: 29vh;
+  height: 100%;
+  max-height: 100%;
 }
 
 .edit-video {
   width: 100%;
-  height: 24vh;
-  max-height: 24vh;
+  height: 100%;
+  max-height: 100%;
   border-radius: 16rpx;
   background: #000;
 }
@@ -533,8 +566,44 @@
   margin-top: 6rpx;
 }
 
+/* 底部操作区 —— 保存/取消常驻(在四块之外)
+   ⚠️ flex-shrink:0 是硬要求: 折叠段展开把屏幕占满时,
+      保存按钮不能被挤到屏幕外(用户就保存不了了)。 */
+.modal-footer {
+  padding: 24rpx 32rpx;
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+/* 取消按钮(全屏后遮罩点不到了 → 底部必须有一个明确的退出入口) */
+.cancel-btn {
+  flex: 0 0 auto;
+  min-width: 170rpx;
+  height: 96rpx;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  border-radius: 50rpx;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cancel-btn-hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .save-btn {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 96rpx;
   background: var(--primary);
   color: #000;
@@ -568,9 +637,6 @@
 
 .modal-mask.theme-day .modal-sheet {
   background: #ffffff;
-}
-.modal-mask.theme-day .modal-sheet::before {
-  background: rgba(0, 0, 0, 0.25);
 }
 .modal-mask.theme-day .modal-header {
   border-bottom: 1rpx solid rgba(0, 0, 0, 0.08);
@@ -667,6 +733,13 @@
 }
 .modal-mask.theme-day .video-placeholder-sub {
   color: #999;
+}
+.modal-mask.theme-day .cancel-btn {
+  background: rgba(0, 0, 0, 0.06);
+  color: #000;
+}
+.modal-mask.theme-day .cancel-btn-hover {
+  background: rgba(0, 0, 0, 0.1);
 }
 
 /* ========================
