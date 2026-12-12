@@ -276,6 +276,7 @@ module.exports = {
   "RECOMMEND_REASON_S": "Last time {w}{unit} — room to add more",
   "RECOMMEND_REASON_C": "You haven't repeated it recently",
   "RECOMMEND_REASON_Q": "Beginner-friendly, with full demo",
+  "RECOMMEND_REASON_H": "Based on your rotation, {part} is next",
   "RECOMMEND_REASON_SEED": "Editor's pick · {note}",
   "RECOMMEND_REASON_FALLBACK": "Start with {part}",
   "RECOMMEND_FACTOR_R": "Recovery",
@@ -285,6 +286,7 @@ module.exports = {
   "RECOMMEND_FACTOR_B": "Balance",
   "RECOMMEND_FACTOR_V": "Variety",
   "RECOMMEND_FACTOR_Q": "Content",
+  "RECOMMEND_FACTOR_H": "Habit match",
   // ── Activity tab (currently only the "Pro Picks" board) ──
   "ACTIVITY": "ACTIVITY",
   "ACTIVITY_PAGE_SUB": "EVENT PICKS · COMMUNITY",

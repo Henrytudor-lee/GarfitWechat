@@ -276,6 +276,7 @@ module.exports = {
   "RECOMMEND_REASON_S": "上次 {w}{unit}, 还能再加一点",
   "RECOMMEND_REASON_C": "最近没重复练过",
   "RECOMMEND_REASON_Q": "入门新手也能跟着做",
+  "RECOMMEND_REASON_H": "按你的训练轮转, 下一组该练{part}了",
   "RECOMMEND_REASON_SEED": "编辑精选 · {note}",
   "RECOMMEND_REASON_FALLBACK": "从{part}开始",
   "RECOMMEND_FACTOR_R": "部位恢复",
@@ -285,6 +286,7 @@ module.exports = {
   "RECOMMEND_FACTOR_B": "部位均衡",
   "RECOMMEND_FACTOR_V": "器械多样",
   "RECOMMEND_FACTOR_Q": "内容可用",
+  "RECOMMEND_FACTOR_H": "习惯契合",
   // ── 活动 tab(目前页内只有「牛人推荐」板块) ──
   "ACTIVITY": "活动",
   "ACTIVITY_PAGE_SUB": "活动精选 · 社区内容",

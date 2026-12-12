@@ -338,7 +338,8 @@ section('D. 理由文案字段齐全(文案 key + 参数 ↔ locales 模板)');
   assert(rNoRecord.key !== 'R', '该部位从未练过时 R 不出文案(不编造天数)', rNoRecord.key);
 
   // 每个引擎会产出的 reason key 都必须有中英文案
-  const engineKeys = ['R', 'F', 'L', 'S', 'C', 'Q', 'SEED', 'FALLBACK'];
+  // (H = 第 8 因子「训练习惯契合」, 2026-12-12 新增)
+  const engineKeys = ['R', 'F', 'L', 'S', 'C', 'Q', 'H', 'SEED', 'FALLBACK'];
   for (const k of engineKeys) {
     const localeKey = front.REASON_LOCALE_KEY[k];
     assert(!!localeKey, `原因 key ${k} 有对应的 locales key`);
@@ -351,6 +352,7 @@ section('D. 理由文案字段齐全(文案 key + 参数 ↔ locales 模板)');
     RECOMMEND_REASON_R: ['part', 'days'],
     RECOMMEND_REASON_S: ['w', 'unit'],
     RECOMMEND_REASON_SEED: ['note'],
+    RECOMMEND_REASON_H: ['part'],
     RECOMMEND_REASON_FALLBACK: ['part'],
   };
   for (const [localeKey, vars] of Object.entries(PLACEHOLDERS)) {

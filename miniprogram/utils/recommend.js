@@ -66,6 +66,7 @@ const REASON_LOCALE_KEY = {
   S: 'RECOMMEND_REASON_S',
   C: 'RECOMMEND_REASON_C',
   Q: 'RECOMMEND_REASON_Q',
+  H: 'RECOMMEND_REASON_H',
   SEED: 'RECOMMEND_REASON_SEED',
   FALLBACK: 'RECOMMEND_REASON_FALLBACK',
 };
@@ -205,6 +206,7 @@ function factorLabel(key, t, isZh) {
     B: 'RECOMMEND_FACTOR_B',
     V: 'RECOMMEND_FACTOR_V',
     Q: 'RECOMMEND_FACTOR_Q',
+    H: 'RECOMMEND_FACTOR_H',
   };
   const localeKey = map[key];
   if (!localeKey) return key;
