@@ -1490,10 +1490,15 @@ ck('按钮颜色用主题主色(和灰白列名区分开, 不能混淆)',
 ck('按钮字号 <= 表头列名字号(不把表头行撑高)',
   parseFloat(prop(rAdd, 'font-size')) <= parseFloat(prop(rSetsHeaderCell, 'font-size')),
   `button=${prop(rAdd, 'font-size')} 列名=${prop(rSetsHeaderCell, 'font-size')}`);
-ck('按钮右对齐(和下面每行的删除圆钮同一列、同一右边缘)',
-  /right/.test(prop(rAdd, 'text-align') || ''), `text-align=${prop(rAdd, 'text-align')}`);
-ck('删除列宽够放按钮(>= 72rpx), 且表头与行共用同一个类',
-  parseFloat((prop(rColDel, 'flex') || '').split(/\s+/)[2]) >= 72
+ck('按钮右对齐(绝对定位贴在删除列右边缘 = 下面删除圆钮的正上方)',
+  // 2026-12-12 第五轮: 按钮改成绝对定位, 不再用 text-align;
+  // 右对齐改成"贴住所在列(col-del)的右边缘" —— 那一列正好在删除圆钮正上方
+  /absolute/.test(prop(rAdd, 'position') || '')
+  && /(^|\s)0(\s|$)/.test(prop(rAdd, 'right') || ''),
+  `position=${prop(rAdd, 'position')} right=${prop(rAdd, 'right')}`);
+ck('删除列宽恢复窄列(≤ 删除圆钮宽度 + 8rpx), 且表头与行共用同一个类',
+  // 2026-12-12 第五轮: 删除列从 112rpx 收回 —— 按钮绝对定位后不再需要它撑宽度
+  parseFloat((prop(rColDel, 'flex') || '').split(/\s+/)[2]) <= 48
   && classList(headerCells[4]).includes('col-del'),
   `col-del=${prop(rColDel, 'flex')}`);
 
@@ -1728,6 +1733,105 @@ ck('点 chip = 新增一条组(插在末尾, 不写已有 set)',
   && /\[\.\.\.this\.data\.sets\]/.test(addHistBody15)
   && /sets\.push\(created\)/.test(addHistBody15)
   && !/sets\[\s*\w+\s*\]\s*=/.test(addHistBody15));
+
+// ───────────────────── 16) 表头按钮外观 + 删除列窄列 + 列间缝隙 ─────────────────────
+console.log('\n════ 16) 表头「新增一组」按钮外观 + 删除列窄列 + 列间缝隙 ════');
+
+const rAdd16 = ruleFor(rules, 'sets-header-add');
+const rColDel16 = ruleFor(rules, 'col-del');
+const rDelBtn16 = ruleFor(rules, 'delete-btn');
+const rHeader16 = ruleFor(rules, 'sets-header');
+const rRow16 = ruleFor(rules, 'set-item');
+const addBtn16 = findByClass(root, 'sets-header-add');
+
+const padSides = (value) => {
+  const parts = String(value || '').trim().split(/\s+/);
+  if (parts.length >= 2) return [parseFloat(parts[1]) || 0, parseFloat(parts[1]) || 0];
+  return [parseFloat(parts[0]) || 0, parseFloat(parts[0]) || 0];
+};
+
+// ① 按钮外观: 不能是裸文字
+ck('按钮是 view 节点(不是裸 text 节点直接当可点元素)',
+  !!addBtn16 && addBtn16.tag === 'view',
+  addBtn16 ? addBtn16.tag : '没找到');
+ck('按钮有圆角/胶囊外观(border-radius >= 8rpx 或百分比)',
+  (() => {
+    const v = String(prop(rAdd16, 'border-radius') || '').trim();
+    if (!v) return false;
+    if (/%/.test(v)) return true;
+    return parseFloat(v) >= 8;
+  })(),
+  `border-radius=${prop(rAdd16, 'border-radius')}`);
+ck('按钮有描边或底色(不是裸文字)',
+  (() => {
+    const bw = parseFloat(prop(rAdd16, 'border-width') || '0') || 0;
+    const bs = String(prop(rAdd16, 'border-style') || '').trim();
+    const hasBorder = bw >= 1 && bs !== 'none';
+    const bg = String(prop(rAdd16, 'background') || prop(rAdd16, 'background-color') || '').trim();
+    const hasBg = !!bg && bg !== 'transparent' && bg !== 'none';
+    return hasBorder || hasBg;
+  })(),
+  `border=${prop(rAdd16, 'border-width')} ${prop(rAdd16, 'border-style')} bg=${prop(rAdd16, 'background')}`);
+ck('按钮有左右 padding(≥ 8rpx, 是按钮不是文字)',
+  (() => {
+    const [l, r] = padSides(prop(rAdd16, 'padding'));
+    return l >= 8 && r >= 8;
+  })(),
+  `padding=${prop(rAdd16, 'padding')}`);
+ck('按钮颜色与列名不同(列名灰白 #888, 按钮用主色)',
+  /var\(--primary-text\)/.test(prop(rAdd16, 'color') || '')
+  && !/888/.test(String(prop(rAdd16, 'color') || '')),
+  `color=${prop(rAdd16, 'color')}`);
+ck('按钮字号 ≤ 列名字号(不能把表头行撑高)',
+  parseFloat(prop(rAdd16, 'font-size')) <= parseFloat(prop(ruleFor(rules, 'sets-header-cell'), 'font-size')),
+  `button=${prop(rAdd16, 'font-size')} 列名=${prop(ruleFor(rules, 'sets-header-cell'), 'font-size')}`);
+ck('按钮高度 ≤ 表头行高(绝对定位也不能压到表头下边框)',
+  parseFloat(prop(rAdd16, 'height') || '0') <= 26,
+  `height=${prop(rAdd16, 'height')}`);
+ck('按钮有 hover/按下反馈',
+  !!addBtn16 && !!addBtn16.attrs['hover-class']
+  && !!ruleFor(rules, 'sets-header-add-hover'),
+  addBtn16 ? addBtn16.attrs['hover-class'] : '没找到');
+
+// ② 按钮不参与列宽计算
+ck('按钮绝对定位(不占列宽 → 不会把删除列撑宽)',
+  /absolute/.test(prop(rAdd16, 'position') || ''), `position=${prop(rAdd16, 'position')}`);
+ck('按钮仍挂在删除列(col-del)单元格里(语义上属于删除列)',
+  !!(addBtn16 && addBtn16.parent && hasClass(addBtn16.parent, 'col-del')));
+ck('删除列是绝对定位的锚点(position:relative)',
+  /relative/.test(prop(rColDel16, 'position') || ''), `position=${prop(rColDel16, 'position')}`);
+
+// ③ 删除列恢复窄列
+const colDelBasis = parseFloat((prop(rColDel16, 'flex') || '').split(/\s+/)[2]) || 0;
+const delBtnW = parseFloat(prop(rDelBtn16, 'width') || '0') || 0;
+ck('删除列宽 ≤ 删除圆钮宽度 + 8rpx',
+  colDelBasis <= delBtnW + 8, `col-del=${colDelBasis}rpx 删除圆钮=${delBtnW}rpx`);
+
+// ④ 行内「次数列的 + 按钮」到「删除圆钮」的视觉缝隙
+const rowGap = parseFloat(prop(rRow16, 'gap') || '0') || 0;
+const headGap = parseFloat(prop(rHeader16, 'gap') || '0') || 0;
+const visGap = rowGap + Math.max(0, colDelBasis - delBtnW);
+ck('行内删除钮与次数列之间的缝隙 ≤ 8rpx',
+  visGap <= 8, `缝隙 = gap(${rowGap}) + 列内余量(${Math.max(0, colDelBasis - delBtnW)}) = ${visGap}rpx`);
+ck('表头与数据行 gap 相同(列才对得齐)',
+  headGap === rowGap, `header gap=${headGap}rpx / row gap=${rowGap}rpx`);
+
+// ⑤ 表头四列与数据行仍严格对齐
+ck('表头前 4 列的列宽 class 与数据行前 4 格一一对应',
+  headerCells.slice(0, 4).length === 4 && rowCells.slice(0, 4).length === 4
+  && headerCells.slice(0, 4).every((c, i) => {
+    const hc = classList(c).filter((x) => x.startsWith('col-'))[0] || '';
+    const rc = classList(rowCells[i]).filter((x) => x.startsWith('col-'))[0] || '';
+    return hc && hc === rc;
+  }),
+  headerCells.slice(0, 4).map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '').join(' | ')
+  + '  vs  '
+  + rowCells.slice(0, 4).map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '').join(' | '));
+ck('表头删除列与行内删除列共用同一个类(同一列宽定义)',
+  classList(headerCells[4]).includes('col-del') && classList(rowCells[4]).includes('col-del'));
+ck('表头左右内边距仍 = 行卡片左右内边距(列起点在同一条线上)',
+  padLR(prop(rHeader16, 'padding')) === padLR(prop(rRow16, 'padding')),
+  `header=${prop(rHeader16, 'padding')} row=${prop(rRow16, 'padding')}`);
 
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);

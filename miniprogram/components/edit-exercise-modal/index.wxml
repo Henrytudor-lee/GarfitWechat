@@ -181,7 +181,12 @@
           <text wx:if="{{countMode === 'duration'}}">{{t.DURATION}}</text>
           <text wx:if="{{countMode === 'distance_duration'}}">{{t.DISTANCE}}</text>
         </view>
-        <!-- 删除列: 「新增一组」文字按钮(右对齐, 正好在下面每行的删除圆钮正上方) -->
+        <!-- 删除列: 「新增一组」按钮
+             ⚠️ 2026-12-12 第五轮: 按钮改成**绝对定位**(见 index.wxss 的 .sets-header-add),
+                **不参与列宽计算** —— 上一轮它撑着删除列 112rpx,
+                行内的删除圆钮右对齐后, 次数列和删除钮之间空出 ~70rpx。
+                现在删除列恢复 40rpx(= 删除圆钮宽度), 按钮贴在删除列右边缘,
+                正好落在下面每行删除圆钮的正上方。 -->
         <view class="sets-header-cell col-del">
           <view class="sets-header-add" bindtap="addSet" hover-class="sets-header-add-hover">{{t.ADD_SET}}</view>
         </view>
