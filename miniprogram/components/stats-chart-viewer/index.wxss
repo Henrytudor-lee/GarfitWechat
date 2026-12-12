@@ -1,0 +1,170 @@
+/* components/stats-chart-viewer/index.wxss — 全屏遮罩 + 深浅色 */
+
+/* ========================
+   Root — 全屏浮层
+   ======================== */
+.scv-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.scv-root.theme-day {
+  background: #f5f5f5;
+}
+
+.scv-root.theme-night {
+  background: #131313;
+}
+
+/* ========================
+   Header — 避开右上角胶囊按钮
+   ======================== */
+.scv-header {
+  flex-shrink: 0;
+  padding: 96rpx 48rpx 16rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.scv-title {
+  font-size: 36rpx;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.scv-subtitle {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  opacity: 0.6;
+}
+
+.scv-root.theme-day .scv-title {
+  color: #1a1a1a;
+}
+
+.scv-root.theme-night .scv-title {
+  color: #ffffff;
+}
+
+.scv-root.theme-day .scv-subtitle {
+  color: #52525b;
+}
+
+.scv-root.theme-night .scv-subtitle {
+  color: #a1a1aa;
+}
+
+/* ========================
+   Canvas
+   ======================== */
+.scv-canvas-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  padding: 0 24rpx 24rpx 24rpx;
+}
+
+.scv-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ========================
+   Tooltip — 绝对定位在图表上方
+   ======================== */
+.scv-tooltip {
+  position: absolute;
+  left: 48rpx;
+  top: 32rpx;
+  max-width: 560rpx;
+  padding: 16rpx 24rpx;
+  border-radius: 16rpx;
+  pointer-events: none;
+}
+
+.scv-tooltip-title {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.scv-tooltip-detail {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  opacity: 0.75;
+}
+
+.scv-root.theme-day .scv-tooltip {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.scv-root.theme-night .scv-tooltip {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.scv-root.theme-day .scv-tooltip-title {
+  color: #ffffff;
+}
+
+.scv-root.theme-day .scv-tooltip-detail {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.scv-root.theme-night .scv-tooltip-title {
+  color: #ffffff;
+}
+
+.scv-root.theme-night .scv-tooltip-detail {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* ========================
+   Toolbar — 左侧竖排, 避开胶囊按钮与 home indicator
+   ======================== */
+.scv-toolbar {
+  position: absolute;
+  left: 24rpx;
+  bottom: 120rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.scv-tool-btn {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  font-weight: 700;
+  user-select: none;
+}
+
+.scv-tool-hover {
+  opacity: 0.6;
+}
+
+.scv-root.theme-day .scv-tool-btn {
+  background: rgba(0, 0, 0, 0.08);
+  color: #1a1a1a;
+}
+
+.scv-root.theme-night .scv-tool-btn {
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+}
+
+.scv-tool-close {
+  margin-top: 16rpx;
+}

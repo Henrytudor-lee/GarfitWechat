@@ -206,4 +206,17 @@ module.exports = {
   "EDIT_VIDEO_ERROR": "Video failed to load — tap to retry",
   "EDIT_FOLD_EXPAND": "Expand",
   "EDIT_FOLD_COLLAPSE": "Collapse",
+  // ── Stats: weight progress chart (zoomable, interactive) ──
+  "CHART_TITLE": "WEIGHT PROGRESS",
+  "CHART_HINT": "Pinch or tap ＋/− to zoom, double-tap to reset, tap a point for details",
+  "CHART_TAP_TO_EXPAND": "Tap to enlarge",
+  "CHART_TRAINING_DAYS": "{n} training days",
+  "CHART_METRIC_REPS": "Bodyweight moves · axis shows reps",
+  "CHART_TOOLTIP_SET": "Set {n} that day",
+  "CHART_TOOLTIP_SESSIONS": "{n} session(s) that day",
+  "CHART_TOOLTIP_DELTA": "vs last {d}",
+  "CHART_ZOOM_IN": "Zoom in",
+  "CHART_ZOOM_OUT": "Zoom out",
+  "CHART_RESET": "Reset",
+  "CHART_CLOSE": "Close",
 };

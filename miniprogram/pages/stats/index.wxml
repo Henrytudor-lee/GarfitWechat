@@ -182,9 +182,21 @@
   <!-- Weight Progress Chart -->
   <view wx:if="{{weightRecords.length > 0}}" class="glass-card chart-card">
     <view class="section-title">{{t.WEIGHT_PROGRESS}}</view>
-    <view class="section-subtitle">{{weightRecords.length}} {{t.RECORDS}}</view>
-    <image wx:if="{{weightChartImage}}" src="{{weightChartImage}}" class="weight-chart-canvas" mode="aspectFit" />
-    <canvas wx:else id="weightChart" type="2d" class="weight-chart-canvas" />
+    <view class="section-subtitle">{{chartDaysText}}</view>
+    <!--
+      真实 canvas 节点(不再 wx.canvasToTempFilePath 转静态图):
+      转成图片后页面上只剩一张死图, 点不动、缩不了 —— 这正是改造前的病根。
+      外层包一个 view 承接 bindtap, 兼容 canvas 自身 tap 事件在部分基础库上不触发的情况。
+    -->
+    <view class="weight-chart-hit" bindtap="onOpenChartViewer">
+      <canvas id="weightChart" type="2d" class="weight-chart-canvas"></canvas>
+      <view class="weight-chart-badge">
+        <text class="weight-chart-badge-icon">⤢</text>
+        <text class="weight-chart-badge-text">{{t.CHART_TAP_TO_EXPAND}}</text>
+      </view>
+    </view>
+    <!-- 纯自重动作(weight=0)降级成"次数"曲线, 这里说明一下纵轴是什么 -->
+    <view wx:if="{{chartMetric === 'reps'}}" class="weight-chart-metric-note">{{t.CHART_METRIC_REPS}}</view>
   </view>
 
   <!-- Loading -->
@@ -197,5 +209,13 @@
 
   <!-- Session Orb -->
   <session-orb session="{{orbSession}}" theme="{{theme}}" bind:orb-tap="onOrbTap" />
+
+  <!-- 全屏可缩放重量曲线视图(点卡片小图打开) -->
+  <stats-chart-viewer
+    wx:if="{{chartViewerOpen}}"
+    records="{{weightRecords}}"
+    theme="{{theme}}"
+    dict="{{t}}"
+    bind:close="onCloseChartViewer" />
 
 </view>

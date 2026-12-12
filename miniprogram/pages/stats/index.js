@@ -2,6 +2,10 @@
 const app = getApp();
 const api = require('../../utils/api.js');
 const { setVolume, volumeToCalories, formatCalories, formatLargeNum } = require('../../utils/unit.js');
+// 重量曲线: 纯函数绘制算法 (后端/前端/自检脚本共用一份)
+// 注意 stats-chart.js 里不能 require theme.js —— theme.js 顶层调 getApp(), node 下会炸
+const chart = require('../../utils/stats-chart.js');
+const chartTheme = require('../../utils/theme.js');
 
 // Compute ISO yrweek key e.g. 202621 for 2026-W21
 function toYrweek(date) {
@@ -44,9 +48,11 @@ Page({
     mostTrainedLoaded: 0,     // 已加载条目数
     // Weight records for selected exercise
     weightRecords: [],
+    // 曲线口径: 'weight' 纵轴是重量 / 'reps' 纵轴是次数(纯自重动作降级)
+    chartMetric: 'weight',
+    chartDaysText: '',
     // Chart images (canvas → image to avoid native layer overlap)
     muscleChartImage: '',
-    weightChartImage: '',
     // Leaderboard
     leaderboard: [],
     lbType: 'calories',  // 'calories' | 'volume'
@@ -56,6 +62,8 @@ Page({
     hasData: false,
     loadError: false,   // 请求失败态: 与"还没有训练数据"区分开
     orbSession: null,
+    // 全屏可缩放图表视图
+    chartViewerOpen: false,
   },
 
   onLoad() {
@@ -72,7 +80,15 @@ Page({
     const theme = app.getTheme ? app.getTheme() : (app.globalData.theme || 'night');
     const locale = app.globalData.language || 'zh';
     if (this.data.theme !== theme || this.data.locale !== locale) {
-      this.setData({ theme, locale });
+      const themeChanged = this.data.theme !== theme;
+      const localeChanged = this.data.locale !== locale;
+      // 语言变了要把字典一起换掉, 否则页面上的文案还是旧语言的
+      this.setData({ theme, locale, t: app.globalData.t });
+      // 主题变了 → 卡片里的曲线要跟着重画(画布是位图, 不会自动换配色)
+      // 语言变了 → 训练日文案也要重算
+      if ((themeChanged || localeChanged) && this.data.weightRecords.length) {
+        this._renderWeightChart(this.data.weightRecords);
+      }
     }
     await this._loadAll();
     // Refresh session orb
@@ -341,9 +357,9 @@ Page({
       const body = recordsRes.value && recordsRes.value.result;
       if (body && body.success) {
         const records = body.records || [];
-        // 先清掉旧图, 让 <canvas id="weightChart"> 重新挂载到 DOM,
-        // 否则 _renderWeightChart 里 select('#weightChart').node() 拿不到节点, 曲线就一直是切换前的
-        this.setData({ weightRecords: records, weightChartImage: '' });
+        // 重量曲线已改为真实 canvas 节点(不再转静态图), 无需清图重挂载;
+        // 但 records 变化时要重画, 所以这里交给 _renderWeightChart 重绘
+        this.setData({ weightRecords: records });
         setTimeout(() => this._renderWeightChart(records), 300);
       }
     } else {
@@ -376,147 +392,78 @@ Page({
     this._loadExerciseData(exercise.id).catch(() => {});
   },
 
+  /**
+   * 画卡片里的重量曲线
+   *
+   * ⚠️ 这里**不再** wx.canvasToTempFilePath 转图片:
+   *   转成图片后页面上就只剩一张静态图, 点不动、缩不了 —— 这正是改造前的病根。
+   *   canvas 节点必须留在页面里, 用户点它才能打开全屏可缩放视图。
+   *
+   * X 轴现在是**真实日期**(不是记录序号 1,2,3…),
+   * Y 轴不再从 0 起算(40~60kg 的数据全被压在下半区看不出进步)。
+   */
   _renderWeightChart(records) {
-    if (!records || records.length === 0) {
+    const series = chart.buildChartSeries(records);
+    if (!series.points.length || !series.hasData) {
       this._hideChart();
       return;
     }
 
-    const chartData = records.map((r, i) => ({
-      index: i + 1,
-      weight: Number(r.weight) || 0,
-      reps: Number(r.reps) || 0,
-    }));
+    const dict = this.data.t || {};
+    this.setData({
+      chartMetric: series.metric,
+      chartDaysText: chart.fillTemplate(
+        dict.CHART_TRAINING_DAYS || '{n} 天',
+        { n: series.points.length }
+      ),
+    });
 
     const theme = this.data.theme || 'night';
     const page = this;
-    const drawChart = () => {
+    const draw = () => {
       const query = wx.createSelectorQuery().in(page);
-      query.select('#weightChart').node((res) => {
-        if (!res || !res.node) return;
-        const canvas = res.node;
-        const ctx = canvas.getContext('2d');
-        const dpr = wx.getWindowInfo().pixelRatio || wx.getSystemInfoSync().pixelRatio;
-        const w = 320;
-        const h = 200;
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        ctx.scale(dpr, dpr);
-        page._drawCurveChart(ctx, chartData, w, h, theme);
-        // Convert canvas to image so it stays in WebView layer
-        wx.canvasToTempFilePath({
-          canvas,
-          success: (imgRes) => {
-            page.setData({ weightChartImage: imgRes.tempFilePath });
-          },
+      query.select('#weightChart')
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          const item = res && res[0];
+          if (!item || !item.node) return;
+          const canvas = item.node;
+          const ctx = canvas.getContext('2d');
+          const dpr = (wx.getWindowInfo && wx.getWindowInfo().pixelRatio)
+            || wx.getSystemInfoSync().pixelRatio
+            || 2;
+          // 用真实尺寸, 不再用写死的 320×200 —— 那跟 CSS 的 100%×220px 对不上,
+          // 图会被拉伸变形(改造前"不美观"的直接来源之一)
+          const w = Math.round(item.width || 320);
+          const h = Math.round(item.height || 220);
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.scale(dpr, dpr);
+          chart.drawChart(ctx, {
+            width: w,
+            height: h,
+            series,
+            colors: chart.buildColors(chartTheme.THEMES[theme] || {}),
+            scale: 1,
+            offset: 0,
+          });
         });
-      }).exec();
     };
-    drawChart();
-    setTimeout(drawChart, 300);
+    draw();
+    setTimeout(draw, 300);
   },
 
-  _drawCurveChart(ctx, data, width, height, theme) {
-    if (!data || data.length === 0) return;
-    if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) return;
+  /** 点卡片里的小图 → 打开全屏可缩放视图 */
+  onOpenChartViewer() {
+    this.setData({ chartViewerOpen: true });
+  },
 
-    const isDay = theme === 'day';
-    const pad = { t: 12, r: 12, b: 28, l: 28 };
-    const W = width - pad.l - pad.r;
-    const H = height - pad.t - pad.b;
-    if (W <= 0 || H <= 0) return;
-
-    const maxW = Math.max(...data.map(d => d.weight || 0), 1);
-    const lineColor = '#ccf200';
-    const dimColor = isDay ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.15)';
-    const labelColor = isDay ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.25)';
-
-    // Background
-    ctx.fillStyle = isDay ? '#f5f5f5' : 'rgba(0,0,0,0)';
-    ctx.fillRect(0, 0, width, height);
-
-    // Grid — horizontal lines only, subtle
-    ctx.strokeStyle = dimColor;
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 3; i++) {
-      const y = pad.t + (H / 3) * i;
-      if (!isFinite(y)) continue;
-      ctx.beginPath();
-      ctx.moveTo(pad.l, y);
-      ctx.lineTo(pad.l + W, y);
-      ctx.stroke();
-    }
-
-    // Y axis — left side, weight values in kg
-    ctx.fillStyle = labelColor;
-    ctx.font = '8px sans-serif';
-    ctx.textAlign = 'left';
-    for (let i = 0; i <= 3; i++) {
-      const val = Math.round(maxW * (1 - i / 3));
-      const y = pad.t + (H / 3) * i + 4;
-      if (!isFinite(y)) continue;
-      ctx.fillText(`${val}kg`, 0, y);
-    }
-
-    // Compute points
-    const pts = data.map((d, i) => {
-      const x = pad.l + (W / Math.max(data.length - 1, 1)) * i;
-      const y = pad.t + H - (d.weight / maxW) * H;
-      return { x: isFinite(x) ? x : pad.l, y: isFinite(y) ? y : pad.t + H, weight: d.weight };
-    });
-
-    // Filled area under the curve
-    ctx.beginPath();
-    ctx.moveTo(pad.l, pad.t + H);
-    pts.forEach((p, i) => {
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else {
-        const prev = pts[i - 1];
-        const mx = (prev.x + p.x) / 2;
-        ctx.quadraticCurveTo(prev.x, prev.y, mx, (prev.y + p.y) / 2);
-        ctx.quadraticCurveTo(mx, (prev.y + p.y) / 2, p.x, p.y);
-      }
-    });
-    ctx.lineTo(pts[pts.length - 1].x, pad.t + H);
-    ctx.lineTo(pad.l, pad.t + H);
-    ctx.closePath();
-
-    const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + H);
-    grad.addColorStop(0, 'rgba(204,242,0,0.15)');
-    grad.addColorStop(1, 'rgba(204,242,0,0.02)');
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Stroke the line
-    ctx.beginPath();
-    ctx.moveTo(pad.l, pad.t + H);
-    pts.forEach((p, i) => {
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else {
-        const prev = pts[i - 1];
-        const mx = (prev.x + p.x) / 2;
-        ctx.quadraticCurveTo(prev.x, prev.y, mx, (prev.y + p.y) / 2);
-        ctx.quadraticCurveTo(mx, (prev.y + p.y) / 2, p.x, p.y);
-      }
-    });
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-
-    // X axis labels — record indices (1, 2, 3...)
-    ctx.fillStyle = labelColor;
-    ctx.font = '8px sans-serif';
-    ctx.textAlign = 'center';
-    pts.forEach((p, i) => {
-      if (!isFinite(p.x)) return;
-      ctx.fillText(`${i + 1}`, p.x, pad.t + H + 14);
-    });
+  onCloseChartViewer() {
+    this.setData({ chartViewerOpen: false });
   },
 
   _hideChart() {
-    this.setData({ weightRecords: [] });
+    this.setData({ weightRecords: [], chartMetric: 'weight', chartDaysText: '' });
   },
 
   _renderMuscleChart() {

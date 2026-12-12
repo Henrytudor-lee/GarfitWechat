@@ -206,4 +206,17 @@ module.exports = {
   "EDIT_VIDEO_ERROR": "视频加载失败，点击重试",
   "EDIT_FOLD_EXPAND": "展开",
   "EDIT_FOLD_COLLAPSE": "收起",
+  // ── 统计页: 重量进步曲线 (可缩放交互图) ──
+  "CHART_TITLE": "重量进步",
+  "CHART_HINT": "双指捏合或点 ＋/− 缩放, 双击复位, 点数据点看详情",
+  "CHART_TAP_TO_EXPAND": "点击放大",
+  "CHART_TRAINING_DAYS": "共 {n} 个训练日",
+  "CHART_METRIC_REPS": "自重动作 · 纵轴为次数",
+  "CHART_TOOLTIP_SET": "当天第 {n} 组",
+  "CHART_TOOLTIP_SESSIONS": "当天 {n} 次训练",
+  "CHART_TOOLTIP_DELTA": "较上次 {d}",
+  "CHART_ZOOM_IN": "放大",
+  "CHART_ZOOM_OUT": "缩小",
+  "CHART_RESET": "复位",
+  "CHART_CLOSE": "关闭",
 };

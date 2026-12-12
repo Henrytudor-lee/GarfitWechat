@@ -926,6 +926,51 @@
   margin-top: 8rpx;
 }
 
+/* 点击热区: 包住 canvas, 承接"点开全屏视图"的手势 */
+.weight-chart-hit {
+  position: relative;
+}
+
+/* 右上角的放大提示角标 */
+.weight-chart-badge {
+  position: absolute;
+  right: 8rpx;
+  top: 16rpx;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  pointer-events: none;
+}
+
+.weight-chart-badge-icon {
+  font-size: 24rpx;
+  line-height: 1;
+}
+
+.weight-chart-badge-text {
+  font-size: 20rpx;
+  opacity: 0.75;
+}
+
+.page.theme-day .weight-chart-badge {
+  background: rgba(0, 0, 0, 0.06);
+  color: #52525b;
+}
+
+.page.theme-night .weight-chart-badge {
+  background: rgba(255, 255, 255, 0.10);
+  color: #a1a1aa;
+}
+
+/* 纵轴口径说明(自重动作降级成次数曲线时显示) */
+.weight-chart-metric-note {
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  opacity: 0.6;
+}
+
 /* ========================
    Empty State — Day
    ======================== */
