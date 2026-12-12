@@ -283,4 +283,15 @@ module.exports = {
   "RECOMMEND_FACTOR_B": "部位均衡",
   "RECOMMEND_FACTOR_V": "器械多样",
   "RECOMMEND_FACTOR_Q": "内容可用",
+  // ── 活动 tab(目前页内只有「牛人推荐」板块) ──
+  "ACTIVITY": "活动",
+  "ACTIVITY_PAGE_SUB": "活动精选 · 社区内容",
+  "ACTIVITY_BOARD_PRO": "牛人推荐",
+  "ACTIVITY_BOARD_PRO_SUB": "达人推荐的动作，看完直接记进训练",
+  "ACTIVITY_LOADING": "加载中…",
+  "ACTIVITY_FAILED": "牛人推荐加载失败，点这里重试",
+  "ACTIVITY_RETRY": "重试",
+  "ACTIVITY_EMPTY": "暂时还没有牛人推荐内容",
+  "ACTIVITY_EMPTY_HINT": "有新内容时会第一时间更新",
+  "ACTIVITY_NO_MORE": "没有更多了",
 };

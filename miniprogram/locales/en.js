@@ -283,4 +283,15 @@ module.exports = {
   "RECOMMEND_FACTOR_B": "Balance",
   "RECOMMEND_FACTOR_V": "Variety",
   "RECOMMEND_FACTOR_Q": "Content",
+  // ── Activity tab (currently only the "Pro Picks" board) ──
+  "ACTIVITY": "ACTIVITY",
+  "ACTIVITY_PAGE_SUB": "EVENT PICKS · COMMUNITY",
+  "ACTIVITY_BOARD_PRO": "PRO PICKS",
+  "ACTIVITY_BOARD_PRO_SUB": "Moves recommended by trainers — log them straight into your workout",
+  "ACTIVITY_LOADING": "Loading…",
+  "ACTIVITY_FAILED": "Couldn't load pro picks — tap to retry",
+  "ACTIVITY_RETRY": "Retry",
+  "ACTIVITY_EMPTY": "No pro picks yet",
+  "ACTIVITY_EMPTY_HINT": "We'll update this as soon as there's new content",
+  "ACTIVITY_NO_MORE": "No more",
 };

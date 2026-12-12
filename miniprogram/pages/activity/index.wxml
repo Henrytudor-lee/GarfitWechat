@@ -1,0 +1,73 @@
+<!--pages/activity/index.wxml — 活动页(目前只有「牛人推荐」板块)-->
+<view class="page {{theme === 'day' ? 'theme-day' : 'theme-night'}}">
+
+  <!-- Top App Bar -->
+  <appbar theme="{{theme}}" />
+
+  <!-- 页面标题 -->
+  <view class="page-header">
+    <view class="page-title-text">{{t.ACTIVITY || '活动'}}</view>
+    <view class="page-subtitle-text">{{t.ACTIVITY_PAGE_SUB || '活动精选 · 社区内容'}}</view>
+  </view>
+
+  <!-- 板块: 牛人推荐 -->
+  <view class="section">
+    <view class="section-header">
+      <view class="section-title">{{t.ACTIVITY_BOARD_PRO || '牛人推荐'}}</view>
+      <view class="section-sub">{{t.ACTIVITY_BOARD_PRO_SUB || '达人推荐的动作，看完直接记进训练'}}</view>
+    </view>
+
+    <!-- 加载中 -->
+    <view class="state-box" wx:if="{{loading && curators.length === 0}}">
+      <view class="state-title">{{t.ACTIVITY_LOADING || '加载中…'}}</view>
+    </view>
+
+    <!-- 加载失败(可重试) -->
+    <view class="state-box" wx:elif="{{loadError && curators.length === 0}}">
+      <view class="state-icon">📡</view>
+      <view class="state-title">{{t.ACTIVITY_FAILED || '牛人推荐加载失败，点这里重试'}}</view>
+      <view class="state-btn" bindtap="onRetry">{{t.ACTIVITY_RETRY || '重试'}}</view>
+    </view>
+
+    <!-- 空态 -->
+    <view class="state-box" wx:elif="{{curators.length === 0}}">
+      <view class="state-icon">🏅</view>
+      <view class="state-title">{{t.ACTIVITY_EMPTY || '暂时还没有牛人推荐内容'}}</view>
+      <view class="state-hint">{{t.ACTIVITY_EMPTY_HINT || '有新内容时会第一时间更新'}}</view>
+    </view>
+
+    <!-- 达人列表 -->
+    <view class="list" wx:else>
+      <view
+        class="curator-card"
+        wx:for="{{curators}}"
+        wx:key="id"
+        bindtap="onCuratorTap"
+        data-id="{{item.id}}"
+      >
+        <view class="curator-avatar">
+          <image wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <text wx:else>🙋</text>
+        </view>
+        <view class="curator-main">
+          <view class="curator-name">{{item.name}}</view>
+          <view class="curator-meta">
+            <text wx:if="{{item.platform}}" class="curator-platform">{{item.platform}}</text>
+            <text wx:if="{{item.platform}}" class="dot">·</text>
+            <text>{{t.PRO_FOLLOWERS || '粉丝'}} {{item.followerText}}</text>
+            <text class="dot">·</text>
+            <text>{{item.itemCount}} {{t.PRO_PICKS || '个推荐'}}</text>
+          </view>
+          <view class="curator-bio" wx:if="{{item.bio}}">{{item.bio}}</view>
+        </view>
+        <text class="curator-arrow">›</text>
+      </view>
+
+      <!-- 列表尾部: 加载更多 / 没有更多 -->
+      <view class="load-more" wx:if="{{loading}}">{{t.ACTIVITY_LOADING || '加载中…'}}</view>
+      <view class="load-more" wx:elif="{{!hasMore}}">{{t.ACTIVITY_NO_MORE || '没有更多了'}}</view>
+    </view>
+  </view>
+
+  <custom-tabbar active="activity" theme="{{theme}}" />
+</view>

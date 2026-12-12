@@ -6,6 +6,7 @@
     "pages/exercise-share/index",
     "pages/my-shares/index",
     "pages/library/index",
+    "pages/activity/index",
     "pages/stats/index",
     "pages/profile/index",
     "pages/guide/index",
@@ -44,6 +45,12 @@
         "text": "Library",
         "iconPath": "images/icons/library.png",
         "selectedIconPath": "images/icons/library-active.png"
+      },
+      {
+        "pagePath": "pages/activity/index",
+        "text": "Activity",
+        "iconPath": "images/icons/activity.png",
+        "selectedIconPath": "images/icons/activity-active.png"
       },
       {
         "pagePath": "pages/stats/index",
