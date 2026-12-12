@@ -423,6 +423,17 @@ function methodDefBody(src, name) {
   return '';
 }
 
+
+/**
+ * 取 padding 简写的左右值
+ * ⚠️ 简写规则: 1 个值=四边 / 2 个值=上下+左右 / 3 个值=上下左右下 / 4 个值=上右下左
+ *    → 左右值**永远在第 2 段**(2 段简写时是第 2 段, 不是第 1 段)
+ */
+function padLR(value) {
+  const parts = String(value || '').trim().split(/\s+/);
+  return parts.length >= 2 ? parts[1] : parts[0];
+}
+
 /**
  * 取某个节点在给定 scope 下**可见**的文本
  * (把 {{t.XXX}} 换成字典里的值, 并跳过 wx:if 为假的子树)
@@ -847,6 +858,9 @@ const NEW_KEYS = [
   'EDIT_VIDEO_ERROR',
   'EDIT_FOLD_EXPAND',
   'EDIT_FOLD_COLLAPSE',
+  // 2026-12-12: 表头「新增一组」按钮 + 编号列头(本轮新加的两个 key)
+  'ADD_SET',
+  'SET_NO',
 ];
 for (const k of NEW_KEYS) {
   ck(`新 key 存在且非空: ${k}`,
@@ -1181,19 +1195,20 @@ const zhHeads = {
   duration: headTexts('duration', zh),
   distance_duration: headTexts('distance_duration', zh),
 };
-ck('表头(次数类): [空][重量][单位][次数][空]',
-  JSON.stringify(zhHeads.weight_reps) === JSON.stringify(['', '重量', '单位', '次数', '']),
+// ⚠️ 2026-12-12: 编号列补了「编号」列头, 删除列放了「新增一组」按钮
+ck('表头(次数类): [编号][重量][单位][次数][新增一组]',
+  JSON.stringify(zhHeads.weight_reps) === JSON.stringify(['编号', '重量', '单位', '次数', '新增一组']),
   JSON.stringify(zhHeads.weight_reps));
-ck('表头(计时类): [空][负重][单位][时长][空]',
-  JSON.stringify(zhHeads.duration) === JSON.stringify(['', '负重', '单位', '时长', '']),
+ck('表头(计时类): [编号][负重][单位][时长][新增一组]',
+  JSON.stringify(zhHeads.duration) === JSON.stringify(['编号', '负重', '单位', '时长', '新增一组']),
   JSON.stringify(zhHeads.duration));
-ck('表头(距离类): [空][负重][单位][距离][空]',
-  JSON.stringify(zhHeads.distance_duration) === JSON.stringify(['', '负重', '单位', '距离', '']),
+ck('表头(距离类): [编号][负重][单位][距离][新增一组]',
+  JSON.stringify(zhHeads.distance_duration) === JSON.stringify(['编号', '负重', '单位', '距离', '新增一组']),
   JSON.stringify(zhHeads.distance_duration));
 
 const enHeads = headTexts('weight_reps', en);
-ck('表头(英文, 次数类): [空][WEIGHT][UNIT][REPS][空]',
-  JSON.stringify(enHeads) === JSON.stringify(['', 'WEIGHT', 'UNIT', 'REPS', '']),
+ck('表头(英文, 次数类): [No.][WEIGHT][UNIT][REPS][Add Set]',
+  JSON.stringify(enHeads) === JSON.stringify(['No.', 'WEIGHT', 'UNIT', 'REPS', 'Add Set']),
   JSON.stringify(enHeads));
 ck('表头复用了既有 key(WEIGHT/LOAD/UNIT/REPS/DURATION/DISTANCE), 没新增 key',
   /t\.WEIGHT/.test(wxml) && /t\.LOAD/.test(wxml) && /t\.UNIT/.test(wxml)
@@ -1221,8 +1236,10 @@ ck('.col-num/.col-unit/.col-del 是固定列宽',
 ck('.col-flex 是 1fr(两列均分剩余宽度)',
   /^1 1 0/.test(((prop(ruleFor(rules, 'col-flex'), 'flex') || '')).trim()),
   `col-flex=${prop(ruleFor(rules, 'col-flex'), 'flex')}`);
-ck('表头左右内边距 24rpx = 列表 12rpx + 行 12rpx(和数据列对齐)',
-  /24rpx/.test(prop(rSetsHeader, 'padding') || ''), `padding=${prop(rSetsHeader, 'padding')}`);
+ck('表头左右内边距 = 行卡片的左右内边距(两者都是 .sets-list 的直接子元素, ' +
+  'padding 一致列起点才在同一条线上)',
+  padLR(prop(rSetsHeader, 'padding')) === padLR(prop(rSetItem, 'padding')),
+  `header=${prop(rSetsHeader, 'padding')} / row=${prop(rSetItem, 'padding')}`);
 ck('表头不吸顶(随列表一起滚, 不占额外高度)',
   !/position:\s*(sticky|fixed)/.test(prop(rSetsHeader, 'position') || ''),
   `position=${prop(rSetsHeader, 'position')}`);
@@ -1231,12 +1248,21 @@ ck('表头不吸顶(随列表一起滚, 不占额外高度)',
 const rFieldBtn = ruleFor(rules, 'field-btn');
 const rFieldInput = ruleFor(rules, 'field-input');
 const rUnitToggle = ruleFor(rules, 'unit-toggle');
-ck('.field-btn 高度 ≥ 88rpx(44px 点按热区)',
-  parseFloat(prop(rFieldBtn, 'height')) >= 88, `height=${prop(rFieldBtn, 'height')}`);
-ck('.field-input 高度 ≥ 88rpx(44px 点按热区)',
-  parseFloat(prop(rFieldInput, 'height')) >= 88, `height=${prop(rFieldInput, 'height')}`);
-ck('.unit-toggle 高度 ≥ 88rpx(和另两个控件同高, 行内才齐)',
-  parseFloat(prop(rUnitToggle, 'height')) >= 88, `height=${prop(rUnitToggle, 'height')}`);
+// ⚠️ 2026-12-12 第三轮: 控件从 88rpx(44px)收到 **40rpx(20px)** ——
+//    换算依据: 输入框数字字号 28rpx(14px), 行高 88rpx = 44px → 比值 3.14 倍(用户说的"两倍多, 太松");
+//    目标: 行高 ≈ 文字字号 × 1.3~1.6 → 40rpx = 20px → 1.43 倍。
+//    字号一律不动(字小了更难认), 点按热区改由 .btn-hit / .del-hit 透明外扩补偿。
+ck('.field-btn 高度 = 40rpx(紧凑口径: 行高≈文字行高量级)',
+  parseFloat(prop(rFieldBtn, 'height')) === 40, `height=${prop(rFieldBtn, 'height')}`);
+ck('.field-input 高度 = 40rpx(紧凑口径)',
+  parseFloat(prop(rFieldInput, 'height')) === 40, `height=${prop(rFieldInput, 'height')}`);
+ck('.unit-toggle 高度 = 40rpx(和另两个控件同高, 行内才齐)',
+  parseFloat(prop(rUnitToggle, 'height')) === 40, `height=${prop(rUnitToggle, 'height')}`);
+ck('字号没被缩小(输入框 28rpx / ± 30rpx / 单位 22rpx)',
+  parseFloat(prop(rFieldInput, 'font-size')) === 28
+  && parseFloat(prop(rFieldBtn, 'font-size')) === 30
+  && parseFloat(prop(ruleFor(rules, 'unit-btn'), 'font-size')) === 22,
+  `input=${prop(rFieldInput, 'font-size')} btn=${prop(rFieldBtn, 'font-size')} unit=${prop(ruleFor(rules, 'unit-btn'), 'font-size')}`);
 const rowPadding = prop(rList, 'padding');
 const itemPadding = prop(rSetItem, 'padding') || '';
 ck('.set-item 内边距收紧到 0(上下; 2026-12-12 第二轮: 行高只留内容高度)',
@@ -1321,11 +1347,11 @@ ck('✕ 的点按热区 ≥ 44px(88rpx)',
   parseFloat(prop(rActionClose, 'height')) >= 88, `height=${prop(rActionClose, 'height')}`);
 ck('✕ 有 44px 高度下限(rpx 按屏宽换算, 360px 窄屏上 88rpx 只有 42px)',
   (prop(rActionClose, 'min-height') || '') === '44px', `min-height=${prop(rActionClose, 'min-height')}`);
-ck('输入框 / ± 按钮 / 单位切换也都有 44px 高度下限',
-  ['field-btn', 'field-input', 'unit-toggle'].every((cls) =>
-    (prop(ruleFor(rules, cls), 'min-height') || '') === '44px'),
-  ['field-btn', 'field-input', 'unit-toggle']
-    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'min-height')}`).join(' '));
+ck('行内控件已去掉 44px 高度下限(留着就压不下行高; 热区改由透明外扩补偿)',
+  ['field-btn', 'field-input', 'unit-toggle', 'delete-btn'].every((cls) =>
+    (prop(ruleFor(rules, cls), 'min-height') || '') !== '44px'),
+  ['field-btn', 'field-input', 'unit-toggle', 'delete-btn']
+    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'min-height') || '无'}`).join(' '));
 ck('头部三个按钮热区都 ≥ 44px',
   ['action-btn-add', 'action-btn-fav', 'action-btn-close'].every((cls) => {
     const r = ruleFor(rules, cls);
@@ -1345,15 +1371,16 @@ ck('配置列表 min-height 保底仍是 240rpx(不会被压成 0)',
 console.log('\n════ 13) 行高收紧: 行高只留内容高度, 与删除按钮同高, 输入框没被压扁 ════');
 
 const rDel = ruleFor(rules, 'delete-btn');
+const rColDel = ruleFor(rules, 'col-del');
 const itemPadRaw = prop(rSetItem, 'padding') || '';
 const padParts = itemPadRaw.trim().split(/\s+/);
 const padTop = parseFloat(padParts[0]);
 const padBottom = parseFloat(padParts.length >= 3 ? padParts[2] : padParts[0]);
-const padLR = padParts.length >= 3 ? padParts[1] : (padParts[1] || padParts[0]);
+const padLRVal = padParts.length >= 3 ? padParts[1] : (padParts[1] || padParts[0]);
 ck('.set-item 上下 padding = 0(行高只留内容高度, 白占的留白去掉)',
   padTop === 0 && padBottom === 0, `padding=${itemPadRaw}`);
 ck('.set-item 左右 padding 仍是 12rpx(只去上下, 列不能横移)',
-  /12rpx/.test(padLR), `左右=${padLR}`);
+  /12rpx/.test(padLRVal), `左右=${padLRVal}`);
 
 const ctrlHeights = ['field-btn', 'field-input', 'unit-toggle']
   .map((cls) => ({ cls, h: parseFloat(prop(ruleFor(rules, cls), 'height')) || 0 }));
@@ -1366,16 +1393,42 @@ ck('行高(= 内容高度)与删除按钮同高(±2rpx)',
   Math.abs(delH - maxCtrl) <= 2, `删除按钮=${delH}rpx 行内控件=${maxCtrl}rpx`);
 ck('删除按钮不再比行矮一截(与控件同高)',
   delH === maxCtrl, `删除=${delH}rpx 控件=${maxCtrl}rpx`);
-ck('输入框没被压扁(控件高度 ≥ 88rpx = 44px 点按热区)',
-  maxCtrl >= 88, `最高控件=${maxCtrl}rpx`);
-ck('控件有 44px 高度下限(窄屏 360px 上 88rpx 只有 42px)',
-  ['field-btn', 'field-input', 'unit-toggle']
-    .every((cls) => (prop(ruleFor(rules, cls), 'min-height') || '') === '44px'),
-  ['field-btn', 'field-input', 'unit-toggle']
-    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'min-height')}`).join(' '));
-ck('删除按钮热区 ≥ 44px(88rpx + min-height:44px)',
-  delH >= 88 && (prop(rDel, 'min-height') || '') === '44px',
-  `height=${delH}rpx min-height=${prop(rDel, 'min-height')}`);
+ck('输入框没被压到装不下文字(控件高度 ≥ 文字字号)',
+  maxCtrl >= parseFloat(prop(rFieldInput, 'font-size')),
+  `最高控件=${maxCtrl}rpx 文字=${prop(rFieldInput, 'font-size')}`);
+
+// 行高目标: ≈ 文字字号的 1.3~1.6 倍(用户口径), 且不超过 44rpx
+const rowFontRpx = parseFloat(prop(rFieldInput, 'font-size'));
+const rowRatio = maxCtrl / rowFontRpx;
+ck('行高 ≤ 44rpx(目标: 接近文字行高的量级)',
+  maxCtrl <= 44, `行高=${maxCtrl}rpx`);
+ck('行高 / 文字字号 落在 1.3~1.6 区间',
+  rowRatio >= 1.3 && rowRatio <= 1.6,
+  `${rowRatio.toFixed(2)} 倍 (${maxCtrl}rpx / ${rowFontRpx}rpx)`);
+
+// 热区补偿: 透明 padding 外扩, 撑热区但不撑高行
+const rBtnHit = ruleFor(rules, 'btn-hit');
+const rDelHit = ruleFor(rules, 'del-hit');
+const hitPad = (r) => parseFloat((prop(r, 'padding') || '0').split(/\s+/)[0]);
+const hitMargin = (r) => parseFloat((prop(r, 'margin') || '0').split(/\s+/)[0]);
+ck('±按钮有命中区外扩(.btn-hit: padding 6rpx 0 + margin -6rpx 0)',
+  !!rBtnHit && hitPad(rBtnHit) === 6 && hitMargin(rBtnHit) === -6,
+  `padding=${prop(rBtnHit, 'padding')} margin=${prop(rBtnHit, 'margin')}`);
+ck('删除按钮有命中区外扩(.del-hit: padding 6rpx 0 + margin -6rpx 0)',
+  !!rDelHit && hitPad(rDelHit) === 6 && hitMargin(rDelHit) === -6,
+  `padding=${prop(rDelHit, 'padding')} margin=${prop(rDelHit, 'margin')}`);
+ck('命中区外扩后 = 40rpx + 上下各 6rpx = 52rpx(26px), 排版高度不变',
+  hitPad(rBtnHit) * 2 + maxCtrl === 52, `命中区=${hitPad(rBtnHit) * 2 + maxCtrl}rpx`);
+ck('外扩的高度正好落在行间距里(行间距 ≥ 2×6rpx, 不盖到相邻行)',
+  parseFloat(prop(rSetItem, 'margin-bottom')) >= hitPad(rBtnHit) * 2,
+  `margin-bottom=${prop(rSetItem, 'margin-bottom')} 外扩=${hitPad(rBtnHit) * 2}rpx`);
+ck('WXML 里 ±按钮与删除按钮都套了外扩容器',
+  (wxml.match(/class="btn-hit"/g) || []).length === 8
+  && (wxml.match(/class="del-hit/g) || []).length === 1,
+  `btn-hit=${(wxml.match(/class="btn-hit"/g) || []).length} del-hit=${(wxml.match(/class="del-hit/g) || []).length}`);
+ck('删除按钮热区 = 26px(可见 20px + 透明外扩 6rpx×2), 如实报告',
+  delH === maxCtrl && hitPad(rDelHit) * 2 + delH === 52,
+  `可见=${delH}rpx 命中区=${hitPad(rDelHit) * 2 + delH}rpx`);
 ck('删除图标用 aspectFit 渲染(88rpx 的方框里不变形)',
   /class="delete-btn[^"]*"[^>]*mode="aspectFit"/.test(wxml)
   || /mode="aspectFit"[^>]*class="delete-btn/.test(wxml));
@@ -1383,10 +1436,26 @@ ck('行间距保留(两张卡片之间要留缝, 但不超 12rpx)',
   parseFloat(prop(rSetItem, 'margin-bottom')) <= 12
   && parseFloat(prop(rSetItem, 'margin-bottom')) >= 8,
   `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
-ck('表头列起点不受影响(表头 24rpx = 列表 12rpx + 行 12rpx)',
-  /24rpx/.test(prop(rSetsHeader, 'padding') || '')
-  && /12rpx/.test(prop(rList, 'padding') || ''),
-  `header=${prop(rSetsHeader, 'padding')} / list=${prop(rList, 'padding')}`);
+ck('表头列起点不受影响(表头与行的左右 padding 一致)',
+  padLR(prop(rSetsHeader, 'padding')) === padLR(prop(rSetItem, 'padding')),
+  `header=${prop(rSetsHeader, 'padding')} / row=${prop(rSetItem, 'padding')}`);
+ck('删除图标没撑高行(可见高度 ≤ 行内控件高度)',
+  delH <= maxCtrl, `删除=${delH}rpx 控件=${maxCtrl}rpx`);
+ck('删除图标按比例缩小(image 的 width/height 缩放, 不靠外层撑)',
+  (prop(rDel, 'width') || '') === '40rpx' && (prop(rDel, 'height') || '') === '40rpx',
+  `width=${prop(rDel, 'width')} height=${prop(rDel, 'height')}`);
+ck('表头高度不超过行高(表头不过高)',
+  (() => {
+    const rHead = ruleFor(rules, 'sets-header');
+    const headFont = parseFloat(prop(rHead, 'font-size')) || 0;
+    const headPad = (parseFloat(prop(rHead, 'padding-top')) || 0)
+      + (parseFloat(prop(rHead, 'padding-bottom')) || 0);
+    const headH = headPad + headFont * 1.2;
+    return headH <= maxCtrl;
+  })(),
+  `表头≈${((parseFloat(prop(ruleFor(rules, 'sets-header'), 'padding-top')) || 0)
+    + (parseFloat(prop(ruleFor(rules, 'sets-header'), 'padding-bottom')) || 0)
+    + (parseFloat(prop(ruleFor(rules, 'sets-header'), 'font-size')) || 0) * 1.2).toFixed(1)}rpx 行高=${maxCtrl}rpx`);
 ck('表头与数据行仍共用同一批列宽 class(对齐没被改坏)',
   (() => {
     const h = findByClass(root, 'sets-header');
@@ -1396,6 +1465,90 @@ ck('表头与数据行仍共用同一批列宽 class(对齐没被改坏)',
       .map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '');
     return JSON.stringify(cols(h)) === JSON.stringify(cols(r));
   })());
+
+// ───────────────────── 14) 表头「新增一组」按钮 + 编号列 ─────────────────────
+console.log('\n════ 14) 表头「新增一组」按钮 + 编号列(正圆 / 对齐 / 不撑高表头) ════');
+
+const rAdd = ruleFor(rules, 'sets-header-add');
+const rSetsHeaderCell = ruleFor(rules, 'sets-header-cell');
+const rSetNum = ruleFor(rules, 'set-num');
+const rColNum = ruleFor(rules, 'col-num');
+
+// ① 表头删除列里的「新增一组」文字按钮
+const addBtn = findByClass(root, 'sets-header-add');
+ck('表头删除列里有「新增一组」文字按钮', !!addBtn);
+ck('按钮就在删除列(col-del)的单元格里',
+  !!(addBtn && addBtn.parent && hasClass(addBtn.parent, 'col-del')
+    && hasClass(addBtn.parent, 'sets-header-cell')));
+ck('按钮文案复用 t.ADD_SET(没写死中文)', /\{\{t\.ADD_SET\}\}/.test(wxml));
+ck('按钮点击调用 addSet', !!addBtn && addBtn.attrs.bindtap === 'addSet',
+  addBtn ? addBtn.attrs.bindtap : '没找到');
+ck('按钮有 hover 点击反馈', !!addBtn && !!addBtn.attrs['hover-class'],
+  addBtn ? addBtn.attrs['hover-class'] : '没找到');
+ck('按钮颜色用主题主色(和灰白列名区分开, 不能混淆)',
+  /var\(--primary-text\)/.test(prop(rAdd, 'color') || ''), `color=${prop(rAdd, 'color')}`);
+ck('按钮字号 <= 表头列名字号(不把表头行撑高)',
+  parseFloat(prop(rAdd, 'font-size')) <= parseFloat(prop(rSetsHeaderCell, 'font-size')),
+  `button=${prop(rAdd, 'font-size')} 列名=${prop(rSetsHeaderCell, 'font-size')}`);
+ck('按钮右对齐(和下面每行的删除圆钮同一列、同一右边缘)',
+  /right/.test(prop(rAdd, 'text-align') || ''), `text-align=${prop(rAdd, 'text-align')}`);
+ck('删除列宽够放按钮(>= 72rpx), 且表头与行共用同一个类',
+  parseFloat((prop(rColDel, 'flex') || '').split(/\s+/)[2]) >= 72
+  && classList(headerCells[4]).includes('col-del'),
+  `col-del=${prop(rColDel, 'flex')}`);
+
+// ② 点 addSet 之后滚到新行 + 高亮(与"从历史新增一组"同一套机制)
+const addSetBody = methodDefBody(wjs, 'addSet');
+ck('addSet 会 scroll-into-view 指向新行(set-{newIndex})',
+  /scrollIntoView:\s*`set-\$\{newIndex\}`/.test(addSetBody),
+  (addSetBody.match(/scrollIntoView[^,}]*/g) || []).join(' | '));
+ck('addSet 先清空再设置(连点也能重新触发滚动/高亮)',
+  /scrollIntoView:\s*''/.test(addSetBody) && /flashIndex:\s*-1/.test(addSetBody));
+ck('addSet 会高亮新行', /flashIndex:\s*newIndex/.test(addSetBody));
+ck('addSet 走 newSetFrom(新组带 countMode/显示列标记)', /newSetFrom\(/.test(addSetBody));
+ck('新组插在末尾且未被删除(组号连续)',
+  /newIndex\s*=\s*sets\.length\s*-\s*1/.test(addSetBody)
+  && !/deleted:\s*true/.test(addSetBody));
+ck('addSet 的新行锚点存在(id="set-{index}")', /id="set-\{\{index\}\}"/.test(wxml));
+
+// ③ i18n: 两个 key 都在 zh/en 里存在且非空
+ck('zh.ADD_SET 存在且非空', typeof zh.ADD_SET === 'string' && zh.ADD_SET.length > 0, zh.ADD_SET);
+ck('en.ADD_SET 存在且非空', typeof en.ADD_SET === 'string' && en.ADD_SET.length > 0, en.ADD_SET);
+ck('zh.SET_NO 存在且非空', typeof zh.SET_NO === 'string' && zh.SET_NO.length > 0, zh.SET_NO);
+ck('en.SET_NO 存在且非空', typeof en.SET_NO === 'string' && en.SET_NO.length > 0, en.SET_NO);
+
+// ④ 编号列: 正圆 + 列头 + 上下对齐
+ck('编号圆点是正圆(width = height = 40rpx)',
+  (prop(rSetNum, 'width') || '') === '40rpx' && (prop(rSetNum, 'height') || '') === '40rpx',
+  `width=${prop(rSetNum, 'width')} height=${prop(rSetNum, 'height')}`);
+ck('编号圆点用 border-radius:50%(真圆)',
+  /50%/.test(prop(rSetNum, 'border-radius') || ''), `border-radius=${prop(rSetNum, 'border-radius')}`);
+ck('编号圆点**没有**再挂 col-num(否则 flex-basis 覆盖 width -> 扁椭圆)',
+  !/class="[^"]*set-num[^"]*col-num/.test(wxml) && !/class="[^"]*col-num[^"]*set-num/.test(wxml));
+ck('编号列宽由 .col-num 统一定(表头与行共用同一列宽)',
+  /^0 0 [0-9]+rpx$/.test((prop(rColNum, 'flex') || '').trim()),
+  `col-num=${prop(rColNum, 'flex')}`);
+ck('编号列头是「编号」',
+  (visibleText(headerCells[0], { countMode: 'weight_reps', t: zh }).trim()) === '编号',
+  visibleText(headerCells[0], { countMode: 'weight_reps', t: zh }).trim());
+ck('编号列头与行内编号是同一列(都是第 1 格)',
+  classList(headerCells[0]).includes('col-num')
+  && classList(rowCells[0]).includes('col-num'));
+ck('编号列头与圆点都居中(上下对齐)',
+  /center/.test(prop(rColNum, 'justify-content') || '')
+  && /center/.test(prop(rColNum, 'align-items') || ''),
+  `justify=${prop(rColNum, 'justify-content')} align=${prop(rColNum, 'align-items')}`);
+ck('表头行高没被编号列头/按钮撑高(<= 行高)',
+  (() => {
+    const rHead = ruleFor(rules, 'sets-header');
+    const headFont = parseFloat(prop(rSetsHeaderCell, 'font-size')) || 0;
+    const headPad = (parseFloat(prop(rHead, 'padding-top')) || 0)
+      + (parseFloat(prop(rHead, 'padding-bottom')) || 0);
+    return headPad + headFont * 1.2 <= maxCtrl;
+  })(),
+  `表头≈${((parseFloat(prop(ruleFor(rules, 'sets-header'), 'padding-top')) || 0)
+    + (parseFloat(prop(ruleFor(rules, 'sets-header'), 'padding-bottom')) || 0)
+    + (parseFloat(prop(ruleFor(rules, 'sets-header-cell'), 'font-size')) || 0) * 1.2).toFixed(1)}rpx 行高=${maxCtrl}rpx`);
 
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);

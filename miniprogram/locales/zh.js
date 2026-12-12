@@ -203,6 +203,8 @@ module.exports = {
   "EDIT_HISTORY_NONE": "暂无记录",
   "EDIT_HISTORY_EMPTY": "还没有这个动作的记录",
   "EDIT_HISTORY_ADDED": "已新增第 {n} 组",
+  "ADD_SET": "新增一组",
+  "SET_NO": "编号",
   "EDIT_VIDEO_TITLE": "演示视频",
   "EDIT_VIDEO_ERROR": "视频加载失败，点击重试",
   "EDIT_FOLD_EXPAND": "展开",

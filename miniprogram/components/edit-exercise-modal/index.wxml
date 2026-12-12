@@ -156,8 +156,8 @@
 
       <!-- 表头(随列表一起滚, 不吸顶 —— 吸顶要多占一行的固定高度) -->
       <view class="sets-header">
-        <!-- 组号列: 无标题, 只是为了跟下面各列对齐 -->
-        <view class="sets-header-cell col-num"></view>
+        <!-- 编号列: 列头文字(与下面每行的编号圆点同一列) -->
+        <view class="sets-header-cell col-num">{{t.SET_NO}}</view>
         <!-- 列 A: 重量 / 负重(负重语义下沿用 LOAD, 不写成"重量") -->
         <view class="sets-header-cell col-flex">
           <text wx:if="{{countMode === 'weight_reps'}}">{{t.WEIGHT}}</text>
@@ -172,21 +172,25 @@
           <text wx:if="{{countMode === 'duration'}}">{{t.DURATION}}</text>
           <text wx:if="{{countMode === 'distance_duration'}}">{{t.DISTANCE}}</text>
         </view>
-        <!-- 删除列: 无标题, 为了对齐 -->
-        <view class="sets-header-cell col-del"></view>
+        <!-- 删除列: 「新增一组」文字按钮(右对齐, 正好在下面每行的删除圆钮正上方) -->
+        <view class="sets-header-cell col-del">
+          <view class="sets-header-add" bindtap="addSet" hover-class="sets-header-add-hover">{{t.ADD_SET}}</view>
+        </view>
       </view>
 
       <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
 
-        <!-- 组号 -->
-        <view class="set-num col-num">{{index + 1}}</view>
+        <!-- 编号: 圆点包在 cell 里(cell 定列宽, 圆点自己保持正圆) -->
+        <view class="set-cell col-num">
+          <view class="set-num">{{index + 1}}</view>
+        </view>
 
         <!-- 列 A: 重量 / 负重(不再重复写说明文字) -->
         <view class="set-cell col-flex">
           <view class="field-row">
-            <view class="field-btn" bindtap="decWeight" data-index="{{index}}">−</view>
+            <view class="btn-hit" bindtap="decWeight" data-index="{{index}}"><view class="field-btn">−</view></view>
             <input class="field-input" type="digit" value="{{item.weightStr}}" bindinput="onWeightInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incWeight" data-index="{{index}}">+</view>
+            <view class="btn-hit" bindtap="incWeight" data-index="{{index}}"><view class="field-btn">+</view></view>
           </view>
         </view>
 
@@ -204,24 +208,24 @@
         <view class="set-cell col-flex">
           <!-- 次数类: 时长 / 距离类都不显示, 只有次数列有内容 -->
           <view class="field-row" wx:if="{{item.isDuration}}">
-            <view class="field-btn" bindtap="decDuration" data-index="{{index}}">−</view>
+            <view class="btn-hit" bindtap="decDuration" data-index="{{index}}"><view class="field-btn">−</view></view>
             <input class="field-input" type="number" value="{{item.durationStr}}" bindinput="onDurationInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incDuration" data-index="{{index}}">+</view>
+            <view class="btn-hit" bindtap="incDuration" data-index="{{index}}"><view class="field-btn">+</view></view>
           </view>
           <view class="field-row" wx:if="{{item.isDistance}}">
-            <view class="field-btn" bindtap="decDistance" data-index="{{index}}">−</view>
+            <view class="btn-hit" bindtap="decDistance" data-index="{{index}}"><view class="field-btn">−</view></view>
             <input class="field-input" type="digit" value="{{item.distanceStr}}" bindinput="onDistanceInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incDistance" data-index="{{index}}">+</view>
+            <view class="btn-hit" bindtap="incDistance" data-index="{{index}}"><view class="field-btn">+</view></view>
           </view>
           <view class="field-row" wx:if="{{item.isRepsMode}}">
-            <view class="field-btn" bindtap="decReps" data-index="{{index}}">−</view>
+            <view class="btn-hit" bindtap="decReps" data-index="{{index}}"><view class="field-btn">−</view></view>
             <input class="field-input" type="number" value="{{item.repsStr}}" bindinput="onRepsInput" data-index="{{index}}" />
-            <view class="field-btn" bindtap="incReps" data-index="{{index}}">+</view>
+            <view class="btn-hit" bindtap="incReps" data-index="{{index}}"><view class="field-btn">+</view></view>
           </view>
         </view>
 
         <!-- Delete -->
-        <image class="delete-btn col-del" src="/images/icons/delete.png" mode="aspectFit" bindtap="deleteSet" data-index="{{index}}"></image>
+        <view class="del-hit col-del" bindtap="deleteSet" data-index="{{index}}"><image class="delete-btn" src="/images/icons/delete.png" mode="aspectFit"></image></view>
 
       </view>
     </scroll-view>

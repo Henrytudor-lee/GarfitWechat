@@ -245,8 +245,19 @@
         [组号] [重量/负重] [单位] [次数/时长/距离] [删除]
       计时类/距离类动作的"重量"格是**额外负重**, 标题写"负重"(LOAD)。
    ══════════════════════════════════════════════════════════════════ */
+/* 编号列 —— 表头是「编号」文字, 行里是编号圆点
+   ⚠️ 2026-12-12 修正"扁椭圆": 原来 .col-num 的 flex-basis(52rpx)会**覆盖**
+      .set-num 自己的 width(40rpx) —— flex-basis 优先于 width,
+      于是圆点的盒子变成 52×40rpx(26×20px) = 扁椭圆。
+      现在把两件事分开:
+        .col-num  = 列宽 60rpx(cell, 表头和行都一样 → 列不会错位)
+        .set-num  = 圆点本体 40rpx × 40rpx(**不再挂 col-num**, 所以没人覆盖它的宽度)
+      圆点在 cell 里水平垂直居中 → 永远是正圆。 */
 .col-num {
-  flex: 0 0 52rpx;
+  flex: 0 0 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .col-flex {
@@ -255,11 +266,31 @@
 }
 
 .col-unit {
-  flex: 0 0 128rpx;
+  flex: 0 0 112rpx;
 }
 
+/* 删除列 —— 表头这一列放「新增一组」文字按钮, 行里放删除圆钮
+   ⚠️ 列宽从 48rpx 放到 112rpx: 按钮(18rpx 字号 × 4 字 ≈ 72rpx)要放得下。
+      表头和数据行**共用这一个类** → 列宽一变, 下面每行的删除圆钮一起挪,
+      上下仍然严格对齐(圆钮右对齐, 位置和加宽前一样贴右)。 */
 .col-del {
-  flex: 0 0 48rpx;
+  flex: 0 0 112rpx;
+}
+
+/* 表头里的「新增一组」文字按钮
+   ⚠️ 颜色用主题主色, 和表头里灰白的列名区分开(不能混淆)
+   ⚠️ 字号 18rpx 比列名(20rpx)小一号 → 不会把表头行撑高 */
+.sets-header-add {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: var(--primary-text);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sets-header-add-hover {
+  opacity: 0.55;
 }
 
 /* 表头行 —— 与数据行同一套列宽 + 同一套 gap + 同一套左右内边距 */
@@ -267,10 +298,15 @@
   display: flex;
   align-items: center;
   gap: 12rpx;
-  /* ⚠️ 左右 24rpx = 列表自身 12rpx + 行卡片自身 12rpx
-     (行里的格子起点也在 24rpx 处) → 表头和数据列严格对齐 */
-  padding: 2rpx 24rpx 10rpx;
-  margin-bottom: 4rpx;
+  /* ⚠️ 左右必须是 **12rpx**, 和 .set-item 的左右 padding **完全一样**:
+       表头和每一行都是 .sets-list 的直接子元素, 列的起点由
+       「列表自身 padding 12rpx + 自己的左右 padding」决定 ——
+       两边 padding 一致, 列起点才落在同一条线上。
+       (原来表头写的是 24rpx = 把列表的 padding 多算了一遍,
+        结果表头所有列比数据列整体右移 12rpx(6px) —— 编号列最明显:
+        列头文字和圆点中心差了 6px。) */
+  padding: 0 12rpx 4rpx;
+  margin-bottom: 2rpx;
   box-sizing: border-box;
   border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
 }
@@ -335,8 +371,8 @@
 
 /* Set number circle */
 .set-num {
-  width: 48rpx;
-  height: 48rpx;
+  width: 40rpx;
+  height: 40rpx;        /* 宽 = 高 → 正圆(见上面 .col-num 的说明) */
   border-radius: 50%;
   background: var(--primary);
   color: #000;
@@ -359,22 +395,52 @@
   gap: 8rpx;
 }
 
+/* 命中区外扩容器(±按钮 / 删除按钮)
+   ⚠️ 2026-12-12 第三轮: 行高压到 40rpx(20px)后, 控件本身的点按热区
+      只剩 20px —— 太小, 手指点不准。
+      这里给按钮套一层"透明 padding 外扩":
+        padding 6rpx 0  → 命中区上下各多 6rpx(共 52rpx = 26px)
+        margin  -6rpx 0 → **把外扩出来的高度从排版里扣回去**
+      于是: 命中区 26px 高, 但这一行的**排版高度不变**(还是 40rpx)。
+   ⚠️ 外扩多少: 上下各 6rpx → 2×6rpx = 12rpx, **正好等于行间距**,
+      所以相邻两行的命中区不会互相重叠(点缝隙不会误触到下一行的按钮)。
+      命中区 = 40rpx + 12rpx = 52rpx(375px 屏上 26px)。 */
+.btn-hit {
+  padding: 6rpx 0;
+  margin: -6rpx 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 删除按钮的命中区外扩(同上) */
+.del-hit {
+  padding: 6rpx 0;
+  margin: -6rpx 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;   /* 列变宽了, 圆钮仍然贴右(与表头按钮右边缘对齐) */
+}
+
 /* ⚠️ 同一行里的三个控件(± 按钮 / 输入框 / 单位切换)高度必须完全一致,
    否则一行内参差不齐。
    实测(2026-11-07, 用户截图 + 像素测量):
      .field-btn   48rpx 固定
      .field-input 没写 height → 被内容撑到 ~65rpx   ← 高出 17rpx
      .unit-btn    由 padding 撑出 ~44rpx            ← 矮 4rpx
-   ⚠️ 2026-12-12 紧凑化: 三个控件统一从 48rpx 提到 **88rpx(44px)** ——
-      行内虽然不再有说明文字, 但点按热区不能缩水:
-      原来的 48rpx = 24px, 远小于 iOS 的 44px 最小可点尺寸。
-      现在 88rpx(375px 屏宽下正好 44px), 手指按得准。 */
+   ⚠️ 2026-12-12 第三轮(紧凑化): 三个控件统一从 88rpx(44px)收到 **40rpx(20px)** ——
+      换算依据(375px 屏):
+        输入框数字字号 28rpx = 14px
+        行高 88rpx = 44px → 44 / 14 = **3.14 倍** ← 用户说的「两倍多, 太松」
+        目标: 行高 ≈ 文字字号的 1.3~1.6 倍 → 40rpx = 20px → **1.43 倍**
+              (14px 文字上下各留 3px, 肉眼看就是「一行文字 + 一点余量」)
+      字号**一律不动**(字小了更难认): 输入框 28rpx / ± 30rpx / 单位 22rpx / 组号 22rpx。
+      点按热区靠 .btn-hit / .del-hit 的透明外扩补偿(26px), 不用把行高撑回去。 */
 .field-btn {
-  width: 64rpx;
-  height: 88rpx;
-  /* ⚠️ 窄屏(360px)上 88rpx 只有 42px → 用 px 兜住 44px 下限 */
-  min-height: 44px;
-  border-radius: 12rpx;
+  width: 48rpx;
+  height: 40rpx;
+  border-radius: 10rpx;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
   font-size: 30rpx;
@@ -387,37 +453,35 @@
 .field-input {
   flex: 1;
   min-width: 0;
-  height: 88rpx;
-  min-height: 44px;   /* 窄屏上兜住 44px 点按热区 */
-  line-height: 88rpx;     /* 文字垂直居中 */
+  height: 40rpx;
+  line-height: 40rpx;     /* 文字垂直居中 */
   padding: 0 4rpx;        /* 上下 padding 去掉(高度已由 line-height 承担) */
-  box-sizing: border-box; /* border 算进 88rpx, 否则实际是 90 */
+  box-sizing: border-box; /* border 算进 40rpx, 否则实际是 42 */
   text-align: center;
   font-size: 28rpx;
   font-weight: 700;
   color: #fff;
   background: transparent;
   border: 1rpx solid rgba(255, 255, 255, 0.1);
-  border-radius: 12rpx;
+  border-radius: 10rpx;
 }
 
 /* Unit toggle */
 .unit-toggle {
   display: flex;
-  height: 88rpx;
-  min-height: 44px;   /* 窄屏上兜住 44px */
+  height: 40rpx;
   width: 100%;
-  box-sizing: border-box;   /* border 算进 88rpx */
+  box-sizing: border-box;   /* border 算进 40rpx */
   align-items: center;
-  border-radius: 12rpx;
+  border-radius: 10rpx;
   overflow: hidden;
   border: 1rpx solid rgba(255, 255, 255, 0.1);
 }
 
 .unit-btn {
-  height: 86rpx;            /* 88 - 上下 border 2rpx */
+  height: 38rpx;            /* 40 - 上下 border 2rpx */
   flex: 1 1 0;
-  padding: 0 8rpx;
+  padding: 0 4rpx;
   font-size: 22rpx;
   font-weight: 700;
   color: #666;
@@ -433,15 +497,13 @@
 }
 
 /* Delete button —— 圆形 ✕ 按钮
-   ⚠️ 2026-12-12: 从 48rpx(24px) 提到 **88rpx(44px)**, 与行内其它控件同高:
-      ① 行高 = 内容高度, 删掉上下留白后这一行就 44px;
-         删除按钮只有 24px 的话, 行尾还是比行矮一截(用户截图里的那个现象);
-      ② 点按热区顺带从 24px 变成 44px(删除是不可逆操作, 值得一个大热区);
-      ③ 图标本身是 81×81 的 PNG, 放到 44px 依然清晰(用 aspectFit 不变形)。 */
+   ⚠️ 2026-12-12 第三轮: 88rpx → **40rpx**, 与行内其它控件同高(= 行高)。
+      图标是 81×81 的 PNG, 用 image 的 width/height 按比例缩到 40rpx(20px),
+      配 mode="aspectFit" 不变形, 而且**不会把行撑高**。
+      点按热区由外层的 .del-hit 透明外扩补偿(26px)。 */
 .delete-btn {
-  width: 88rpx;
-  height: 88rpx;
-  min-height: 44px;
+  width: 40rpx;
+  height: 40rpx;
   display: flex;
   align-items: center;
   justify-content: center;

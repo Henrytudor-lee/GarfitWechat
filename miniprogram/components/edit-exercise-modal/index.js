@@ -635,7 +635,26 @@ Component({
       // 临时 id 走 nextTempId: 与"从历史新增"那条路共用一个序列, 两条路不会撞 id
       const newSet = newSetFrom(last, mode, this.data.sets.length, this.nextTempId());
       const sets = [...this.data.sets, newSet];
-      this.setData({ sets, activeSetsCount: sets.filter(s => !s.deleted).length });
+      const newIndex = sets.length - 1;
+      // ⚠️ 新行可能加在**可视区外**(组多了看不见)→ 必须滚过去。
+      //    走的是和"从历史新增一组"完全同一套机制:
+      //    先清空再设置(连点也能重新触发), 再 scroll-into-view + 闪一下。
+      this.setData({
+        sets,
+        activeSetsCount: sets.filter(s => !s.deleted).length,
+        flashIndex: -1,
+        scrollIntoView: '',
+      }, () => {
+        this.setData({
+          flashIndex: newIndex,
+          scrollIntoView: `set-${newIndex}`,
+        });
+      });
+      // 1.6 秒后撤掉高亮
+      if (this._flashTimer) clearTimeout(this._flashTimer);
+      this._flashTimer = setTimeout(() => {
+        this.setData({ flashIndex: -1 });
+      }, 1600);
     },
 
     incWeight(e) {
