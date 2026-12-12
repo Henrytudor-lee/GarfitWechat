@@ -1,4 +1,4 @@
-// pages/pro/index/index.js — 牛人推荐首页: 达人列表
+// pages/pro/index.js — 牛人推荐首页: 达人列表
 //
 // 数据来源: RPC action=pro.curators → { success, list:[达人], total }
 //   · 后端只返回 **active 且名下有已通过条目** 的达人
@@ -7,7 +7,7 @@
 // ⚠️ 达人视频只有**在线播放**, 没有下载入口(用户 2026-12-12 拍板)。
 //    本页不引入 video-download-btn / utils/video-save.js, 也不调 wx.downloadFile。
 const app = getApp();
-const api = require('../../../utils/api.js');
+const api = require('../../utils/api.js');
 
 /** 大数字 → 12.8万 / 3.2亿 */
 function formatCount(n) {

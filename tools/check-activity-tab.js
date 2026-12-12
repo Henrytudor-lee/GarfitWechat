@@ -314,12 +314,23 @@ section('⑥ 首页「牛人推荐」入口卡保留');
 section('⑦ 文件边界: 没碰并行任务的文件');
 {
   let files = [];
+  // 本节的「本次提交」= **引入活动页的那次提交**(activity feature commit),
+  // 而不是 HEAD~1..HEAD —— master 上后来又叠了别的提交(编辑弹层全屏 / 牛人路径归一),
+  // 按 HEAD~1..HEAD 扫会把别的任务的改动算到活动 tab 头上, 断言会误报。
   try {
-    files = execSync('git diff --name-only HEAD~1 HEAD', { cwd: ROOT, encoding: 'utf8' })
+    const commit = execSync(
+      'git log --diff-filter=A --format=%H -- miniprogram/pages/activity/index.js',
+      { cwd: ROOT, encoding: 'utf8' },
+    )
+      .split('\n')
+      .filter(Boolean)
+      .pop();
+    if (!commit) throw new Error('找不到活动页的引入提交');
+    files = execSync(`git show --name-only --format= ${commit}`, { cwd: ROOT, encoding: 'utf8' })
       .split('\n')
       .filter(Boolean);
   } catch (e) {
-    console.log('  ⚠️  取不到 git diff, 跳过该节');
+    console.log(`  ⚠️  取不到 git 提交信息(${e.message}), 跳过该节`);
   }
   if (files.length) {
     const forbidden = files.filter((f) =>

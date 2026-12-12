@@ -7,15 +7,25 @@
  *
  * 校验的硬约束:
  *   ① app.json 注册了 pages/pro/index / pages/pro/curator / pages/pro/board
- *   ② 三层链路齐全: 达人 → 板块 → 条目
- *   ③ i18n zh/en 的 PRO_* key 一一对应(不多不少)
- *   ④ **pages/pro/ 里没有任何下载调用**:
+ *   ② 三层链路齐全, 且**注册路径 = 文件路径**(扁平布局):
+ *      注册 pages/pro/index  → 文件 pages/pro/index.js
+ *      同一个名字不能既是文件又是目录(那是路径歧义, 小程序会挑错文件);
+ *      也不能是 WeChat 默认空模板 stub(那个会渲染成空白页)
+ *   ③ 三层链路齐全: 达人 → 板块 → 条目
+ *   ④ i18n zh/en 的 PRO_* key 一一对应(不多不少)
+ *   ⑤ **pages/pro/ 里没有任何下载调用**:
  *      不出现 wx.downloadFile / wx.saveVideoToPhotosAlbum / video-download-btn /
  *      utils/video-save.js —— 达人视频只在线播放
- *   ⑤ 前端调用的 pro.* action 全部满足 preflight 契约(分类纯小写 / 子动作纯字母)
+ *   ⑥ 前端调用的 pro.* action 全部满足 preflight 契约(分类纯小写 / 子动作纯字母)
  *      且与后端 pro.service.ts 的 case 一一对应
- *   ⑥ **自有动作库的下载能力没被动过**: components/exercise-detail 仍然挂着
+ *   ⑦ **自有动作库的下载能力没被动过**: components/exercise-detail 仍然挂着
  *      video-download-btn, utils/video-save.js 仍然存在
+ *
+ * ⚠️ 布局约定(2026-12-12): 三个 pro 页面一律**扁平**放在 pages/pro/ 下,
+ *    目录形式(pages/pro/index/index.js)与 app.json 的注册路径不一致,
+ *    小程序按注册路径找文件时会挑错 —— 所以注册路径与文件路径必须严格一一对应。
+ *    扁平化会把相对 require 的层级压浅一层(pro/index/index.js 的 '../../../utils'
+ *    变成 pro/index.js 的 '../../utils'), 本脚本会逐条核对 require 解析得到真实文件。
  */
 
 const fs = require('fs');
@@ -90,13 +100,13 @@ section('① 页面注册(app.json)');
 }
 
 // ────────────────────────────────────────────────
-section('② 三层链路文件齐全');
+section('② 三层链路文件齐全(扁平路径: 注册路径 = 文件路径)');
 {
   const need = [
-    'pages/pro/index/index.js',
-    'pages/pro/index/index.wxml',
-    'pages/pro/index/index.wxss',
-    'pages/pro/index/index.json',
+    'pages/pro/index.js',
+    'pages/pro/index.wxml',
+    'pages/pro/index.wxss',
+    'pages/pro/index.json',
     'pages/pro/curator/index.js',
     'pages/pro/curator/index.wxml',
     'pages/pro/curator/index.wxss',
@@ -110,12 +120,59 @@ section('② 三层链路文件齐全');
     check(`存在 ${rel}`, fs.existsSync(path.join(MP, rel)));
   }
   check('旧目录 pages/pro/item 已删除', !fs.existsSync(path.join(MP, 'pages/pro/item')));
+
+  // ── 注册路径与文件路径一一对应 ──
+  // 同一个名字不能既是 .js 文件又是目录: 小程序按注册路径找文件时,
+  // 两边都存在就会挑错(目录形式优先/扁平形式优先都不该靠运气)。
+  for (const p of ['pages/pro/index', 'pages/pro/curator/index', 'pages/pro/board/index']) {
+    const file = path.join(MP, `${p}.js`);
+    const dir = path.join(MP, p);
+    check(`${p} → ${p}.js 是文件`, fs.existsSync(file) && fs.statSync(file).isFile());
+    check(`${p} 没有同名目录(消除路径歧义)`, !fs.existsSync(dir), `同名目录还在: ${dir}`);
+    for (const ext of ['json', 'wxml', 'wxss']) {
+      check(`${p}.${ext} 存在`, fs.existsSync(path.join(MP, `${p}.${ext}`)));
+    }
+  }
+  // 旧的目录形式不该残留(pages/pro/index/ 曾是页面目录)
+  check('旧目录 pages/pro/index 已删除', !fs.existsSync(path.join(MP, 'pages/pro/index')));
+
+  // ── 不能是 WeChat 默认空模板 stub ──
+  // 默认模板的 wxml 只有一行 <!--pages/xxx/index.wxml-->, 渲染出来是空白页。
+  const stubMarks = [
+    '<!--pages/pro/index.wxml-->',
+    '<!--pages/pro/curator/index.wxml-->',
+    '<!--pages/pro/board/index.wxml-->',
+  ];
+  for (const rel of need.filter((f) => f.endsWith('.wxml'))) {
+    const src = read(path.join(MP, rel)) || '';
+    check(`${rel} 不是 WeChat 空模板`, !stubMarks.some((mk) => src.includes(mk)), '内容是默认模板');
+  }
+  for (const rel of need.filter((f) => f.endsWith('.js'))) {
+    const src = read(path.join(MP, rel)) || '';
+    check(`${rel} 不是空模板(data/onLoad 都是空的)`, !/data:\s*\{\s*\}/.test(src), 'data 是空的');
+    check(`${rel} 不是空模板(onLoad 是空的)`, !/onLoad\([^)]*\)\s*\{\s*\}/.test(src), 'onLoad 是空的');
+  }
+
+  // ── 扁平化会压浅相对 require 的层级, 逐条核对能不能解析到真实文件 ──
+  for (const rel of ['pages/pro/index.js', 'pages/pro/curator/index.js', 'pages/pro/board/index.js']) {
+    const abs = path.join(MP, rel);
+    const src = read(abs) || '';
+    const re = /require\(['"](\.[^'"]+)['"]\)/g;
+    let m;
+    let n = 0;
+    while ((m = re.exec(src))) {
+      n += 1;
+      const target = path.resolve(path.dirname(abs), m[1]);
+      check(`${rel} 的 require('${m[1]}') 能解析到文件`, fs.existsSync(target), path.relative(MP, target));
+    }
+    check(`${rel} 至少有一处 require`, n > 0, '没找到 require');
+  }
 }
 
 // ────────────────────────────────────────────────
 section('③ 达人 → 板块 → 条目 的跳转链路');
 {
-  const idx = read(path.join(MP, 'pages/pro/index/index.js')) || '';
+  const idx = read(path.join(MP, 'pages/pro/index.js')) || '';
   const cur = read(path.join(MP, 'pages/pro/curator/index.js')) || '';
   const brd = read(path.join(MP, 'pages/pro/board/index.js')) || '';
   check('达人页 → 板块页', cur.includes('/pages/pro/board/index'), 'curator 页里没找到 board 跳转');
@@ -125,6 +182,10 @@ section('③ 达人 → 板块 → 条目 的跳转链路');
   check('板块页调用 pro.itemDetail', brd.includes("pro.itemDetail"), 'board 页没调 pro.itemDetail');
   check('达人页调用 pro.creatorDetail', cur.includes("pro.creatorDetail"), 'curator 页没调 pro.creatorDetail');
   check('列表页调用 pro.curators', idx.includes("pro.curators"), 'index 页没调 pro.curators');
+
+  // 活动 tab 也是牛人推荐的入口之一, 跳转 URL 不能被扁平化改动
+  const act = read(path.join(MP, 'pages/activity/index.js')) || '';
+  check('活动页 → 达人页', act.includes('/pages/pro/curator/index'), 'activity 页里没找到 curator 跳转');
 }
 
 // ────────────────────────────────────────────────
