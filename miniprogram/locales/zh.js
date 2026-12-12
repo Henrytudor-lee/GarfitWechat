@@ -196,4 +196,14 @@ module.exports = {
   "RETRY": "重试",
   "LOAD_FAILED_HINT": "加载失败, 点这里重试",
   "NO_DATA_HINT": "换个筛选条件试试",
+  // ── 编辑动作弹层: 训练历史 / 演示视频折叠段 ──
+  "EDIT_HISTORY_TITLE": "训练历史",
+  "EDIT_HISTORY_DAYS": "共 {n} 天",
+  "EDIT_HISTORY_NONE": "暂无记录",
+  "EDIT_HISTORY_EMPTY": "还没有这个动作的记录",
+  "EDIT_HISTORY_ADDED": "已新增第 {n} 组",
+  "EDIT_VIDEO_TITLE": "演示视频",
+  "EDIT_VIDEO_ERROR": "视频加载失败，点击重试",
+  "EDIT_FOLD_EXPAND": "展开",
+  "EDIT_FOLD_COLLAPSE": "收起",
 };

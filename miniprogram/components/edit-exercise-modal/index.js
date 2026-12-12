@@ -6,6 +6,16 @@ const { syncDecimalValue, formatNumberForInput } = require('../../utils/numberIn
 // 两条路径(buildSets 已有组 / newSetFrom 新增组)各写一遍标记, 迟早还会漏
 // (2026-11-07 实测: 新增组漏了标记 → 标签走成「负重」+ 缺「次数」列)。
 const { buildSets, newSetFrom } = require('../../utils/set-model.js');
+// 历史配置: buildHistoryGroups 分组渲染 / buildNewSetFromHistory 新增一组
+// ⚠️ 新增组走 buildNewSetFromHistory 而不是直接用 buildApplyPatch:
+//    后者是 add 弹层的扁平命名(durationSec/distanceKm), 直接 setData 到 set 上
+//    会静默失败(详见 utils/exercise-history.js 的说明)。
+const {
+  buildHistoryGroups,
+  buildHistoryFootText,
+  buildNewSetFromHistory,
+  fillTemplate,
+} = require('../../utils/exercise-history.js');
 
 /**
  * 取 i18n 字典, 并补齐可能缺失的 key。
@@ -21,6 +31,16 @@ const { buildSets, newSetFrom } = require('../../utils/set-model.js');
 function pickDict() {
   const dict = { ...(app.globalData.t || {}) };
   if (!dict.LOAD) dict.LOAD = dict.WEIGHT;
+  // 折叠段相关的 key 同样兜底(没重新编译时不能渲染成空白)
+  if (!dict.EDIT_HISTORY_TITLE) dict.EDIT_HISTORY_TITLE = '训练历史';
+  if (!dict.EDIT_HISTORY_DAYS) dict.EDIT_HISTORY_DAYS = '共 {n} 天';
+  if (!dict.EDIT_HISTORY_NONE) dict.EDIT_HISTORY_NONE = '暂无记录';
+  if (!dict.EDIT_HISTORY_EMPTY) dict.EDIT_HISTORY_EMPTY = '还没有这个动作的记录';
+  if (!dict.EDIT_HISTORY_ADDED) dict.EDIT_HISTORY_ADDED = '已新增第 {n} 组';
+  if (!dict.EDIT_VIDEO_TITLE) dict.EDIT_VIDEO_TITLE = '演示视频';
+  if (!dict.EDIT_VIDEO_ERROR) dict.EDIT_VIDEO_ERROR = '视频加载失败，点击重试';
+  if (!dict.EDIT_FOLD_EXPAND) dict.EDIT_FOLD_EXPAND = '展开';
+  if (!dict.EDIT_FOLD_COLLAPSE) dict.EDIT_FOLD_COLLAPSE = '收起';
   return dict;
 }
 
@@ -76,6 +96,26 @@ Component({
     locale: 'zh',
     t: {},
     isFavorite: false,
+    // ── 折叠段①: 训练历史(默认收起, 展开才请求) ──
+    historyExpanded: false,
+    historyLoading: false,
+    historyLoaded: false,
+    historyError: false,
+    historyGroups: [],
+    historyTotalDays: 0,
+    historyDaysText: '',
+    historyTruncated: false,
+    historyFootText: '',
+    // ── 折叠段②: 演示视频(默认收起, 展开才创建 <video>) ──
+    videoExpanded: false,
+    videoLoading: false,
+    videoResolved: false,
+    videoError: false,
+    videoName: '',        // 演示视频文件名(来自 group.video_name 或 library.detail 兜底)
+    vidPrefix: '',        // 视频域名(app.globalData.videoPrefix)
+    // ── 回填反馈: 让"生效了"看得见(高亮 + 滚动到目标组) ──
+    flashIndex: -1,
+    scrollIntoView: '',
   },
 
   observers: {
@@ -94,11 +134,32 @@ Component({
           sets,
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
+          // 每次打开都是收起的: 折叠段默认收起, 历史/视频按需加载
+          historyExpanded: false,
+          historyLoading: false,
+          historyLoaded: false,
+          historyError: false,
+          historyGroups: [],
+          historyTotalDays: 0,
+          historyDaysText: '',
+          historyTruncated: false,
+          historyFootText: '',
+          videoExpanded: false,
+          videoLoading: false,
+          videoResolved: false,
+          videoError: false,
+          videoName: '',
+          vidPrefix: app.globalData.videoPrefix || '',
+          flashIndex: -1,
+          scrollIntoView: '',
         });
       }
     },
     'group': function(group) {
       if (group && this.data.isOpen) {
+        // ⚠️ 作废在飞的历史/视频请求: 换了动作之后, 上一个动作的回包不能写进来
+        this._historySeq = (this._historySeq || 0) + 1;
+        this._videoSeq = (this._videoSeq || 0) + 1;
         const countMode = pickCountMode(group);
         const sets = buildSets(group.sets, countMode);
         const favorExercises = app.globalData.favorExercises || [];
@@ -108,6 +169,24 @@ Component({
           sets,
           activeSetsCount: sets.filter(s => !s.deleted).length,
           isFavorite,
+          // 换了动作 → 折叠段重新收起, 上一个动作的历史/视频不能留在界面上
+          historyExpanded: false,
+          historyLoading: false,
+          historyLoaded: false,
+          historyError: false,
+          historyGroups: [],
+          historyTotalDays: 0,
+          historyDaysText: '',
+          historyTruncated: false,
+          historyFootText: '',
+          videoExpanded: false,
+          videoLoading: false,
+          videoResolved: false,
+          videoError: false,
+          videoName: '',
+          vidPrefix: app.globalData.videoPrefix || '',
+          flashIndex: -1,
+          scrollIntoView: '',
         });
       }
     },
@@ -167,8 +246,251 @@ Component({
     },
 
     closeModal() {
+      // ⚠️ 作废在飞的历史/视频请求: 弹层关了之后回包再回来,
+      //    会把数据写进一个已经关掉的弹层(下次打开就是旧数据)。
+      this._historySeq = (this._historySeq || 0) + 1;
+      this._videoSeq = (this._videoSeq || 0) + 1;
+      if (this._flashTimer) {
+        clearTimeout(this._flashTimer);
+        this._flashTimer = null;
+      }
       this.setData({ sets: [] });
       this.triggerEvent('close');
+    },
+
+    // ══════════════════════════════════════════════════════════
+    //  折叠段①: 训练历史
+    // ══════════════════════════════════════════════════════════
+
+    /**
+     * 展开/收起「训练历史」
+     *
+     * ⚠️ 展开才请求: 弹层打开本身零额外请求(见设计文档 C6)。
+     *    收起时不销毁已加载的数据 —— 用户反复展开收起不该每次都打后端。
+     */
+    toggleHistory() {
+      const open = !this.data.historyExpanded;
+      this.setData({ historyExpanded: open });
+      if (open && !this.data.historyLoaded && !this.data.historyLoading) {
+        this.loadHistory();
+      }
+    },
+
+    /**
+     * 拉这个动作的训练历史(按天分组)
+     *
+     * 口径与 add 弹层完全一致(同一个后端接口 + 同一套格式化):
+     *   - exercise.getHistory → { dates:[{date, sets:[...], total_sets}], total_days, truncated }
+     *   - buildHistoryGroups 负责按天分组 + 每组的展示文本
+     *   - buildHistoryFootText 负责封顶提示("共 30 天 · 仅显示最近 10 天")
+     *
+     * ⚠️ 归属校验: 回包到达时弹层可能已经关了/换了动作 →
+     *    对不上就直接丢掉, 否则上一个动作的历史会贴到这个动作上。
+     */
+    async loadHistory() {
+      const group = this.data.group;
+      if (!group || !group.exercise_id) return;
+
+      const reqId = group.exercise_id;
+      // 请求序号守卫 —— 用**自增序号**而不是 exercise_id:
+      // 同一个动作可能反复打开弹层(exercise_id 不变), 用 id 当守卫会让
+      // "上一次还没回来的回包"被当成当前请求写进来。
+      const seq = (this._historySeq || 0) + 1;
+      this._historySeq = seq;
+      this.setData({ historyLoading: true, historyError: false });
+
+      try {
+        const res = await api.callCloud('exercise.getHistory', { exercise_id: reqId });
+
+        // 归属校验: 请求过期 / 动作换了 → 丢掉这份回包
+        if (this._historySeq !== seq) return;
+        const cur = this.data.group;
+        if (!cur || Number(cur.exercise_id) !== Number(reqId)) return;
+
+        const data = (res && res.result && res.result.data) || {};
+        const t = this.data.t || {};
+        const groups = buildHistoryGroups(data, { isZh: this.data.locale === 'zh', t });
+
+        this.setData({
+          historyLoading: false,
+          historyLoaded: true,
+          historyGroups: groups,
+          historyTotalDays: data.total_days || 0,
+          historyTruncated: !!data.truncated,
+          historyFootText: buildHistoryFootText(data, t),
+          // 折叠标题上的"共 N 天"
+          historyDaysText: fillTemplate(t.EDIT_HISTORY_DAYS || '共 {n} 天', { n: data.total_days || 0 }),
+        });
+      } catch (err) {
+        console.error('Failed to load exercise history', err);
+        if (this._historySeq !== seq) return;
+        this.setData({ historyLoading: false, historyError: true, historyLoaded: false });
+      }
+    },
+
+    /** 历史加载失败 → 重试 */
+    retryHistory() {
+      this.setData({ historyError: false, historyLoaded: false });
+      this.loadHistory();
+    },
+
+    /**
+     * 点历史里的某一组 → **新增一条组**
+     *
+     * ⚠️ 口径(2026-12-12 改): 原来是"回填/覆盖到最后一组", 现在是"新增"。
+     *    覆盖是**不可逆的数据丢失**: 用户点历史多半是想"照着上次那样再来一组",
+     *    结果把刚练完的那一组改掉了, 而且用户根本不知道被改了。
+     *    现在的行为: 原有任何一组都不动, 新组插在**末尾**。
+     *
+     * ⚠️ 字段名必须走 buildNewSetFromHistory(内部是 buildApplyPatchToSet):
+     *    buildApplyPatch 返回的是 add 弹层的扁平命名(durationSec/distanceKm),
+     *    直接 setData 到 set 上会**静默失败**(值写不进 per-set 的
+     *    duration_sec/distance_km, 界面上什么都没变)。详见 utils/exercise-history.js。
+     */
+    addSetFromHistory(e) {
+      const s = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.set;
+      if (!s) return;
+
+      const sets = [...this.data.sets];
+      const mode = this.data.countMode || 'weight_reps';
+
+      // 继承源 = 最后一个**未删除**的组(没有就 null, 新组从零开始)
+      let last = null;
+      for (let i = sets.length - 1; i >= 0; i--) {
+        if (!sets[i].deleted) { last = sets[i]; break; }
+      }
+
+      const index = sets.length;
+      const created = buildNewSetFromHistory(s, {
+        mode,
+        last,
+        index,
+        tempId: this.nextTempId(),
+        formatNumber: formatNumberForInput,
+      });
+
+      // 这条历史在当前计量方式下没内容 → 不新增, 也不提示(免得误导)
+      if (!created) return;
+
+      // ⚠️ 只 push, **绝不写已有的 set** —— 新增语义的前提就是"原有组不动"
+      sets.push(created);
+      const newIndex = sets.length - 1;
+
+      // ⚠️ 先清空再设置:
+      //    连续两次点**同一个** chip 时, 如果直接设成同一个值,
+      //    setData 不会认为它变了 → 高亮动画不重新触发、滚动也不重新滚,
+      //    用户会觉得"点了没反应"。用回调分两步走, 强制重新触发。
+      this.setData({
+        sets,
+        activeSetsCount: sets.filter(x => !x.deleted).length,
+        flashIndex: -1,
+        scrollIntoView: '',
+      }, () => {
+        this.setData({
+          // 让"生效了"看得见: 高亮新组 + 滚动到它
+          flashIndex: newIndex,
+          scrollIntoView: `set-${newIndex}`,
+        });
+      });
+
+      // 1.6 秒后撤掉高亮
+      if (this._flashTimer) clearTimeout(this._flashTimer);
+      this._flashTimer = setTimeout(() => {
+        this.setData({ flashIndex: -1 });
+      }, 1600);
+
+      const t = this.data.t || {};
+      wx.showToast({
+        // {n} 用新组在列表里的位置(和行首显示的序号一致)
+        title: fillTemplate(t.EDIT_HISTORY_ADDED || '已新增第 {n} 组', { n: newIndex + 1 }),
+        icon: 'none',
+        duration: 1600,
+      });
+    },
+
+    /**
+     * 临时 id(新增组还没入库时的 id)
+     *
+     * ⚠️ 必须唯一: WXML 的 wx:for 用的是 wx:key="id" —— id 撞了会出现
+     *    "重复 key"警告, 列表渲染错乱。Date.now() 单独用不够安全
+     *    (同一毫秒里点两次 chip / 点两次"+"会撞), 所以加一个自增序列。
+     */
+    nextTempId() {
+      this._tempSeq = (this._tempSeq || 0) + 1;
+      return Date.now() * 1000 + (this._tempSeq % 1000);
+    },
+
+    // ══════════════════════════════════════════════════════════
+    //  折叠段②: 演示视频
+    // ══════════════════════════════════════════════════════════
+
+    /**
+     * 展开/收起「演示视频」
+     *
+     * ⚠️ <video> 是**原生组件**, 会盖住同层的普通 view。
+     *    所以收起时**绝对不能**渲染 <video>(wx:if 控制), 展开时才创建。
+     *    见设计文档 C4。
+     */
+    toggleVideo() {
+      const open = !this.data.videoExpanded;
+      this.setData({ videoExpanded: open });
+      if (open && !this.data.videoResolved && !this.data.videoLoading) {
+        this.loadVideo();
+      }
+    },
+
+    /**
+     * 解析演示视频地址
+     *
+     * 首选 group.video_name —— 后端 exercise.list 是 SELECT e.*,
+     * 视频字段**已经在弹层数据里** → 零请求。
+     * 只有 group.video_name 为空(老数据没写快照)才调一次 library.detail 兜底。
+     */
+    async loadVideo() {
+      const group = this.data.group;
+      if (!group) return;
+
+      const reqId = group.exercise_id;
+      // 请求序号守卫(同 loadHistory: 用自增序号, 不用 exercise_id)
+      const seq = (this._videoSeq || 0) + 1;
+      this._videoSeq = seq;
+      this.setData({ videoLoading: true, videoError: false });
+
+      try {
+        // ① 零请求路径: group.video_name 已经在数据里
+        let name = group.video_name || '';
+        if (!name) {
+          // ② 兜底: 查一次动作库(仅当展开时, 且仅一次)
+          const res = await api.callCloud('library.detail', { id: group.exercise_id });
+          if (this._videoSeq !== seq) return;
+          const cur = this.data.group;
+          if (!cur || Number(cur.exercise_id) !== Number(reqId)) return;
+          const item = (res && res.result && res.result.item) || null;
+          name = (item && item.video_name) || '';
+        }
+
+        this.setData({
+          videoLoading: false,
+          videoResolved: true,
+          videoName: name || '',
+          vidPrefix: app.globalData.videoPrefix || '',
+        });
+      } catch (err) {
+        console.error('Failed to load exercise video', err);
+        if (this._videoSeq !== seq) return;
+        this.setData({ videoLoading: false, videoError: true, videoResolved: true });
+      }
+    },
+
+    /** 视频加载失败 → 重试(重新解析一次地址) */
+    retryVideo() {
+      this.setData({ videoError: false, videoResolved: false, videoName: '' });
+      this.loadVideo();
+    },
+
+    /** <video> 组件自身的加载失败(文件损坏/网络断) */
+    onVideoError() {
+      this.setData({ videoError: true });
     },
 
     updateSet(index, field, value) {
@@ -187,7 +509,8 @@ Component({
     addSet() {
       const last = this.data.sets[this.data.sets.length - 1];
       const mode = this.data.countMode || 'weight_reps';
-      const newSet = newSetFrom(last, mode, this.data.sets.length, Date.now());
+      // 临时 id 走 nextTempId: 与"从历史新增"那条路共用一个序列, 两条路不会撞 id
+      const newSet = newSetFrom(last, mode, this.data.sets.length, this.nextTempId());
       const sets = [...this.data.sets, newSet];
       this.setData({ sets, activeSetsCount: sets.filter(s => !s.deleted).length });
     },

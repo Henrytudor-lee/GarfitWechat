@@ -10,6 +10,12 @@
 //    那个字符串会被 JS 解析成 **UTC 零点**, 在 UTC-8 的机器上 getDate() 拿到的是 1 号
 //    → 日期整体前移一天。这里一律**按字符串切片**解析, 与时区无关。
 
+// set 的构造统一收口在 utils/set-model.js(见那里的说明: 漏掉显示模式标记
+// 会导致"新增组"标签走错分支)。依赖方向是单向的:
+//   exercise-history.js → set-model.js → numberInput.js
+// set-model.js **不**反向依赖本文件 → 不会循环引用。
+const { newSetFrom } = require('./set-model.js');
+
 const MONTH_NAMES_EN = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -193,6 +199,111 @@ function buildApplyPatch(set, opts) {
   return patch;
 }
 
+/**
+ * buildApplyPatch 的**编辑弹层适配版** —— 把 add 弹层的扁平命名映射成 edit 弹层的 per-set 命名
+ *
+ * ⚠️ 为什么必须有这一层(2026-12-12, 静默回填失败的根因):
+ *   buildApplyPatch() 返回的 key 是 **add 弹层**的扁平配置命名:
+ *       { weight, weightStr, reps, repsStr, durationSec, distanceKm, distanceStr, weight_unit }
+ *   而 **edit 弹层**的每个 set 用的是 **per-set 命名**(见 utils/set-model.js 的 buildSets):
+ *       { weight, weightStr, reps, repsStr, duration_sec, durationStr, distance_km, distanceStr, weight_unit }
+ *   两边只有 duration / distance 两个字段的名字对不上:
+ *       durationSec → duration_sec
+ *       distanceKm  → distance_km
+ *   直接 setData(patch) 的话这两个值**写不进 set** → 界面纹丝不动,
+ *   而 setData 不报错 → 静默失败(用户点了 chip 什么都没发生)。
+ *
+ * ⚠️ duration 还要多补一个 durationStr:
+ *   buildApplyPatch 只产出数字 durationSec, 没有配套的字符串;
+ *   而 edit 弹层的输入框绑的是 **item.durationStr**(字符串),
+ *   只写 duration_sec 的话数字变了、输入框里的字还是旧的 → 看着像没生效。
+ *   (input.value 必须绑字符串字段, 同 utils/numberInput.js 的约定)
+ *
+ * ⚠️ 不改 buildApplyPatch 本身:
+ *   add 弹层正在用它, 改了会波及那边的行为。这里新增一个独立函数, 两边各取所需。
+ *
+ * @param {object} set   历史里的一条(带 weight/weight_unit/reps/duration_sec/distance_km)
+ * @param {object} opts  { isDuration, isDistance, formatNumber } —— 语义同 buildApplyPatch
+ * @returns {object} 可以直接 setData 到某个 set 上的补丁(per-set 命名)
+ */
+function buildApplyPatchToSet(set, opts) {
+  const flat = buildApplyPatch(set, opts);
+  const patch = {};
+
+  // ── 同名字段: 直接搬过来 ──
+  if (flat.weight !== undefined) patch.weight = flat.weight;
+  if (flat.weightStr !== undefined) patch.weightStr = flat.weightStr;
+  if (flat.reps !== undefined) patch.reps = flat.reps;
+  if (flat.repsStr !== undefined) patch.repsStr = flat.repsStr;
+  if (flat.weight_unit !== undefined) patch.weight_unit = flat.weight_unit;
+  if (flat.distanceStr !== undefined) patch.distanceStr = flat.distanceStr;
+
+  // ── 改名: add 弹层扁平命名 → edit 弹层 per-set 命名 ──
+  if (flat.durationSec !== undefined) {
+    patch.duration_sec = flat.durationSec;
+    // 配套的输入框字符串(edit 弹层的 input 绑的是 durationStr)
+    const fmt = (opts && opts.formatNumber) || ((n) => String(n));
+    patch.durationStr = fmt(flat.durationSec);
+  }
+  if (flat.distanceKm !== undefined) {
+    patch.distance_km = flat.distanceKm;
+  }
+
+  return patch;
+}
+
+/**
+ * 点击历史里的某一组 → **新增一条组**(2026-12-12 定的口径)
+ *
+ * ⚠️ 为什么是"新增"而不是"回填到最后一组":
+ *   最开始的口径是"回填/覆盖到最后一组"(设计文档 D7 的 ①),
+ *   后来被改掉了 —— **覆盖是不可逆的数据丢失**:
+ *   用户在训练里点历史, 多半是想"照着上次那样再来一组",
+ *   结果把刚练完的那一组直接改掉了, 而且用户根本不知道被改了。
+ *   现在的口径: 点 chip = **新增一条组**, 插在末尾, 原有任何一组都不动。
+ *
+ * ⚠️ 为什么用 newSetFrom 建壳(而不是手工拼对象):
+ *   手工拼会漏掉 countMode / isDuration / isDistance / isRepsMode 标记
+ *   → 新增行显示错列(历史上真踩过: 新增组漏标记 → 标签走成「负重」+ 缺「次数」列)。
+ *   统一走 utils/set-model.js 的 newSetFrom。
+ *
+ * ⚠️ 返回 null = 这条历史在当前计量方式下**没有任何可填的内容** → 不新增、不提示。
+ *   (比如次数类动作的历史记录只有时长、没有重量/次数 → 新增一条全空的组没意义)
+ *
+ * ⚠️ 字段继承顺序: 历史值优先, newSetFrom 的继承值兜底。
+ *   newSetFrom 会继承上一组的重量/次数/时长(和右上角"+"的行为一致),
+ *   历史里有的字段由 patch 覆盖; 历史里没有的(比如历史没记重量)保持继承值,
+ *   **不写 0** —— 0 会被当成"用户真的想填 0"。
+ *
+ * @param {object} historySet 历史里的一条(带 weight/weight_unit/reps/duration_sec/distance_km)
+ * @param {object} opts { mode, last, index, tempId, formatNumber }
+ *        mode     动作的计量方式(countMode)—— 决定这一行显示哪几列
+ *        last     上一组 set(继承源, 可为 null)
+ *        index    新组在列表里的序号(写进 sequence)
+ *        tempId   临时 id(真实 id 要等入库才有)
+ * @returns {object|null} 新的 set(per-set 命名) / null(没有可填内容)
+ */
+function buildNewSetFromHistory(historySet, opts) {
+  const o = opts || {};
+  const mode = o.mode || 'weight_reps';
+
+  // ⚠️ 用**新组自己的**计量方式决定填哪些字段:
+  //    新组的 countMode = mode, 而这一行显示哪几列由它自己的标记决定
+  //    (见 utils/set-model.js 的 withModeFlags) —— 填了但这一行不显示 = 白填。
+  const patch = buildApplyPatchToSet(historySet, {
+    isDuration: mode === 'duration',
+    isDistance: mode === 'distance_duration',
+    formatNumber: o.formatNumber,
+  });
+
+  // 一条都没填上 → 不新增(新增一条全空的组没意义, 也不提示)
+  if (!Object.keys(patch).length) return null;
+
+  const base = newSetFrom(o.last || null, mode, o.index || 0, o.tempId || 0);
+  // patch 覆盖 newSetFrom 的继承值 —— 历史值优先
+  return { ...base, ...patch };
+}
+
 module.exports = {
   formatHistoryDate,
   formatSetText,
@@ -200,4 +311,6 @@ module.exports = {
   buildHistoryGroups,
   buildHistoryFootText,
   buildApplyPatch,
+  buildApplyPatchToSet,
+  buildNewSetFromHistory,
 };

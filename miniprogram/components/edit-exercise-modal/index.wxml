@@ -22,8 +22,8 @@
     </view>
 
     <!-- Sets List -->
-    <scroll-view class="sets-list" scroll-y>
-      <view wx:for="{{sets}}" wx:key="id" class="set-item {{item.deleted ? 'deleted' : ''}}" data-index="{{index}}">
+    <scroll-view class="sets-list" scroll-y scroll-into-view="{{scrollIntoView}}">
+      <view wx:for="{{sets}}" wx:key="id" id="set-{{index}}" class="set-item {{item.deleted ? 'deleted' : ''}} {{index === flashIndex ? 'flash' : ''}}" data-index="{{index}}">
 
         <!-- Set Number -->
         <view class="set-num">{{index + 1}}</view>
@@ -89,6 +89,108 @@
 
       </view>
     </scroll-view>
+
+    <!-- ══════════════════════════════════════════════════════
+         折叠段 ①: 训练历史
+         ⚠️ 默认收起(见 index.js 的 data.historyExpanded=false):
+            收起时不渲染内容, 也不发请求 —— 弹层打开本身零额外开销。
+            展开时才调 exercise.getHistory。
+         ⚠️ 折叠头**常驻**(不随内容消失): 用户得知道"这里能看历史"。
+            所以空态是"标题还在 + body 给一行空文案", 而不是整个模块不渲染。
+         ══════════════════════════════════════════════════════ -->
+    <view class="fold">
+      <view class="fold-head" bindtap="toggleHistory" hover-class="fold-head-hover">
+        <view class="fold-head-left">
+          <text class="fold-title">{{t.EDIT_HISTORY_TITLE}}</text>
+          <text class="fold-sub" wx:if="{{historyLoaded && historyTotalDays > 0}}">{{historyDaysText}}</text>
+          <text class="fold-sub" wx:if="{{historyLoaded && historyTotalDays === 0}}">{{t.EDIT_HISTORY_NONE}}</text>
+        </view>
+        <view class="fold-head-right">
+          <text class="fold-state">{{historyExpanded ? t.EDIT_FOLD_COLLAPSE : t.EDIT_FOLD_EXPAND}}</text>
+          <text class="fold-arrow">{{historyExpanded ? '▾' : '▸'}}</text>
+        </view>
+      </view>
+
+      <!-- ⚠️ 2026-12-12 布局修复: 历史区自己滚(.fold-scroll 的 max-height),
+           而且和 .fold-body 是**同一个元素** ——
+           这样弹层空间不够时, 折叠段收缩的是这一块(而不是把上面的
+           配置区压没), 历史区自己变成更小的滚动窗口。 -->
+      <view class="fold-body fold-scroll" wx:if="{{historyExpanded}}">
+        <!-- 加载中 -->
+        <view class="fold-state-line" wx:if="{{historyLoading}}">{{t.LOADING}}</view>
+
+        <!-- 加载失败 → 可重试 -->
+        <view class="fold-state-line fold-state-error" wx:if="{{historyError}}" bindtap="retryHistory">{{t.LOAD_FAILED_HINT}}</view>
+
+        <!-- 空态: 没练过这个动作 -->
+        <view class="fold-state-line" wx:if="{{!historyLoading && !historyError && historyLoaded && historyGroups.length === 0}}">{{t.EDIT_HISTORY_EMPTY}}</view>
+
+        <!-- 历史分组(按天) —— 复用 buildHistoryGroups 的结构
+             ⚠️ 用普通 view + overflow-y 而不是 scroll-view:
+                scroll-view 只有 max-height 时内部滚动不一定生效,
+                普通 view 的 overflow 是标准 CSS, 行为可预期。 -->
+        <view wx:if="{{historyGroups.length > 0}}">
+          <view class="history-day" wx:for="{{historyGroups}}" wx:for-item="d" wx:key="date">
+            <view class="history-day-date">{{d.dateText}}</view>
+            <view class="history-day-sets">
+              <!-- 点击某组 → **新增一条组**(见 index.js 的 addSetFromHistory) -->
+              <view class="history-set-chip"
+                    wx:for="{{d.sets}}" wx:for-item="s" wx:key="idx"
+                    catchtap="addSetFromHistory" data-set="{{s}}"
+                    hover-class="history-set-chip-active">{{s.text}}</view>
+            </view>
+            <view wx:if="{{d.moreSets > 0}}" class="history-day-more">{{d.moreText}}</view>
+          </view>
+          <view wx:if="{{historyTruncated}}" class="history-foot">{{historyFootText}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ══════════════════════════════════════════════════════
+         折叠段 ②: 演示视频
+         ⚠️ <video> 是**原生组件**, 会盖住同层的普通 view。
+            所以收起时**绝对不渲染** <video>(wx:if 控制),
+            展开时才创建 —— 见 index.js 的 videoExpanded。
+         ⚠️ 视频地址零请求: group.video_name 已经在弹层数据里
+            (后端 exercise.list 是 SELECT e.*)。
+         ══════════════════════════════════════════════════════ -->
+    <view class="fold">
+      <view class="fold-head" bindtap="toggleVideo" hover-class="fold-head-hover">
+        <view class="fold-head-left">
+          <text class="fold-title">{{t.EDIT_VIDEO_TITLE}}</text>
+        </view>
+        <view class="fold-head-right">
+          <text class="fold-state">{{videoExpanded ? t.EDIT_FOLD_COLLAPSE : t.EDIT_FOLD_EXPAND}}</text>
+          <text class="fold-arrow">{{videoExpanded ? '▾' : '▸'}}</text>
+        </view>
+      </view>
+
+      <view class="fold-body" wx:if="{{videoExpanded}}">
+        <view class="fold-state-line" wx:if="{{videoLoading}}">{{t.LOADING}}</view>
+
+        <view class="fold-state-line fold-state-error" wx:if="{{videoError}}" bindtap="retryVideo">{{t.EDIT_VIDEO_ERROR}}</view>
+
+        <!-- 有视频 → 播放 + 下载到相册(复用 components/video-download-btn) -->
+        <view class="video-wrap" wx:if="{{!videoLoading && !videoError && videoName}}">
+          <video class="edit-video"
+                 src="{{vidPrefix}}/exer_videos/{{videoName}}"
+                 mode="aspectFill"
+                 show-center-play-btn
+                 show-play-btn
+                 enable-progress-gesture
+                 binderror="onVideoError"></video>
+          <video-download-btn src="{{vidPrefix}}/exer_videos/{{videoName}}" locale="{{locale}}" />
+        </view>
+
+        <!-- 没有视频 → 空态(与 add 弹层 / 库页保持同一套文案) -->
+        <view class="video-placeholder"
+              wx:if="{{!videoLoading && !videoError && videoResolved && !videoName}}">
+          <view class="video-placeholder-icon">🎬</view>
+          <text class="video-placeholder-text">{{t.NO_DEMO_VIDEO_HINT}}</text>
+          <text class="video-placeholder-sub">{{t.NO_DEMO_VIDEO_CONTACT}}</text>
+        </view>
+      </view>
+    </view>
 
     <!-- Save Button -->
     <view class="modal-footer">

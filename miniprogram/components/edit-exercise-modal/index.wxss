@@ -8,7 +8,18 @@
   z-index: 9999;
 }
 
-/* Sheet — slides up from bottom */
+/* Sheet — slides up from bottom
+   ⚠️ 2026-12-12 布局修复(展开"训练历史"后配置区被压没了):
+      根因是**伸缩分配**不对 ——
+        .sets-list  是 flex:1(min-height:0) → 空间不够时可缩到 0
+        .fold       是 flex-shrink:0          → 一点不让
+      于是折叠段一展开, 弹层空间被折叠段吃光, 被压扁的是 sets-list,
+      配置区(重量/单位/次数)整行消失 —— 用户看到的就是"展开后配置区没了"。
+      现在四件事一起做:
+        ① .modal-sheet 有 88vh 上限(弹层不再无限撑高)
+        ② .sets-list 有 min-height 保底(只缩不消失)
+        ③ .fold 改成可收缩(空间不够时折叠段自己让位, 头部不缩)
+        ④ .modal-footer flex-shrink:0(保存按钮永远可见) */
 .modal-sheet {
   position: fixed;
   bottom: 0;
@@ -16,7 +27,7 @@
   right: 0;
   background: #1a1a1a;
   border-radius: 32rpx 32rpx 0 0;
-  max-height: 85vh;
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
   z-index: 10000;
@@ -141,10 +152,16 @@
   opacity: 1;
 }
 
-/* Sets list — scrollable */
+/* Sets list — scrollable
+   ⚠️ min-height 是**保底**, 不是可选项:
+      折叠段展开时弹层空间不够, 先被压扁的就是这一块;
+      没有保底 → 配置区(重量/单位/次数)整块消失(2026-12-12 用户截图)。
+      240rpx ≈ 一行半 —— 至少永远看得见当前那一组在编辑什么。
+   ⚠️ flex-basis 用 0%: 让这一块**只吃剩余空间**(而不是按内容高度参与分配),
+      折叠段展开/收起时, 组的位置不跟着上下跳。 */
 .sets-list {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0%;
+  min-height: 240rpx;
   overflow-y: auto;
   padding: 18rpx 12rpx;
 }
@@ -154,7 +171,7 @@
   display: flex;
   align-items: center;
   gap: 16rpx;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--set-item-bg);
   border-radius: 20rpx;
   padding: 20rpx;
   margin-bottom: 16rpx;
@@ -163,6 +180,26 @@
 
 .set-item.deleted {
   display: none;
+}
+
+/* 回填反馈: 刚被历史回填的那一组闪一下
+   —— 用户点了历史 chip 之后, 弹层里必须**看得见**"生效了",
+      否则就像点了没反应(回填字段名写错时就是这个症状)。
+   ⚠️ 用 box-shadow 而不是 border: border 会改变盒子的尺寸,
+      高亮期间这一行会"跳"一下(多出 2rpx 边框), 看起来像布局抖了。 */
+.set-item.flash {
+  animation: set-flash 1.6s ease-out;
+}
+
+@keyframes set-flash {
+  0% {
+    background: var(--primary-bg-soft);
+    box-shadow: 0 0 0 4rpx var(--primary-text);
+  }
+  100% {
+    background: var(--set-item-bg);
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
+  }
 }
 
 /* Set number circle */
@@ -282,11 +319,218 @@
   color: #666;
 }
 
-/* Footer — save button always visible */
+/* Footer — save button always visible
+   ⚠️ flex-shrink:0 是硬要求: 折叠段展开把弹层撑满时,
+      保存按钮不能被挤到屏幕外(用户就保存不了了)。 */
 .modal-footer {
   padding: 24rpx 32rpx;
   padding-bottom: calc(24rpx + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+
+/* ══════════════════════════════════════════════════════════
+   折叠段(训练历史 / 演示视频)
+   —— 默认收起, 展开才渲染内容
+   ══════════════════════════════════════════════════════════ */
+
+/* 折叠段本体
+   ⚠️ 可收缩(flex-shrink:1): 弹层空间不够时, 让位的是折叠段,
+      不是上面的配置区。头部不缩(用户得一直看得见"这里能展开"),
+      缩的是 body —— body 自己滚, 内容一条都不丢。 */
+.fold {
+  flex-shrink: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.fold-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22rpx 32rpx;
+}
+
+.fold-head-hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.fold-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.fold-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* 标题右侧的补充信息("共 12 天" / "暂无记录") */
+.fold-sub {
+  font-size: 22rpx;
+  color: #888;
+}
+
+.fold-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.fold-state {
+  font-size: 22rpx;
+  color: #888;
+}
+
+.fold-arrow {
+  font-size: 24rpx;
+  color: #666;
+  line-height: 1;
+}
+
+/* 折叠段的展开体
+   ⚠️ overflow-y:auto: 折叠段被压缩时, 内容在这一块内部滚,
+      不会溢出压到下面的折叠段/保存按钮上。 */
+.fold-body {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 32rpx 24rpx;
+}
+
+/* 加载中 / 空态 / 失败态 —— 统一一行小字 */
+.fold-state-line {
+  font-size: 24rpx;
+  color: #888;
+  padding: 12rpx 0;
+}
+
+.fold-state-error {
+  color: #ff6b6b;
+}
+
+/* 历史内容区: 自己滚, 不把弹层顶出去
+   (10 天 × 12 组 = 120 个 chip, 不加高度上限会把配置区压没)
+   ⚠️ 30vh(28~32vh 区间): 再高就会挤掉配置区的保底高度。
+   ⚠️ 这个类现在和 .fold-body 是**同一个元素**(WXML 里两个 class 并列),
+      所以它既能"最多 30vh", 又能在弹层空间不够时继续被压小并自己滚。
+   ⚠️ 用普通 view 的 overflow-y 而不是 scroll-view:
+      scroll-view 只给 max-height 时内部滚动不生效(高度由内容撑开),
+      普通 view 的 overflow 是标准 CSS, 行为可预期。 */
+.fold-scroll {
+  max-height: 30vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 8rpx;
+}
+
+/* 历史分组(样式沿用 add 弹层的 .history-*, 同一套设计语言) */
+.history-day {
+  margin-bottom: 20rpx;
+}
+
+.history-day:last-child {
+  margin-bottom: 0;
+}
+
+.history-day-date {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 10rpx;
+}
+
+.history-day-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.history-set-chip {
+  font-size: 24rpx;
+  color: #e0e0e0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+  border-radius: 8rpx;
+  padding: 6rpx 14rpx;
+  line-height: 1.4;
+}
+
+/* 按下反馈: chip 是可点的(点了会回填) → 给一个明确的激活态 */
+.history-set-chip-active {
+  background: var(--primary-bg-soft);
+  border-color: var(--primary-text);
+  color: var(--primary-text);
+}
+
+/* 封顶提示: "还有 3 组" / "共 30 天 · 仅显示最近 10 天" —— 不能静默丢弃 */
+.history-day-more,
+.history-foot {
+  font-size: 20rpx;
+  color: #888;
+  margin-top: 10rpx;
+}
+
+.history-foot {
+  margin-top: 18rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.07);
+}
+
+/* 演示视频
+   ⚠️ 限高: 视频区**不超过弹层的 1/3**(弹层上限 88vh → 1/3 ≈ 29vh)。
+      再高就会把配置区压到保底线以下, 而且 <video> 是原生层,
+      太高还会盖住下面的折叠头/保存按钮。
+      (video-download-btn 是绝对定位盖在视频右上角的, 不占额外高度) */
+.video-wrap {
+  position: relative;
+  margin-top: 8rpx;
+  max-height: 29vh;
+}
+
+.edit-video {
+  width: 100%;
+  height: 24vh;
+  max-height: 24vh;
+  border-radius: 16rpx;
+  background: #000;
+}
+
+/* 无视频时的占位(与 add 弹层一致) */
+.video-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx 0;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 16rpx;
+}
+
+.video-placeholder-icon {
+  font-size: 40rpx;
+  margin-bottom: 12rpx;
+}
+
+.video-placeholder-text {
+  font-size: 24rpx;
+  color: #888;
+}
+
+.video-placeholder-sub {
+  font-size: 20rpx;
+  color: #666;
+  margin-top: 6rpx;
 }
 
 .save-btn {
@@ -319,6 +563,7 @@
   --primary: #ccf200;
   --primary-text: #3a4a00;
   --primary-bg-soft: rgba(58, 74, 0, 0.15);
+  --set-item-bg: rgba(0, 0, 0, 0.04);
 }
 
 .modal-mask.theme-day .modal-sheet {
@@ -350,7 +595,7 @@
   background: rgba(58, 74, 0, 0.15);
 }
 .modal-mask.theme-day .set-item {
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--set-item-bg);
 }
 .modal-mask.theme-day .field-label {
   color: #666;
@@ -377,6 +622,53 @@
   color: #999;
 }
 
+/* 折叠段(训练历史 / 演示视频) —— 日间主题 */
+.modal-mask.theme-day .fold {
+  border-top-color: rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.02);
+}
+.modal-mask.theme-day .fold-head-hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.modal-mask.theme-day .fold-title {
+  color: #000;
+}
+.modal-mask.theme-day .fold-sub,
+.modal-mask.theme-day .fold-state,
+.modal-mask.theme-day .fold-state-line {
+  color: #666;
+}
+.modal-mask.theme-day .fold-arrow {
+  color: #999;
+}
+.modal-mask.theme-day .fold-state-error {
+  color: #d33;
+}
+.modal-mask.theme-day .history-day-date {
+  color: #000;
+}
+.modal-mask.theme-day .history-set-chip {
+  color: #333;
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+.modal-mask.theme-day .history-day-more,
+.modal-mask.theme-day .history-foot {
+  color: #666;
+}
+.modal-mask.theme-day .history-foot {
+  border-top-color: rgba(0, 0, 0, 0.08);
+}
+.modal-mask.theme-day .video-placeholder {
+  background: rgba(0, 0, 0, 0.03);
+}
+.modal-mask.theme-day .video-placeholder-text {
+  color: #666;
+}
+.modal-mask.theme-day .video-placeholder-sub {
+  color: #999;
+}
+
 /* ========================
    Night Theme (fallback)
    ======================== */
@@ -384,4 +676,5 @@
   --primary: #ccf200;
   --primary-text: #ccf200;
   --primary-bg-soft: rgba(204, 242, 0, 0.15);
+  --set-item-bg: rgba(255, 255, 255, 0.05);
 }

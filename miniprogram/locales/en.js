@@ -196,4 +196,14 @@ module.exports = {
   "RETRY": "Retry",
   "LOAD_FAILED_HINT": "Failed to load — tap to retry",
   "NO_DATA_HINT": "Try a different filter",
+  // ── Edit-exercise modal: training history / demo video folds ──
+  "EDIT_HISTORY_TITLE": "TRAINING HISTORY",
+  "EDIT_HISTORY_DAYS": "{n} days",
+  "EDIT_HISTORY_NONE": "NO RECORDS",
+  "EDIT_HISTORY_EMPTY": "No records for this exercise yet",
+  "EDIT_HISTORY_ADDED": "Added set {n}",
+  "EDIT_VIDEO_TITLE": "DEMO VIDEO",
+  "EDIT_VIDEO_ERROR": "Video failed to load — tap to retry",
+  "EDIT_FOLD_EXPAND": "Expand",
+  "EDIT_FOLD_COLLAPSE": "Collapse",
 };
