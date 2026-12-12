@@ -1291,12 +1291,25 @@ ck('zh 收起文案是「收起」', zh.EDIT_FOLD_COLLAPSE === '收起', zh.EDIT
 ck('zh 展开文案是「展开」', zh.EDIT_FOLD_EXPAND === '展开', zh.EDIT_FOLD_EXPAND);
 
 // 不重复请求: 一次打开 = 一次 exercise.getHistory
-ck('initFoldSections 只在"没加载过且没在加载"时才请求',
-  /needHistory/.test(initFoldBlock) && /needVideo/.test(initFoldBlock));
-ck('loadHistory 有在飞闸门(一次打开只发一次请求)',
-  /_historyInFlight/.test(methodDefBody(wjs, 'loadHistory')));
-ck('loadVideo 有在飞闸门(一次打开只发一次请求)',
-  /_videoInFlight/.test(methodDefBody(wjs, 'loadVideo')));
+// ⚠️ 2026-12-12 第六轮(修"第 2 次打开编辑弹层, 视频和历史都空白"的 bug):
+//    原来的口径是"initFoldSections 先判断(没加载过且没在加载)才请求, 再把状态清空"
+//    → 第 2 次打开时 historyLoaded 还是上次的 true → 不请求 → 清空后空白(偶数次必现)。
+//    现在改成: initFoldSections **清空后无条件交给 loadHistory/loadVideo**,
+//    去重由 load*/内部按"动作 + 请求是否还有效"判断。
+ck('initFoldSections 清空状态后**无条件**重新拉(不再先判断再清空 → 第二次打开空白)',
+  !/needHistory/.test(initFoldBlock) && !/needVideo/.test(initFoldBlock)
+  && /this\.loadHistory\(\)/.test(initFoldBlock) && /this\.loadVideo\(\)/.test(initFoldBlock),
+  (initFoldBlock.match(/this\.load(History|Video)\(\)/g) || []).join(' | '));
+ck('loadHistory 有去重闸门(按"动作 + 请求是否还有效"判, 不是全局布尔)',
+  /_historyPending/.test(methodDefBody(wjs, 'loadHistory'))
+  && /pending\.seq === this\._historySeq/.test(methodDefBody(wjs, 'loadHistory'))
+  && !/_historyInFlight/.test(stripComments(wjs)),
+  '全局布尔 _historyInFlight 已移除(注释里提到不算)');
+ck('loadVideo 有去重闸门(按"动作 + 请求是否还有效"判, 不是全局布尔)',
+  /_videoPending/.test(methodDefBody(wjs, 'loadVideo'))
+  && /pending\.seq === this\._videoSeq/.test(methodDefBody(wjs, 'loadVideo'))
+  && !/_videoInFlight/.test(stripComments(wjs)),
+  '全局布尔 _videoInFlight 已移除(注释里提到不算)');
 ck('group 观察者对"同一个动作"直接返回(不重复请求, 也不作废在飞请求)',
   /sameExercise/.test(groupBlock) && /if \(sameExercise\) return;/.test(groupBlock));
 
@@ -1750,6 +1763,12 @@ const padSides = (value) => {
   return [parseFloat(parts[0]) || 0, parseFloat(parts[0]) || 0];
 };
 
+// 表头内容行高 = 列名字号 × 行高(列名是表头里最高的那一档)
+const headCellRule16 = ruleFor(rules, 'sets-header-cell');
+const headCellFont16 = parseFloat(prop(headCellRule16, 'font-size')) || 0;
+const headCellLH16 = parseFloat(prop(headCellRule16, 'line-height')) || 1.2;
+const headContentH = headCellFont16 * headCellLH16;
+
 // ① 按钮外观: 不能是裸文字
 ck('按钮是 view 节点(不是裸 text 节点直接当可点元素)',
   !!addBtn16 && addBtn16.tag === 'view',
@@ -1785,9 +1804,9 @@ ck('按钮颜色与列名不同(列名灰白 #888, 按钮用主色)',
 ck('按钮字号 ≤ 列名字号(不能把表头行撑高)',
   parseFloat(prop(rAdd16, 'font-size')) <= parseFloat(prop(ruleFor(rules, 'sets-header-cell'), 'font-size')),
   `button=${prop(rAdd16, 'font-size')} 列名=${prop(ruleFor(rules, 'sets-header-cell'), 'font-size')}`);
-ck('按钮高度 ≤ 表头行高(绝对定位也不能压到表头下边框)',
-  parseFloat(prop(rAdd16, 'height') || '0') <= 26,
-  `height=${prop(rAdd16, 'height')}`);
+ck('按钮高度 ≤ 表头内容行高(绝对定位也不能压到表头下边框)',
+  parseFloat(prop(rAdd16, 'height') || '0') <= headContentH,
+  `按钮=${prop(rAdd16, 'height')} 表头内容行高=${headContentH.toFixed(1)}rpx`);
 ck('按钮有 hover/按下反馈',
   !!addBtn16 && !!addBtn16.attrs['hover-class']
   && !!ruleFor(rules, 'sets-header-add-hover'),
@@ -1833,5 +1852,243 @@ ck('表头左右内边距仍 = 行卡片左右内边距(列起点在同一条线
   padLR(prop(rHeader16, 'padding')) === padLR(prop(rRow16, 'padding')),
   `header=${prop(rHeader16, 'padding')} row=${prop(rRow16, 'padding')}`);
 
-console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
-process.exit(fail === 0 ? 0 : 1);
+// ───────────────────── 17) 表头字号加大 + 「新增一组」按钮放大 ─────────────────────
+console.log('\n════ 17) 表头字号加大 + 「新增一组」按钮放大 ════');
+
+const rHeadCell17 = ruleFor(rules, 'sets-header-cell');
+const rAdd17 = ruleFor(rules, 'sets-header-add');
+const headFont17 = parseFloat(prop(rHeadCell17, 'font-size')) || 0;
+const addFont17 = parseFloat(prop(rAdd17, 'font-size')) || 0;
+const addH17 = parseFloat(prop(rAdd17, 'height')) || 0;
+const addPad17 = padSides(prop(rAdd17, 'padding'));
+const unitFont17 = parseFloat(prop(ruleFor(rules, 'unit-btn'), 'font-size')) || 0;
+
+ck('表头四列字号 ≥ 24rpx(用户反馈"表头文字偏小", 加大一档)',
+  headFont17 >= 24, `表头列名字号=${prop(rHeadCell17, 'font-size')}`);
+ck('表头字号 > 行内小字(单位切换/编号 22rpx)—— 表头要压得住行内内容',
+  headFont17 > unitFont17, `表头=${headFont17}rpx 行内单位=${unitFont17}rpx`);
+ck('表头字号 ≤ 行内输入框字号(28rpx), 不能喧宾夺主',
+  headFont17 <= 28, `表头=${headFont17}rpx 输入框=28rpx`);
+ck('表头内容行高 ≤ 行内控件高度(40rpx)—— 表头不能比数据行还高',
+  headContentH <= 40, `表头内容行高=${headContentH.toFixed(1)}rpx 行内控件=40rpx`);
+ck('「新增一组」按钮字号明显加大(≥ 24rpx, 改前 18rpx)',
+  addFont17 >= 24, `按钮字号=${prop(rAdd17, 'font-size')}`);
+ck('「新增一组」按钮高度加大(≥ 30rpx, 改前 24rpx)',
+  addH17 >= 30, `按钮高度=${prop(rAdd17, 'height')}`);
+ck('「新增一组」按钮左右 padding 加大(≥ 14rpx, 改前 12rpx)',
+  addPad17[0] >= 14 && addPad17[1] >= 14, `padding=${prop(rAdd17, 'padding')}`);
+ck('按钮仍然是绝对定位(不参与四列列宽计算)',
+  /absolute/.test(prop(rAdd17, 'position') || ''), `position=${prop(rAdd17, 'position')}`);
+ck('表头四列仍然用同一套列宽 class(与数据行一一对应)',
+  headerCells.slice(0, 4).every((c, i) =>
+    classList(c).filter((x) => x.startsWith('col-'))[0] === rowCols[i]),
+  headerCells.slice(0, 4).map((c) => classList(c).filter((x) => x.startsWith('col-'))[0]).join(' | '));
+ck('表头与数据行的 gap 仍然相同(列才对得齐)',
+  (prop(ruleFor(rules, 'sets-header'), 'gap') || '') === (prop(ruleFor(rules, 'set-item'), 'gap') || ''),
+  `header gap=${prop(ruleFor(rules, 'sets-header'), 'gap')} / row gap=${prop(ruleFor(rules, 'set-item'), 'gap')}`);
+ck('配置区高度不受表头影响(表头在 scroll-view 内部, 四块高度由 flex 定)',
+  /26vh/.test(prop(ruleFor(rules, 'sets-list'), 'flex') || '')
+  && /240rpx/.test(prop(ruleFor(rules, 'sets-list'), 'min-height') || ''),
+  `sets-list flex=${prop(ruleFor(rules, 'sets-list'), 'flex')} min-height=${prop(ruleFor(rules, 'sets-list'), 'min-height')}`);
+ck('行内控件高度没被这一轮动过(仍是 40rpx, 保持紧凑)',
+  (prop(ruleFor(rules, 'field-input'), 'height') || '') === '40rpx'
+  && (prop(ruleFor(rules, 'field-btn'), 'height') || '') === '40rpx',
+  `field-input=${prop(ruleFor(rules, 'field-input'), 'height')} field-btn=${prop(ruleFor(rules, 'field-btn'), 'height')}`);
+
+// ───────────────────── 18) 回归: 重复打开编辑弹层 ─────────────────────
+console.log('\n════ 18) 回归: 重复打开编辑弹层(用户报: 第 2/4 次打开视频和历史都空白) ════');
+
+// ⚠️ 这里**不用正则猜**, 而是把组件 JS 真跑起来(mock 掉 getApp / wx / api),
+//    按"开→关→开"的真实流程走一遍, 直接看 data 里有没有内容。
+//    —— 文本断言只能证明"代码里写了什么", 跑一遍才能证明"行为对不对"。
+const vm = require('vm');
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function buildComponentRuntime(ctrl) {
+  const calls = [];
+  const api = {
+    callCloud(action, payload) {
+      calls.push({ action, payload });
+      if (action === 'exercise.getHistory') {
+        const n = calls.filter((c) => c.action === 'exercise.getHistory').length;
+        // 每次调用给不同的日期: 才能分辨"页面上是新的那次"还是"过期回包盖上来的"
+        const res = {
+          result: {
+            data: {
+              dates: [{ date: `2026-12-3${n}`, sets: [{ weight: 50, reps: 10 }], total_sets: 1 }],
+              total_days: 1,
+              truncated: false,
+            },
+          },
+        };
+        if (ctrl.hold) {
+          ctrl.hold = false;
+          return new Promise((resolve) => { ctrl.releaseHold = () => resolve(res); });
+        }
+        return Promise.resolve(res);
+      }
+      if (action === 'library.detail') {
+        return Promise.resolve({ result: { item: { video_name: 'demo.mp4' } } });
+      }
+      return Promise.resolve({ result: {} });
+    },
+  };
+
+  const fakeApp = {
+    globalData: {
+      imagePrefix: 'https://img',
+      videoPrefix: 'https://vid',
+      language: 'zh',
+      t: {},
+      favorExercises: [],
+    },
+    applyExerciseFlags() {},
+  };
+  const fakeWx = {
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667, statusBarHeight: 20 }),
+    getSystemInfoSync: () => ({ windowWidth: 375, windowHeight: 667, statusBarHeight: 20 }),
+    getMenuButtonBoundingClientRect: () => ({ top: 26, bottom: 58, left: 300, right: 368, width: 68, height: 32 }),
+    showToast() {},
+    getStorageSync: () => '',
+    setStorageSync() {},
+    removeStorageSync() {},
+  };
+
+  const src = fs.readFileSync(path.join(MODAL, 'index.js'), 'utf8');
+  let def = null;
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    Promise, Date, Math, JSON, Object, Array, Number, String, Boolean, RegExp,
+    Error, TypeError, parseInt, parseFloat, isNaN, isFinite,
+    getApp: () => fakeApp,
+    wx: fakeWx,
+    Component: (d) => { def = d; },
+    require: (id) => (String(id).indexOf('api.js') >= 0 ? api : require(path.resolve(MODAL, id))),
+  };
+  sandbox.global = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox, { filename: 'edit-exercise-modal/index.js' });
+  return { def, calls };
+}
+
+function makeInstance(def) {
+  const inst = {};
+  Object.keys(def.methods || {}).forEach((k) => { inst[k] = def.methods[k]; });
+  inst.data = JSON.parse(JSON.stringify(def.data || {}));
+  inst.setData = function (patch, cb) {
+    Object.keys(patch || {}).forEach((k) => { inst.data[k] = patch[k]; });
+    if (cb) cb();
+  };
+  inst.triggerEvent = function () {};
+  return inst;
+}
+
+// 打开: 父组件一次 setData 同时设 isOpen=true 和 group → 两个观察者都会触发
+async function openModal(inst, def, group) {
+  inst.data.group = group;
+  inst.data.isOpen = true;
+  if (def.observers['isOpen']) def.observers['isOpen'].call(inst, true);
+  if (def.observers['group']) def.observers['group'].call(inst, group);
+  await tick(); await tick();
+}
+
+// 关闭: 组件 closeModal → 父组件把 isOpen/editingGroup 清掉
+async function closeModal(inst) {
+  inst.closeModal();
+  inst.data.isOpen = false;
+  inst.data.group = null;
+  await tick(); await tick();
+}
+
+const GROUP_A = { exercise_id: 101, name_zh: '杠铃卧推', video_name: 'a.mp4', sets: [{ id: 1, weight: 50, reps: 10 }] };
+const GROUP_B = { exercise_id: 202, name_zh: '哑铃卧推', video_name: 'b.mp4', sets: [{ id: 2, weight: 20, reps: 12 }] };
+
+(async () => {
+  // ① 同一个动作连续打开两次(用户报的原始场景)
+  {
+    const ctrl = {};
+    const { def, calls } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_A);
+    const first = { hist: inst.data.historyGroups.length, video: inst.data.videoName };
+    await closeModal(inst);
+    await openModal(inst, def, GROUP_A);
+    const second = { hist: inst.data.historyGroups.length, video: inst.data.videoName };
+    ck('回归: 同一个动作第 2 次打开, 训练历史仍然有内容(改前是空白)',
+      first.hist > 0 && second.hist > 0, `第1次 ${first.hist} 组 / 第2次 ${second.hist} 组`);
+    ck('回归: 同一个动作第 2 次打开, 演示视频仍然有地址(改前是空白)',
+      first.video === 'a.mp4' && second.video === 'a.mp4', `第1次 "${first.video}" / 第2次 "${second.video}"`);
+    ck('回归: 第 2 次打开确实重新拉了历史(不是拿上一次的缓存)',
+      calls.filter((c) => c.action === 'exercise.getHistory').length === 2,
+      `getHistory 调用 ${calls.filter((c) => c.action === 'exercise.getHistory').length} 次`);
+  }
+
+  // ② 关→开→关→开 连打 4 次(用户说"偶数次必现")
+  {
+    const ctrl = {};
+    const { def } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    const seq = [];
+    for (let i = 1; i <= 4; i++) {
+      await openModal(inst, def, GROUP_A);
+      seq.push(`${i}次:历史${inst.data.historyGroups.length ? '有' : '空'}/视频${inst.data.videoName ? '有' : '空'}`);
+      await closeModal(inst);
+    }
+    ck('回归: 关→开→关→开 连打 4 次, 每次历史和视频都在(不能只验证第一次)',
+      seq.every((s) => s.includes('历史有') && s.includes('视频有')), seq.join(' '));
+  }
+
+  // ③ 打开不同动作两次 + 弹层内换动作
+  {
+    const ctrl = {};
+    const { def } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_A);
+    const a1 = inst.data.historyGroups.length;
+    await closeModal(inst);
+    await openModal(inst, def, GROUP_B);
+    const b1 = inst.data.historyGroups.length;
+    await closeModal(inst);
+    await openModal(inst, def, GROUP_B);
+    const b2 = inst.data.historyGroups.length;
+    ck('回归: 换动作打开(A→B→B), 每次都有历史',
+      a1 > 0 && b1 > 0 && b2 > 0, `A=${a1} B=${b1} B=${b2}`);
+    ck('回归: 换动作后演示视频跟着换(不是上一个动作的地址)',
+      inst.data.videoName === 'b.mp4', `videoName=${inst.data.videoName}`);
+    // 弹层还开着的时候换动作(只触发 group 观察者)
+    inst.data.group = GROUP_A;
+    def.observers['group'].call(inst, GROUP_A);
+    await tick(); await tick();
+    ck('回归: 弹层内换动作, 内容跟着换(不会被上一个动作的请求挡住)',
+      inst.data.historyGroups.length > 0 && inst.data.videoName === 'a.mp4',
+      `历史 ${inst.data.historyGroups.length} 组, videoName=${inst.data.videoName}`);
+  }
+
+  // ④ 关闭时请求还在飞 → 重开必须重新拉(不能被"还在加载"挡住)
+  {
+    const ctrl = { hold: true };
+    const { def, calls } = buildComponentRuntime(ctrl);
+    const inst = makeInstance(def);
+    await openModal(inst, def, GROUP_A);   // 这次的历史请求被"扣住"不回
+    await closeModal(inst);
+    await openModal(inst, def, GROUP_A);   // 重开
+    const n = calls.filter((c) => c.action === 'exercise.getHistory').length;
+    ck('回归: 关闭时请求还在飞, 重开会重新发请求(不会被"还在加载"挡住)',
+      n === 2, `getHistory 调用 ${n} 次`);
+    ck('回归: 关闭再打开后历史照常显示',
+      inst.data.historyGroups.length > 0, `历史 ${inst.data.historyGroups.length} 组`);
+    // 上一次(过期)的回包这时才回来 → 必须被丢弃, 不能盖掉新一次的内容
+    const before = inst.data.historyGroups[0] && inst.data.historyGroups[0].date;
+    if (ctrl.releaseHold) ctrl.releaseHold();
+    await tick(); await tick();
+    const after = inst.data.historyGroups[0] && inst.data.historyGroups[0].date;
+    ck('回归: 过期回包被丢弃(不会盖掉新一次加载的内容)',
+      before === after && after === '2026-12-32',
+      `释放过期回包前 ${before} / 后 ${after}`);
+  }
+
+  console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
+  process.exit(fail === 0 ? 0 : 1);
+})();

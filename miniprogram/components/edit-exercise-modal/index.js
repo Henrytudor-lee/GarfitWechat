@@ -311,17 +311,32 @@ Component({
      *
      * ⚠️ 幂等: isOpen / group 两个观察者**同一次打开里可能都触发**
      *    (父组件一次 setData 同时设了 showEditModal 和 editingGroup),
-     *    所以这里只在"没加载过、也没在加载"时才发请求;
-     *    loadHistory / loadVideo 里还各有一道在飞闸门兜底。
-     *    → 一次打开 = 一次 exercise.getHistory, 不会变成两次。
+     *    所以"要不要真的发请求"的判断放在 loadHistory / loadVideo 里
+     *    (它们知道"这个动作是不是已经在拉了"), 这里只负责把状态重置到位。
      *
      * ⚠️ 用户手动收起后不会被自动展开回来:
      *    只有"打开弹层"和"换动作"这两个入口会调本方法,
      *    折叠头 toggle 只改自己的状态, 不会反向把这里的状态顶回去。
+     *
+     * ⚠️⚠️ 2026-12-12 bug 修复(用户报: 第 2 次打开编辑弹层, 演示视频和训练历史**都不显示**,
+     *    而且"偶数次打开必现": 第 1 次正常、第 2 次空白、第 3 次正常、第 4 次又空白):
+     *    原来的写法是"**先判断要不要拉, 再把状态清空**":
+     *        const needHistory = !this.data.historyLoaded && !this.data.historyLoading;
+     *        const needVideo   = !this.data.videoResolved && !this.data.videoLoading;
+     *        this.setData({ historyLoaded:false, historyGroups:[], videoResolved:false, videoName:'', ... });
+     *        if (needHistory) this.loadHistory();
+     *        if (needVideo)   this.loadVideo();
+     *    第 1 次打开: historyLoaded=false → needHistory=true → 正常加载 ✓
+     *    关闭(closeModal 只作废在飞请求, **不清** historyLoaded/videoResolved)
+     *      → 第 2 次打开: historyLoaded 还是**true** → needHistory=false
+     *        → **不发请求**, 但紧接着下面又把历史/视频状态清空了
+     *        → 两个区块都空白(连空态文案都不显示: 它也挂在 historyLoaded/videoResolved 上)
+     *    第 3 次打开: historyLoaded 已被上一次"清空但没加载"变成 false → 又能加载 ✓
+     *    → 所以表现为"**偶数次打开必现**"。
+     *    改法: **清空之后无条件交给 loadHistory/loadVideo**,
+     *    由它们内部的闸门(按"动作 + 请求是否还有效"判)决定要不要真的发。
      */
     initFoldSections() {
-      const needHistory = !this.data.historyLoaded && !this.data.historyLoading;
-      const needVideo = !this.data.videoResolved && !this.data.videoLoading;
       this.setData({
         // 默认展开
         historyExpanded: true,
@@ -339,8 +354,10 @@ Component({
         videoError: false,
         videoName: '',
       });
-      if (needHistory) this.loadHistory();
-      if (needVideo) this.loadVideo();
+      // ⚠️ 无条件重新拉(不是"没加载过才拉"):
+      //    上面刚把内容清空了, 不拉就是空白 —— 这就是第二次打开空白的老 bug。
+      this.loadHistory();
+      this.loadVideo();
     },
 
     onFavoriteTap() {
@@ -393,7 +410,15 @@ Component({
         clearTimeout(this._flashTimer);
         this._flashTimer = null;
       }
-      this.setData({ sets: [] });
+      // ⚠️ 2026-12-12 bug 修复: 连"加载中"标志一起清掉 ——
+      //    关闭时在飞的请求回包会被上面的 seq 作废丢弃,
+      //    如果 historyLoading/videoLoading 停在 true,
+      //    下次打开会被"还在加载"挡住 → 历史/视频空白。
+      this.setData({
+        sets: [],
+        historyLoading: false,
+        videoLoading: false,
+      });
       this.triggerEvent('close');
     },
 
@@ -429,17 +454,27 @@ Component({
     async loadHistory() {
       const group = this.data.group;
       if (!group || !group.exercise_id) return;
-      // ⚠️ 防重复请求: 打开弹层时 isOpen / group 两个观察者可能都触发一次
-      //    (父组件一次 setData 同时设了两个属性), 这里只放行一个在飞的请求。
-      if (this._historyInFlight) return;
-      this._historyInFlight = true;
-
       const reqId = group.exercise_id;
+
+      // ⚠️ 去重闸门(2026-12-12 修复):
+      //    原来是无条件"有请求在飞就跳过"(一个全局布尔在飞标志) →
+      //      ① 换动作时: 上一个动作的请求还在飞 → 新动作的请求被挡住 → 新动作永远空白
+      //      ② 关闭后立刻重开: 旧请求(已被 closeModal 作废)还在飞 → 新请求被挡住 → 空白
+      //    现在只在"**同一个动作** 且 这个请求**还有效**(seq 没被 closeModal/换动作作废)"时跳过。
+      const pending = this._historyPending;
+      if (pending
+        && pending.seq === this._historySeq
+        && Number(pending.exerciseId) === Number(reqId)) {
+        return;
+      }
+
       // 请求序号守卫 —— 用**自增序号**而不是 exercise_id:
       // 同一个动作可能反复打开弹层(exercise_id 不变), 用 id 当守卫会让
       // "上一次还没回来的回包"被当成当前请求写进来。
       const seq = (this._historySeq || 0) + 1;
       this._historySeq = seq;
+      // 记住"当前在飞的是哪个请求的哪一次" —— 闸门和收尾都靠它
+      this._historyPending = { seq, exerciseId: reqId };
       this.setData({ historyLoading: true, historyError: false });
 
       try {
@@ -472,8 +507,13 @@ Component({
         if (this._historySeq !== seq) return;
         this.setData({ historyLoading: false, historyError: true, historyLoaded: false });
       } finally {
-        // 放行下一次请求(闸门只防"同时在飞", 不防"之后再请求")
-        this._historyInFlight = false;
+        if (this._historyPending && this._historyPending.seq === seq) this._historyPending = null;
+        // ⚠️ 过期回包被丢弃时, 一定要把"加载中"擦掉:
+        //    否则 historyLoading 永远停在 true → 下次打开会被"还在加载"挡住 → 历史空白。
+        //    (有更新的请求在飞时不能擦 —— 那会让新请求的转圈消失)
+        if (this._historySeq !== seq && !this._historyPending) {
+          this.setData({ historyLoading: false });
+        }
       }
     },
 
@@ -598,14 +638,21 @@ Component({
     async loadVideo() {
       const group = this.data.group;
       if (!group) return;
-      // ⚠️ 防重复请求(同 loadHistory: 打开弹层时两个观察者可能都触发一次)
-      if (this._videoInFlight) return;
-      this._videoInFlight = true;
-
       const reqId = group.exercise_id;
+
+      // ⚠️ 去重闸门(同 loadHistory): 只有"同一个动作 + 请求还有效"才跳过,
+      //    不能再用全局布尔 —— 那会把换动作/重开时的请求挡掉(内容永远空白)。
+      const pending = this._videoPending;
+      if (pending
+        && pending.seq === this._videoSeq
+        && Number(pending.exerciseId) === Number(reqId)) {
+        return;
+      }
+
       // 请求序号守卫(同 loadHistory: 用自增序号, 不用 exercise_id)
       const seq = (this._videoSeq || 0) + 1;
       this._videoSeq = seq;
+      this._videoPending = { seq, exerciseId: reqId };
       this.setData({ videoLoading: true, videoError: false });
 
       try {
@@ -632,7 +679,11 @@ Component({
         if (this._videoSeq !== seq) return;
         this.setData({ videoLoading: false, videoError: true, videoResolved: true });
       } finally {
-        this._videoInFlight = false;
+        if (this._videoPending && this._videoPending.seq === seq) this._videoPending = null;
+        // ⚠️ 过期回包被丢弃 → 擦掉"加载中"(否则 videoLoading 卡在 true, 下次打开空白)
+        if (this._videoSeq !== seq && !this._videoPending) {
+          this.setData({ videoLoading: false });
+        }
       }
     },
 
