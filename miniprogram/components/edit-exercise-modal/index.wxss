@@ -292,9 +292,14 @@
   gap: 12rpx;
   background: var(--set-item-bg);
   border-radius: 20rpx;
-  /* ⚠️ 2026-12-12 紧凑化: 行内不再有"重量/单位/次数"说明文字,
-     上下 padding 从 20rpx 收到 8rpx, 行间距从 16rpx 收到 12rpx */
-  padding: 8rpx 12rpx;
+  /* ⚠️ 2026-12-12 紧凑化(第二轮): 行高**只留内容高度**。
+     量出来的构成(375px 屏):
+        行高 52px = 上下 padding 4px + 4px + 内容 44px
+     44px 的内容是被**点按热区下限**顶起来的(输入框/±按钮/unit 切换都是 88rpx),
+     这个不能动(iOS 最小可点 44px); 能动的是那 8px 的上下留白 → 全部去掉,
+     行高从 52px 收到 44px, 与行尾的删除按钮同高。
+     行间距(margin-bottom)保留 12rpx: 两张卡片之间要留缝, 否则会连成一片。 */
+  padding: 0 12rpx;
   margin-bottom: 12rpx;
   box-sizing: border-box;
 }
@@ -427,10 +432,16 @@
   color: #000;
 }
 
-/* Delete button —— 与 .col-del 列宽一致(48rpx) */
+/* Delete button —— 圆形 ✕ 按钮
+   ⚠️ 2026-12-12: 从 48rpx(24px) 提到 **88rpx(44px)**, 与行内其它控件同高:
+      ① 行高 = 内容高度, 删掉上下留白后这一行就 44px;
+         删除按钮只有 24px 的话, 行尾还是比行矮一截(用户截图里的那个现象);
+      ② 点按热区顺带从 24px 变成 44px(删除是不可逆操作, 值得一个大热区);
+      ③ 图标本身是 81×81 的 PNG, 放到 44px 依然清晰(用 aspectFit 不变形)。 */
 .delete-btn {
-  width: 48rpx;
-  height: 48rpx;
+  width: 88rpx;
+  height: 88rpx;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;

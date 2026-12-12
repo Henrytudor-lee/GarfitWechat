@@ -221,7 +221,7 @@
         </view>
 
         <!-- Delete -->
-        <image class="delete-btn col-del" src="/images/icons/delete.png" bindtap="deleteSet" data-index="{{index}}"></image>
+        <image class="delete-btn col-del" src="/images/icons/delete.png" mode="aspectFit" bindtap="deleteSet" data-index="{{index}}"></image>
 
       </view>
     </scroll-view>

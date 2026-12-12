@@ -1239,8 +1239,8 @@ ck('.unit-toggle 高度 ≥ 88rpx(和另两个控件同高, 行内才齐)',
   parseFloat(prop(rUnitToggle, 'height')) >= 88, `height=${prop(rUnitToggle, 'height')}`);
 const rowPadding = prop(rList, 'padding');
 const itemPadding = prop(rSetItem, 'padding') || '';
-ck('.set-item 内边距收紧到 8rpx(上下)',
-  /(^|\s)8rpx(\s|$)/.test(itemPadding), `padding=${itemPadding}`);
+ck('.set-item 内边距收紧到 0(上下; 2026-12-12 第二轮: 行高只留内容高度)',
+  /(^|\s)0(\s|$)/.test(itemPadding), `padding=${itemPadding}`);
 ck('.set-item 行间距收紧到 12rpx',
   parseFloat(prop(rSetItem, 'margin-bottom')) <= 12,
   `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
@@ -1340,6 +1340,62 @@ ck('训练历史块 = 15vh(改前 18vh)', Math.abs(foldVh - 15) < 0.01, `${foldV
 ck('演示视频块 = 18vh(改前 20vh)', Math.abs(vidBlockVh - 18) < 0.01, `${vidBlockVh}vh`);
 ck('配置列表 min-height 保底仍是 240rpx(不会被压成 0)',
   parseFloat(prop(rList, 'min-height')) >= 240, `min-height=${prop(rList, 'min-height')}`);
+
+// ───────────────────── 13) 行高收紧(行高 = 内容高度 = 删除按钮高) ─────────────────────
+console.log('\n════ 13) 行高收紧: 行高只留内容高度, 与删除按钮同高, 输入框没被压扁 ════');
+
+const rDel = ruleFor(rules, 'delete-btn');
+const itemPadRaw = prop(rSetItem, 'padding') || '';
+const padParts = itemPadRaw.trim().split(/\s+/);
+const padTop = parseFloat(padParts[0]);
+const padBottom = parseFloat(padParts.length >= 3 ? padParts[2] : padParts[0]);
+const padLR = padParts.length >= 3 ? padParts[1] : (padParts[1] || padParts[0]);
+ck('.set-item 上下 padding = 0(行高只留内容高度, 白占的留白去掉)',
+  padTop === 0 && padBottom === 0, `padding=${itemPadRaw}`);
+ck('.set-item 左右 padding 仍是 12rpx(只去上下, 列不能横移)',
+  /12rpx/.test(padLR), `左右=${padLR}`);
+
+const ctrlHeights = ['field-btn', 'field-input', 'unit-toggle']
+  .map((cls) => ({ cls, h: parseFloat(prop(ruleFor(rules, cls), 'height')) || 0 }));
+const maxCtrl = Math.max(...ctrlHeights.map((c) => c.h));
+const delH = parseFloat(prop(rDel, 'height')) || 0;
+ck('行内三个控件高度一致(输入框/±按钮/单位切换, 参差会错行)',
+  new Set(ctrlHeights.map((c) => c.h)).size === 1,
+  ctrlHeights.map((c) => `${c.cls}=${c.h}rpx`).join(' '));
+ck('行高(= 内容高度)与删除按钮同高(±2rpx)',
+  Math.abs(delH - maxCtrl) <= 2, `删除按钮=${delH}rpx 行内控件=${maxCtrl}rpx`);
+ck('删除按钮不再比行矮一截(与控件同高)',
+  delH === maxCtrl, `删除=${delH}rpx 控件=${maxCtrl}rpx`);
+ck('输入框没被压扁(控件高度 ≥ 88rpx = 44px 点按热区)',
+  maxCtrl >= 88, `最高控件=${maxCtrl}rpx`);
+ck('控件有 44px 高度下限(窄屏 360px 上 88rpx 只有 42px)',
+  ['field-btn', 'field-input', 'unit-toggle']
+    .every((cls) => (prop(ruleFor(rules, cls), 'min-height') || '') === '44px'),
+  ['field-btn', 'field-input', 'unit-toggle']
+    .map((cls) => `${cls}=${prop(ruleFor(rules, cls), 'min-height')}`).join(' '));
+ck('删除按钮热区 ≥ 44px(88rpx + min-height:44px)',
+  delH >= 88 && (prop(rDel, 'min-height') || '') === '44px',
+  `height=${delH}rpx min-height=${prop(rDel, 'min-height')}`);
+ck('删除图标用 aspectFit 渲染(88rpx 的方框里不变形)',
+  /class="delete-btn[^"]*"[^>]*mode="aspectFit"/.test(wxml)
+  || /mode="aspectFit"[^>]*class="delete-btn/.test(wxml));
+ck('行间距保留(两张卡片之间要留缝, 但不超 12rpx)',
+  parseFloat(prop(rSetItem, 'margin-bottom')) <= 12
+  && parseFloat(prop(rSetItem, 'margin-bottom')) >= 8,
+  `margin-bottom=${prop(rSetItem, 'margin-bottom')}`);
+ck('表头列起点不受影响(表头 24rpx = 列表 12rpx + 行 12rpx)',
+  /24rpx/.test(prop(rSetsHeader, 'padding') || '')
+  && /12rpx/.test(prop(rList, 'padding') || ''),
+  `header=${prop(rSetsHeader, 'padding')} / list=${prop(rList, 'padding')}`);
+ck('表头与数据行仍共用同一批列宽 class(对齐没被改坏)',
+  (() => {
+    const h = findByClass(root, 'sets-header');
+    const r = findByClass(root, 'set-item');
+    if (!h || !r) return false;
+    const cols = (node) => node.children.filter((c) => c.tag)
+      .map((c) => classList(c).filter((x) => x.startsWith('col-'))[0] || '');
+    return JSON.stringify(cols(h)) === JSON.stringify(cols(r));
+  })());
 
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);
