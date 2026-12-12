@@ -35,11 +35,11 @@ const EQUIPMENT_LIST = [
   { id: 7,  name: 'Sled machine',    name_zh: '雪橇机',      icon: 'sled_machine.png' },
   { id: 8,  name: 'Smith machine',   name_zh: '史密斯机',   icon: 'smith_machine.png' },
   { id: 9,  name: 'Weighted',        name_zh: '负重',        icon: 'weighted.png' },
-  { id: 10, name: 'Assisted',        name_zh: '辅助',         icon: 'A.png' },
+  { id: 10, name: 'Assisted',        name_zh: '辅助',         icon: 'assisted.png' },
   { id: 11, name: 'Band',            name_zh: '弹力带',       icon: 'band.png' },
   { id: 12, name: 'Battling Rope',   name_zh: '战绳',        icon: 'battling_rope.png' },
   { id: 13, name: 'Bosu ball',       name_zh: 'Bosu球',      icon: 'bosu_ball.png' },
-  { id: 14, name: 'Hammer',          name_zh: '锤式',         icon: 'H.png' },
+  { id: 14, name: 'Hammer',          name_zh: '锤式',         icon: 'hammer.png' },
   { id: 15, name: 'Kettlebell',      name_zh: '壶铃',         icon: 'kettlebell.png' },
   { id: 16, name: 'Medicine Ball',   name_zh: '药球',         icon: 'medicine_ball.png' },
   { id: 17, name: 'Olympic barbell', name_zh: '奥林匹克杠铃',icon: 'barbell.png' },
@@ -49,10 +49,10 @@ const EQUIPMENT_LIST = [
   { id: 21, name: 'Rollball',        name_zh: '滚球',         icon: 'rollball.png' },
   { id: 22, name: 'Rope',            name_zh: '绳索',         icon: 'rope.png' },
   { id: 23, name: 'Stability ball',  name_zh: '稳定球',      icon: 'stability_ball.png' },
-  { id: 24, name: 'Stick',           name_zh: '短棍',         icon: 'ST.png' },
+  { id: 24, name: 'Stick',           name_zh: '短棍',         icon: 'stick.png' },
   { id: 25, name: 'Suspension',      name_zh: '悬吊',         icon: 'suspension.png' },
   { id: 26, name: 'Trap bar',        name_zh: 'Trap bar',     icon: 'trap_bar.png' },
-  { id: 27, name: 'Vibrate Plate',   name_zh: '震动板',      icon: 'VP.png' },
+  { id: 27, name: 'Vibrate Plate',   name_zh: '震动板',      icon: 'vibrate_plate.png' },
   { id: 28, name: 'Wheel roller',    name_zh: '轮滑滚筒',    icon: 'wheel_roller.png' },
 ];
 
@@ -98,12 +98,12 @@ const EQUIP_MAP_ZH = {
 const EQUIP_ICON_MAP = {
   '1': 'barbell.png', '2': 'bodyweight.png', '3': 'cable.png', '4': 'dumbell.png',
   '5': 'ez_barbell.png', '6': 'leverage_machine.png', '7': 'sled_machine.png',
-  '8': 'smith_machine.png', '9': 'weighted.png', '10': 'A.png',
-  '11': 'band.png', '12': 'battling_rope.png', '13': 'bosu_ball.png', '14': 'H.png',
+  '8': 'smith_machine.png', '9': 'weighted.png', '10': 'assisted.png',
+  '11': 'band.png', '12': 'battling_rope.png', '13': 'bosu_ball.png', '14': 'hammer.png',
   '15': 'kettlebell.png', '16': 'medicine_ball.png', '17': 'barbell.png',
   '18': 'power_sled.png', '19': 'resistance_band.png', '20': 'roll.png',
-  '21': 'rollball.png', '22': 'rope.png', '23': 'stability_ball.png', '24': 'ST.png',
-  '25': 'suspension.png', '26': 'trap_bar.png', '27': 'VP.png', '28': 'wheel_roller.png',
+  '21': 'rollball.png', '22': 'rope.png', '23': 'stability_ball.png', '24': 'stick.png',
+  '25': 'suspension.png', '26': 'trap_bar.png', '27': 'vibrate_plate.png', '28': 'wheel_roller.png',
 };
 const BODY_PART_MAP = {
   '1': 'Thighs', '2': 'Chest', '3': 'Hips', '4': 'Back',

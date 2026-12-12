@@ -26,12 +26,12 @@ const EQUIP_MAP_ZH = {
 const EQUIP_ICON_MAP = {
   '1': 'barbell.png', '2': 'bodyweight.png', '3': 'cable.png', '4': 'dumbell.png',
   '5': 'ez_barbell.png', '6': 'leverage_machine.png', '7': 'sled_machine.png',
-  '8': 'smith_machine.png', '9': 'weighted.png', '10': 'A.png',
-  '11': 'band.png', '12': 'battling_rope.png', '13': 'bosu_ball.png', '14': 'H.png',
+  '8': 'smith_machine.png', '9': 'weighted.png', '10': 'assisted.png',
+  '11': 'band.png', '12': 'battling_rope.png', '13': 'bosu_ball.png', '14': 'hammer.png',
   '15': 'kettlebell.png', '16': 'medicine_ball.png', '17': 'barbell.png',
   '18': 'power_sled.png', '19': 'resistance_band.png', '20': 'roll.png',
-  '21': 'rollball.png', '22': 'rope.png', '23': 'stability_ball.png', '24': 'ST.png',
-  '25': 'suspension.png', '26': 'trap_bar.png', '27': 'VP.png', '28': 'wheel_roller.png',
+  '21': 'rollball.png', '22': 'rope.png', '23': 'stability_ball.png', '24': 'stick.png',
+  '25': 'suspension.png', '26': 'trap_bar.png', '27': 'vibrate_plate.png', '28': 'wheel_roller.png',
 };
 
 const BODY_PART_MAP = {
