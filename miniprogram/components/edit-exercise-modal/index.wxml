@@ -128,8 +128,18 @@
                 scroll-view 只有 max-height 时内部滚动不一定生效,
                 普通 view 的 overflow 是标准 CSS, 行为可预期。 -->
         <view wx:if="{{historyGroups.length > 0}}">
+          <!-- ⚠️ 2026-12-12 第四轮: 改成「左日期 / 右 chips」同一行
+               (原来是一行日期标题 + 下面一行 chips, 一天占两行, 纵向很费)
+               结构: .history-day 是 flex 行, 左列 .history-day-date 与
+               右列 .history-day-sets 是**兄弟**(不是上下级) -->
           <view class="history-day" wx:for="{{historyGroups}}" wx:for-item="d" wx:key="date">
-            <view class="history-day-date">{{d.dateText}}</view>
+            <!-- 左列: 日期(最小宽 140rpx, 不换行) + 这一天的封顶提示("还有 N 组")
+                 ⚠️ 日期与右侧 chips 容器是兄弟节点, chips 不在日期里面 -->
+            <view class="history-day-date">
+              <text class="history-date-text">{{d.dateText}}</text>
+              <text wx:if="{{d.moreSets > 0}}" class="history-day-more">{{d.moreText}}</text>
+            </view>
+            <!-- 右列: 这天的动作配置 chips(宽度不够就在这一区内换行) -->
             <view class="history-day-sets">
               <!-- 点击某组 → **新增一条组**(见 index.js 的 addSetFromHistory) -->
               <view class="history-set-chip"
@@ -137,7 +147,6 @@
                     catchtap="addSetFromHistory" data-set="{{s}}"
                     hover-class="history-set-chip-active">{{s.text}}</view>
             </view>
-            <view wx:if="{{d.moreSets > 0}}" class="history-day-more">{{d.moreText}}</view>
           </view>
           <view wx:if="{{historyTruncated}}" class="history-foot">{{historyFootText}}</view>
         </view>

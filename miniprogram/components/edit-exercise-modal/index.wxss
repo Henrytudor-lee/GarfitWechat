@@ -5,9 +5,9 @@
    ──────────────────────────────────────────────────────────────────────
    用户要求: 动作编辑界面**直接全屏**, 从上到下四块 ——
      ① 动作名称行   .modal-header    固定高度, 不滚动
-     ② 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚
+     ② 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
      ③ 训练历史     .fold-history   固定高度, 历史多了在这一块内部滚
-     ④ 演示视频     .fold-video     固定高度, <video> 盖不到底部按钮
+     ④ 动作配置列表 .sets-list      固定高度, 组多了在列表内部滚
    底部 .modal-footer(保存/取消)在四块**之外**, 常驻可见。
 
    ⚠️ 为什么之前"展开历史就把配置区压没了":
@@ -619,23 +619,47 @@
   box-sizing: border-box;
 }
 
-/* 历史分组(样式沿用 add 弹层的 .history-*, 同一套设计语言) */
+/* 历史分组(样式沿用 add 弹层的 .history-*, 同一套设计语言)
+   ⚠️ 2026-12-12 第四轮: 改成「左日期 / 右 chips」**同一行**
+      (原来: 上面一行日期标题, 下面一行 chips → 一天占两行, 纵向很费)
+      .history-day 是 flex 行: 左列日期(最小宽 140rpx, 不被挤窄) + 右列 chips(自适应换行)。 */
 .history-day {
-  margin-bottom: 20rpx;
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
 }
 
 .history-day:last-child {
   margin-bottom: 0;
 }
 
+/* 左列: 日期 + 这一天的封顶提示("还有 N 组")
+   ⚠️ 宽度怎么定的:
+      '2026/12/31' @24rpx 字号实测字形宽 ≈ 120rpx(375px 屏上 60px) →
+      给 min-width 140rpx(70px), 余量 ~10rpx;
+      再用 flex:0 0 auto —— 列宽按内容算, 遇到更宽的字体(不同系统字体宽度不同)
+      会自己撑大, **不会溢出压到右边的 chips**;
+      flex-shrink=0 保证窄屏上也不被挤窄(挤窄了日期会折行/被截)。
+      white-space:nowrap 保证日期永远是一行(折了会把这一行整体撑高)。 */
 .history-day-date {
+  flex: 0 0 auto;
+  min-width: 140rpx;
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.history-date-text {
   font-size: 24rpx;
   font-weight: 700;
   color: #fff;
-  margin-bottom: 10rpx;
 }
 
+/* 右列: chips 区 —— 宽度不够就在**这一区内**换行, 不去挤左边的日期 */
 .history-day-sets {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 10rpx;
@@ -658,15 +682,19 @@
   color: var(--primary-text);
 }
 
-/* 封顶提示: "还有 3 组" / "共 30 天 · 仅显示最近 10 天" —— 不能静默丢弃 */
-.history-day-more,
-.history-foot {
+/* 封顶提示: "还有 3 组" / "共 30 天 · 仅显示最近 10 天" —— 不能静默丢弃
+   ⚠️ "还有 N 组" 跟着左边的日期(它是**这一天**的补充), 不是全局提示;
+      全局那条(.history-foot)仍然在列表最底下、独占一行。 */
+.history-day-more {
   font-size: 20rpx;
   color: #888;
-  margin-top: 10rpx;
+  margin-top: 6rpx;
+  white-space: nowrap;
 }
 
 .history-foot {
+  font-size: 20rpx;
+  color: #888;
   margin-top: 18rpx;
   padding-top: 14rpx;
   border-top: 1rpx solid rgba(255, 255, 255, 0.07);
@@ -867,7 +895,7 @@
 .modal-mask.theme-day .fold-state-error {
   color: #d33;
 }
-.modal-mask.theme-day .history-day-date {
+.modal-mask.theme-day .history-date-text {
   color: #000;
 }
 .modal-mask.theme-day .history-set-chip {

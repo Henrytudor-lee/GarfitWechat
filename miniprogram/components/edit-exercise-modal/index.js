@@ -68,6 +68,34 @@ function getWindowMetrics() {
 }
 
 /**
+ * 历史日期 → '2026/12/31' 斜杠格式(年/月/日, 月日补零到两位)
+ *
+ * ⚠️ 为什么不在 utils/exercise-history.js 里改 formatHistoryDate:
+ *    那个工具是**共享**的 —— add 弹层(新增动作)也在用它, 历史详情页 / 统计页
+ *    也各有一份自己的日期显示。用户只要求改**编辑弹层**的训练历史区,
+ *    所以这里在组件内单独覆盖 dateText, 共享工具一个字不动
+ *    → 别的页面的日期显示不会被波及。
+ *
+ * ⚠️ 排序/分组不受影响:
+ *    分组键与 wx:key 用的仍然是原始的 'YYYY-MM-DD' 字段(date),
+ *    这里只换**展示文案**(dateText); 且前端本来就不排序
+ *    (沿用后端返回的日期顺序), 所以格式变了也不会打乱先后。
+ *
+ * ⚠️ 不经过 new Date(): 那个字符串会被解析成 UTC 零点, 在 UTC-8 的机器上
+ *    getDate() 拿到的是 1 号 → 日期整体前移一天。一律按字符串切片。
+ *
+ * @param {string} dateStr 例如 '2026-12-31'(也兼容 '2026-1-5')
+ * @returns {string} '2026/12/31'; 认不出来就原样返回(不吞数据)
+ */
+function formatSlashDate(dateStr) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(dateStr || ''));
+  if (!m) return String(dateStr || '');
+  const mo = String(parseInt(m[2], 10)).padStart(2, '0');
+  const d = String(parseInt(m[3], 10)).padStart(2, '0');
+  return `${m[1]}/${mo}/${d}`;
+}
+
+/**
  * 取微信胶囊按钮的位置
  *
  * ⚠️ 页面是 navigationStyle: custom —— 胶囊按钮**浮在页面内容之上**,
@@ -424,7 +452,10 @@ Component({
 
         const data = (res && res.result && res.result.data) || {};
         const t = this.data.t || {};
-        const groups = buildHistoryGroups(data, { isZh: this.data.locale === 'zh', t });
+        // ⚠️ 展示文案换成斜杠日期('2026/12/31'), 但**原始 date 字段保持 'YYYY-MM-DD'**:
+        //    分组键 / wx:key / 先后顺序都靠它, 只换 dateText 不动 date。
+        const groups = buildHistoryGroups(data, { isZh: this.data.locale === 'zh', t })
+          .map((g) => ({ ...g, dateText: formatSlashDate(g.date) || g.dateText }));
 
         this.setData({
           historyLoading: false,

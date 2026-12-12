@@ -1550,5 +1550,184 @@ ck('表头行高没被编号列头/按钮撑高(<= 行高)',
     + (parseFloat(prop(ruleFor(rules, 'sets-header'), 'padding-bottom')) || 0)
     + (parseFloat(prop(ruleFor(rules, 'sets-header-cell'), 'font-size')) || 0) * 1.2).toFixed(1)}rpx 行高=${maxCtrl}rpx`);
 
+// ───────────────────── 15) 训练历史区: 斜杠日期 + 左日期/右 chips ─────────────────────
+console.log('\n════ 15) 训练历史区: 斜杠日期 + 左日期/右 chips 同行 ════');
+
+/**
+ * 取出 JS 源码里的某个**顶层函数**并求值(拿到真函数, 跑真断言)
+ * ⚠️ 为什么不用正则硬抠结果: 日期格式要验的是"输出对不对",
+ *    直接把函数拿出来 eval 一次最硬 —— 断言跑的是真实实现, 不是文字。
+ */
+function topLevelFn(src, name) {
+  const re = new RegExp('function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const m = re.exec(src);
+  if (!m) return null;
+  let i = m.index + m[0].length - 1;
+  let depth = 0;
+  let quote = null;
+  for (; i < src.length; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '/' && src[i + 1] === '/') {
+      const nl = src.indexOf('\n', i);
+      i = nl < 0 ? src.length : nl;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        const code = src.slice(m.index, i + 1);
+        try { return eval('(' + code + ')'); } catch (e) { return null; }
+      }
+    }
+  }
+  return null;
+}
+
+/** ancestor 的子树里有没有 node */
+function containsNode(ancestor, node) {
+  if (!ancestor || !node) return false;
+  let found = false;
+  (function walk(n) {
+    for (const c of n.children) {
+      if (!c.tag) continue;
+      if (c === node) { found = true; return; }
+      walk(c);
+    }
+  })(ancestor);
+  return found;
+}
+
+// ① 日期文案: 斜杠格式 + 月日补零
+const slashFn = topLevelFn(wjs, 'formatSlashDate');
+ck('组件里有 formatSlashDate(斜杠日期格式化函数)', !!slashFn);
+ck("'2026-12-31' → '2026/12/31'",
+  !!slashFn && slashFn('2026-12-31') === '2026/12/31',
+  slashFn ? slashFn('2026-12-31') : '没找到函数');
+ck("月份补零到两位: '2026-01-05' → '2026/01/05'",
+  !!slashFn && slashFn('2026-01-05') === '2026/01/05',
+  slashFn ? slashFn('2026-01-05') : '没找到函数');
+ck("日期补零到两位: '2026-09-05' → '2026/09/05'",
+  !!slashFn && slashFn('2026-09-05') === '2026/09/05',
+  slashFn ? slashFn('2026-09-05') : '没找到函数');
+ck("后端给的是不补零的日期也补齐: '2026-1-5' → '2026/01/05'",
+  !!slashFn && slashFn('2026-1-5') === '2026/01/05',
+  slashFn ? slashFn('2026-1-5') : '没找到函数');
+ck('认不出来的日期原样返回(不吞数据、不留空白)',
+  !!slashFn && slashFn('2026/12/31') === '2026/12/31' && slashFn('') === '',
+  slashFn ? `${slashFn('2026/12/31')}|${slashFn('')}` : '没找到函数');
+
+// ② 只改展示文案, 排序/分组依据(原始 date)不动
+const loadHistBody = methodDefBody(wjs, 'loadHistory');
+ck('loadHistory 用 formatSlashDate 覆盖 dateText', /formatSlashDate\(/.test(loadHistBody));
+ck('覆盖时保留原始 date 字段(分组键 / wx:key 不变)',
+  /\.\.\.g/.test(loadHistBody) && /dateText:\s*formatSlashDate\(g\.date\)/.test(loadHistBody)
+  && !/date:\s*formatSlashDate/.test(loadHistBody));
+ck('前端不重排日期(顺序沿用后端返回, 改格式不影响先后)',
+  !/\.sort\s*\(/.test(loadHistBody) && !/\.reverse\s*\(/.test(loadHistBody));
+ck('分组/去重仍按原始 date 字段(wx:key 不变)',
+  /wx:key="date"/.test(wxml));
+ck('共享的 formatHistoryDate 没被改(add 弹层 / 其它页面的日期显示不受影响)',
+  hist.formatHistoryDate('2026-12-31', true) === '2026年12月31日'
+  && hist.formatHistoryDate('2026-12-31', false) === 'Dec 31, 2026',
+  `${hist.formatHistoryDate('2026-12-31', true)} | ${hist.formatHistoryDate('2026-12-31', false)}`);
+
+// ③ 结构: 日期与 chips 同一行, 且是**兄弟**(不是上下级)
+const dayNode = findByClass(root, 'history-day');
+ck('历史每一天是一个 .history-day 节点', !!dayNode);
+const dayCells = (dayNode ? dayNode.children : []).filter((c) => c.tag);
+const dateCell = dayCells.find((c) => hasClass(c, 'history-day-date'));
+const setsCell = dayCells.find((c) => hasClass(c, 'history-day-sets'));
+ck('日期格与 chips 格都是 .history-day 的**直接子节点**(兄弟关系)',
+  !!dateCell && !!setsCell,
+  `date=${dateCell ? 'yes' : 'no'} sets=${setsCell ? 'yes' : 'no'}`);
+ck('chips 容器不在日期节点里面(不是上下级)',
+  !!dateCell && !!setsCell && !containsNode(dateCell, setsCell));
+ck('日期节点不在 chips 容器里面(不是上下级)',
+  !!dateCell && !!setsCell && !containsNode(setsCell, dateCell));
+ck('日期文字节点带 class history-date-text',
+  !!findByClass(root, 'history-date-text'));
+ck('日期文字渲染的是 d.dateText',
+  (() => {
+    const dt = findByClass(root, 'history-date-text');
+    return !!dt && /\{\{d\.dateText\}\}/.test(textOf(dt));
+  })());
+
+// ④ 布局: 日期列固定宽不换行, chips 区可换行
+const rDay = ruleFor(rules, 'history-day');
+const rDayDate = ruleFor(rules, 'history-day-date');
+const rDaySets = ruleFor(rules, 'history-day-sets');
+ck('.history-day 是 flex 行(日期与 chips 同一行)',
+  /flex/.test(prop(rDay, 'display') || ''), `display=${prop(rDay, 'display')}`);
+ck('.history-day-sets 是 flex + wrap(chips 多了在右侧区内换行)',
+  /flex/.test(prop(rDaySets, 'display') || '') && /wrap/.test(prop(rDaySets, 'flex-wrap') || ''),
+  `display=${prop(rDaySets, 'display')} wrap=${prop(rDaySets, 'flex-wrap')}`);
+ck('chips 区占剩余宽度(flex:1 1 auto + min-width:0)',
+  /^1 1 auto$/.test((prop(rDaySets, 'flex') || '').trim())
+  && (prop(rDaySets, 'min-width') || '') === '0',
+  `flex=${prop(rDaySets, 'flex')} min-width=${prop(rDaySets, 'min-width')}`);
+ck('日期列不换行 / 不被压缩(min-width >= 130rpx 且 flex-shrink=0)',
+  parseFloat(prop(rDayDate, 'min-width') || '0') >= 130
+  && /^0 0 (auto|[0-9]+rpx)$/.test((prop(rDayDate, 'flex') || '').trim())
+  && /nowrap/.test(prop(rDayDate, 'white-space') || ''),
+  `flex=${prop(rDayDate, 'flex')} min-width=${prop(rDayDate, 'min-width')} white-space=${prop(rDayDate, 'white-space')}`);
+
+// ⑤ 封顶提示(逻辑与文案都不能丢)
+const moreNode = findByClass(root, 'history-day-more');
+ck('每天的封顶提示("还有 N 组")还在', !!moreNode
+  && /d\.moreSets\s*>\s*0/.test((moreNode.attrs['wx:if'] || '')));
+ck('封顶提示渲染 moreText(文案仍由 locale key 生成)',
+  !!moreNode && /\{\{d\.moreText\}\}/.test(textOf(moreNode)));
+ck('封顶提示跟着左边的日期(同在日期列里)',
+  !!moreNode && !!dateCell && containsNode(dateCell, moreNode));
+const footNode = findByClass(root, 'history-foot');
+ck('全局封顶提示("共 N 天 · 仅显示最近 10 天")还在',
+  !!footNode && /historyTruncated/.test(footNode.attrs['wx:if'] || '')
+  && /\{\{historyFootText\}\}/.test(textOf(footNode)));
+ck('封顶文案仍走既有 locale key(EXERCISE_HISTORY_MORE_SETS / _DAYS)',
+  (() => {
+    const g = hist.buildHistoryGroups(
+      { dates: [{ date: '2026-12-31', sets: [{ weight: 10, reps: 5 }], total_sets: 9 }] },
+      { isZh: true, t: zh }
+    );
+    return g[0].moreSets === 8 && g[0].moreText === '还有 8 组';
+  })(),
+  (() => {
+    const g = hist.buildHistoryGroups(
+      { dates: [{ date: '2026-12-31', sets: [{ weight: 10, reps: 5 }], total_sets: 9 }] },
+      { isZh: true, t: zh }
+    );
+    return g[0].moreText;
+  })());
+ck('封顶统计仍由 buildHistoryFootText 生成',
+  hist.buildHistoryFootText({ total_days: 30, truncated: true, shown_days: 10 }, zh) === '共 30 天 · 仅显示最近 10 天',
+  hist.buildHistoryFootText({ total_days: 30, truncated: true, shown_days: 10 }, zh));
+
+// ⑥ 点 chips 仍然 = 新增一组(不覆盖原组)
+const chipNode = findByClass(root, 'history-set-chip');
+ck('chip 仍然 catchtap=addSetFromHistory', !!chipNode && chipNode.attrs.catchtap === 'addSetFromHistory',
+  chipNode ? chipNode.attrs.catchtap : '没找到');
+ck('chip 仍然带 data-set 载荷(带原始数值, 不从文案反解)',
+  !!chipNode && /\{\{s\}\}/.test(chipNode.attrs['data-set'] || ''));
+ck('chip 仍然有 hover 态', !!chipNode && !!chipNode.attrs['hover-class'],
+  chipNode ? chipNode.attrs['hover-class'] : '没找到');
+const addHistBody15 = methodDefBody(wjs, 'addSetFromHistory');
+ck('点 chip = 新增一条组(插在末尾, 不写已有 set)',
+  /buildNewSetFromHistory/.test(addHistBody15)
+  && /\[\.\.\.this\.data\.sets\]/.test(addHistBody15)
+  && /sets\.push\(created\)/.test(addHistBody15)
+  && !/sets\[\s*\w+\s*\]\s*=/.test(addHistBody15));
+
 console.log(`\n════ 结果: ✅ ${pass} 通过 / ❌ ${fail} 失败 ════\n`);
 process.exit(fail === 0 ? 0 : 1);
