@@ -78,6 +78,18 @@ Component({
         0
       );
       this.setData({ totalSets: total });
+      // ⚠️ 卡路里 v3-met(2026-12-12): 老 session 的 sessions.calories 落库值可能是 0
+      //    —— 那时候自重动作算不出卡路里, 整场存的就是 0。
+      //    现在下面每个动作按新算法算出来是非 0, 顶部还显示 0 → 同一个弹层里两个数字自相矛盾。
+      //    落库值缺失(0)时用前端算出来的合计顶上, 与 workout-summary-modal 同一个口径
+      //    (历史落库值本身不重算 —— 用户已拍板"历史数据不回算")。
+      if (!this.data._calories) {
+        const computed = (list || []).reduce(
+          (acc, ex) => acc + (Number(ex.totalCalories) || 0),
+          0
+        );
+        if (computed > 0) this.setData({ _calories: computed });
+      }
     },
   },
 
@@ -161,6 +173,13 @@ Component({
               // 计量方式 —— 卡路里按这个分档算(见 utils/calories.js)
               countMode: ex.count_mode || 'weight_reps',
               volumeKg: rowVolumeKg(ex),
+              // 卡路里 v3-met: 动作库的 MET 与单次动作耗时。
+              // 来源: exercise.list 把 exercises_library 的 met / sec_per_rep JOIN 出来了
+              //       (字段名就是库里的列名, 所以是下划线)。
+              // ⚠️ 迁移没执行时这两列不存在 → 后端返回 NULL → 这里传 null
+              //    → 算法走兜底档(MET 5.0 / 3 秒/次), 结果非 0 且不报错。
+              met: ex.met != null ? Number(ex.met) : null,
+              sec_per_rep: ex.sec_per_rep != null ? Number(ex.sec_per_rep) : null,
             });
           }
         }

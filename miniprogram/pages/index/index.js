@@ -380,6 +380,16 @@ Page({
             // 计量方式 —— 卡路里按这个分档算(见 utils/calories.js)
             countMode: ex.count_mode || 'weight_reps',
             volumeKg: rowVolumeKg(ex),
+            // 卡路里 v3-met: 动作库的 MET 与单次动作耗时。
+            // 来源: exercise.list 把 exercises_library 的 met / sec_per_rep JOIN 出来了
+            //       (字段名就是库里的列名, 所以是下划线)。
+            // ⚠️ 迁移(docs/db_migration_exercises_met_20261212.sql)没执行时, 这两列不存在
+            //    → 后端探测不到, 返回 NULL → 这里传 null → 算法自动走兜底档
+            //    (MET 5.0 / 3 秒/次), 结果照样非 0, 不报错。
+            // 带过来是为了: 训练中的实时卡路里与训练结束时后端落库的值**用同一个 MET**,
+            // 否则回填完会出现"结束瞬间数字跳一次"。
+            met: ex.met != null ? Number(ex.met) : null,
+            sec_per_rep: ex.sec_per_rep != null ? Number(ex.sec_per_rep) : null,
           });
           map[ex.exercise_id].totalVolume += vol;
         }
