@@ -355,8 +355,13 @@ Component({
       const openid = app.globalData.openid || '';
 
       // 只传非空字段，purpose 为 0 时不传
+      //
+      // ⚠️ payload 里**不要**再放 `action`:
+      //    utils/api.js 的请求体是 `{ action, ...data }` —— 内层 action 会覆盖
+      //    RPC 路由键。这里两者刚好同名同值, 属于"碰巧能用"的脆弱写法:
+      //    一旦有人把路由名改了就会静默打到别的接口去。路由键单独放常量里。
+      const ACTION = 'profile.updateFull';
       const payload = {
-        action: 'profile.updateFull',
         openid,
       };
       if (name) payload.name = name;
@@ -368,7 +373,7 @@ Component({
       if (this.data.height) payload.height = this.data.height;
       if (this.data.weight) payload.weight = this.data.weight;
 
-      api.callCloud(payload.action, payload).then((res) => {
+      api.callCloud(ACTION, payload).then((res) => {
         if (res.result && res.result.success) {
           wx.showToast({
             title: this.data.confirmText + ' ✓',

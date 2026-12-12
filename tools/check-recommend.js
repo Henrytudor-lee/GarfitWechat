@@ -35,7 +35,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const BACKEND = '/Volumes/world/program/gfit-backend';
+// 后端仓库路径 —— 可用 GFIT_BACKEND_DIR 覆盖(在 worktree 里跑后端改动时用)
+const BACKEND = process.env.GFIT_BACKEND_DIR || '/Volumes/world/program/gfit-backend';
 const MINIPROGRAM = path.join(ROOT, 'miniprogram');
 const DOCS = path.join(ROOT, 'docs');
 
@@ -611,6 +612,181 @@ if (!db) {
 }
 
 // ══════════════════════════════════════════════════════════════════
+// J. 业务子动作字段(op) —— 线上 P0 回归防线
+//    P0: 首页推荐条上「不感兴趣」(recommend.feedback) 与「屏蔽部位」
+//        (recommend.profile) 点了必然 400「缺少 action 字段」。
+//        根因: utils/api.js 请求体 `{ action, ...data }` —— 内层 action 覆盖了
+//             RPC 路由键; 后端剥掉 action 后读不到业务子动作。
+//    契约: 业务子动作走 `op`(与路由键不冲突), 后端兼容旧的 `action`。
+// ══════════════════════════════════════════════════════════════════
+section('J. 业务子动作走 op, 不再覆盖 RPC 路由键(线上 P0 回归)');
+{
+  // ── J0. 全局 RPC 机制不能动 ──
+  const apiSrc = fs.readFileSync(path.join(MINIPROGRAM, 'utils/api.js'), 'utf8');
+  assert(/data:\s*\{\s*action,\s*\.\.\.data\s*\}/.test(apiSrc),
+    'api.js 仍是 { action, ...data }(全局 RPC 路由机制原样保留)');
+  assert(!/data:\s*\{\s*\.\.\.data\s*,\s*action\s*\}/.test(apiSrc),
+    'api.js 没有被改成 {...data, action}(那样会一次性打挂所有接口)');
+
+  // ── J1. utils/recommend.js 三处调用 ──
+  const recSrc = fs.readFileSync(path.join(MINIPROGRAM, 'utils/recommend.js'), 'utf8');
+  const recCode = stripComments(recSrc);
+  assert(/function sendFeedback\(exerciseId,\s*op,\s*source\)/.test(recSrc),
+    'sendFeedback 的形参由 action 改成 op');
+  assert(/api\.call\('recommend\.feedback',\s*\{[^}]*\bop:\s*op\b/.test(recCode),
+    'recommend.feedback 用 op 传业务子动作');
+  assert(/api\.call\('recommend\.profile',\s*\{\s*op:\s*'get'\s*\}\)/.test(recCode),
+    "recommend.profile 的 get 用 op:'get'");
+  assert(/api\.call\('recommend\.profile',\s*\{[^}]*\bop:\s*block\s*\?\s*'block'\s*:\s*'unblock'/.test(recCode),
+    "recommend.profile 的 block/unblock 用 op");
+  assert(!/[{,]\s*action\s*:/.test(recCode),
+    'utils/recommend.js 里已经没有内层 action 键(不会再覆盖路由键)');
+
+  // ── J2. 实跑: 抓真实请求体 ──
+  //   wx.request 被换成探针, 记录 api.js 真正发出去的 body。
+  const sent = [];
+  global.wx = {
+    getStorageSync: () => '',
+    setStorageSync: () => {},
+    removeStorageSync: () => {},
+    showToast: () => {},
+    request: (opts) => {
+      sent.push({ url: opts.url, method: opts.method, data: opts.data });
+      if (opts.success) opts.success({ statusCode: 200, data: { success: true } });
+    },
+  };
+  global.Component = () => {};
+  global.Page = () => {};
+
+  // ── J2a. 推荐条(components/recommend-strip)点「不感兴趣」──
+  let stripOpts = null;
+  global.Component = (opts) => { stripOpts = opts; };
+  const stripPath = path.join(MINIPROGRAM, 'components/recommend-strip/index.js');
+  delete require.cache[require.resolve(stripPath)];
+  require(stripPath);
+  {
+    assert(!!stripOpts && !!stripOpts.methods && typeof stripOpts.methods.onDismiss === 'function',
+      'recommend-strip 的 onDismiss 方法可加载');
+    const mockThis = {
+      data: { list: [{ id: 1 }], detailItem: null, t: {} },
+      setData: () => {},
+      triggerEvent: () => {},
+    };
+    sent.length = 0;
+    await stripOpts.methods.onDismiss.call(mockThis, { detail: { item: { id: 777 } } });
+    const body = pickByRoute(sent, 'recommend.feedback');
+    assert(sent.length === 1, '推荐条: 点了「不感兴趣」发出 1 个请求', `实际 ${sent.length}`);
+    assert(!!body,
+      '推荐条: 请求体里找得到路由键 action=recommend.feedback(没被业务子动作冲掉)',
+      `实际发出去的 action=${JSON.stringify((sent[0] || {}).data)}`);
+    assert(body.op === 'dismiss',
+      '推荐条: 业务子动作走 op=dismiss', `实际 ${JSON.stringify(body.op)}`);
+    assert(body.exercise_id === 777, '推荐条: exercise_id 正确传递', `实际 ${JSON.stringify(body.exercise_id)}`);
+    assert(body.source === 'home', '推荐条: source 正确传递', `实际 ${JSON.stringify(body.source)}`);
+  }
+
+  // ── J2b. 推荐页(pages/recommend): 不感兴趣 + 屏蔽/取消屏蔽部位 ──
+  let pageOpts = null;
+  global.Page = (opts) => { pageOpts = opts; };
+  const pagePath = path.join(MINIPROGRAM, 'pages/recommend/index.js');
+  delete require.cache[require.resolve(pagePath)];
+  require(pagePath);
+  {
+    assert(!!pageOpts && !!pageOpts.onDismiss && !!pageOpts.onToggleBlock,
+      '推荐页的 onDismiss / onToggleBlock 方法可加载');
+    const mockThis = Object.assign({}, pageOpts, {
+      data: { list: [{ id: 5, partId: '1' }], partChips: [], t: {} },
+      setData: () => {},
+      triggerEvent: () => {},
+      _blocked: [],
+    });
+
+    sent.length = 0;
+    await mockThis.onDismiss.call(mockThis, { detail: { item: { id: 555 } } });
+    let body = pickByRoute(sent, 'recommend.feedback');
+    assert(sent.length === 1, '推荐页: 点了「不感兴趣」发出 1 个请求', `实际 ${sent.length}`);
+    assert(!!body,
+      '推荐页: 请求体里找得到路由键 action=recommend.feedback(没被业务子动作冲掉)',
+      `实际发出去的 action=${JSON.stringify((sent[0] || {}).data)}`);
+    assert(body.op === 'dismiss', '推荐页: 业务子动作走 op=dismiss', `实际 ${JSON.stringify(body.op)}`);
+    assert(body.source === 'recommend_page', '推荐页: source 正确传递', `实际 ${JSON.stringify(body.source)}`);
+
+    // 屏蔽部位(屏蔽后页面会顺带刷新一次推荐列表 → 会多发一个 recommend.forYou)
+    mockThis.data.partChips = [{ id: '1', label: '胸', blocked: false }];
+    mockThis._blocked = [];
+    sent.length = 0;
+    await mockThis.onToggleBlock.call(mockThis, { currentTarget: { dataset: { id: '1' } } });
+    body = pickByRoute(sent, 'recommend.profile');
+    assert(!!body,
+      '推荐页: 请求体里找得到路由键 action=recommend.profile(没被业务子动作冲掉)',
+      `实际发出去的=${JSON.stringify(sent.map((r) => r.data))}`);
+    assert(body.op === 'block', '推荐页: 屏蔽走 op=block', `实际 ${JSON.stringify(body.op)}`);
+    assert(body.part_id === '1', '推荐页: part_id 正确传递', `实际 ${JSON.stringify(body.part_id)}`);
+
+    // 再点一次 = 取消屏蔽
+    mockThis.data.partChips = [{ id: '1', label: '胸', blocked: true }];
+    mockThis._blocked = ['1'];
+    sent.length = 0;
+    await mockThis.onToggleBlock.call(mockThis, { currentTarget: { dataset: { id: '1' } } });
+    body = pickByRoute(sent, 'recommend.profile');
+    assert(!!body, '推荐页: 取消屏蔽的请求路由键 action 仍是 recommend.profile');
+    assert(body.op === 'unblock', '推荐页: 取消屏蔽走 op=unblock', `实际 ${JSON.stringify(body.op)}`);
+  }
+
+  // ── J3. 全仓扫描: 没有任何 api.call* 调用点再带内层 action ──
+  {
+    const hazards = scanInnerActionCallSites(path.join(MINIPROGRAM));
+    assert(hazards.length === 0,
+      `全仓扫描 ${scannedFileCount} 个小程序 js: 没有 api.call*/callCloud 带内层 action`,
+      hazards.length ? hazards.join(' | ') : '');
+  }
+
+  // ── J4. 后端契约: op 与旧 action 两种写法都要能解析 ──
+  {
+    const svcSrc = fs.readFileSync(
+      path.join(BACKEND, 'src/modules/recommend/recommend.service.ts'), 'utf8');
+    assert(/OP_FIELD\s*=\s*'op'/.test(svcSrc), '后端定义了不冲突的子动作字段名 op');
+    assert(/payload\?\.\[OP_FIELD\]/.test(svcSrc), '后端优先读 payload.op');
+    assert(/payload\?\.action/.test(svcSrc), '后端兼容旧的 payload.action');
+
+    // 真跑一遍 service(替掉仓储层, 不连库)
+    const writes = [];
+    const fakeRepo = {
+      serverToday: async () => '2026-12-12',
+      loadUserContext: async () => ({
+        userId: 1, purpose: 1, sessionCount: 3, distinctParts: 2,
+        favorIds: new Set(), likedIds: new Set(), perEx: new Map(), partLast: new Map(),
+        dismissed: new Set(), addedRecently: new Set(), blockedParts: new Set(), today: '2026-12-12',
+      }),
+      insertFeedback: async (uid, exId, act, src) => { writes.push({ kind: 'feedback', act, src }); return true; },
+      getProfile: async () => null,
+      saveProfile: async (uid, blocked, pref) => { writes.push({ kind: 'profile', blocked, pref }); return true; },
+    };
+    const svc = new RecommendService(fakeRepo);
+
+    const rOp = await svc.feedback('__t__', { exercise_id: 1, op: 'dismiss' });
+    assert(rOp.success === true && rOp.op === 'dismiss' && writes[0].act === 'dismiss',
+      '后端: op=dismiss 解析成功并写入', JSON.stringify(rOp));
+    const rOld = await svc.feedback('__t__', { exercise_id: 1, action: 'dismiss' });
+    assert(rOld.success === true && rOld.op === 'dismiss' && writes[1].act === 'dismiss',
+      '后端: 旧写法 action=dismiss 也解析成功(兼容窗口)', JSON.stringify(rOld));
+
+    const pOp = await svc.profile('__t__', { op: 'block', part_id: '1' });
+    assert(pOp.success === true && pOp.blocked_parts.indexOf('1') >= 0,
+      '后端: op=block 写入屏蔽部位', JSON.stringify(pOp));
+    const pOld = await svc.profile('__t__', { action: 'unblock', part_id: '1' });
+    assert(pOld.success === true && pOld.blocked_parts.indexOf('1') < 0,
+      '后端: 旧写法 action=unblock 也能解析', JSON.stringify(pOld));
+
+    let msg = '';
+    try {
+      await svc.feedback('__t__', { exercise_id: 1, op: 'nope' });
+    } catch (e) { msg = String(e && e.message); }
+    assert(/未知/.test(msg), '后端: 未知子动作仍报错(不静默通过)', msg);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════
 // 汇总
 // ══════════════════════════════════════════════════════════════════
 console.log('\n════════ 结果 ════════');
@@ -630,6 +806,86 @@ console.log('  全部通过。\n');
 // ══════════════════════════════════════════════════════════════════
 // 工具
 // ══════════════════════════════════════════════════════════════════
+
+/** 在探针记录里按 RPC 路由键挑出那一条请求的 body(挑不到 → 返回 null) */
+function pickByRoute(sent, routeKey) {
+  const hit = sent.find((r) => r && r.data && r.data.action === routeKey);
+  return hit ? hit.data : null;
+}
+
+/** 去掉注释(只去整行注释与整块注释, 不动代码里的字符串) */
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^[ \t]*\/\/.*$/gm, '');
+}
+
+/** 从 open paren 之后开始, 取出配平的括号内容 */
+function readCallArgs(src, from) {
+  let i = from;
+  let depth = 1;
+  const start = from;
+  while (i < src.length && depth > 0) {
+    const c = src[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    i++;
+  }
+  return src.slice(start, i - 1);
+}
+
+/** 扫描到的小程序 js 文件数(给断言文案用) */
+let scannedFileCount = 0;
+
+/**
+ * 扫描小程序全部 js, 找出"内层 action 覆盖 RPC 路由键"的调用点。
+ *
+ * utils/api.js 的请求体是 `{ action, ...data }` —— 只要 data 里带 action 键,
+ * 路由键就会被冲掉。所以**任何** api.call/api.callCloud 的入参对象里
+ * 都不允许再出现 action 键(内联字面量或变量指向的对象都算)。
+ */
+function scanInnerActionCallSites(root) {
+  const hits = [];
+  const files = [];
+  (function walk(dir) {
+    for (const name of fs.readdirSync(dir)) {
+      if (name === 'miniprogram_npm') continue;
+      const p = path.join(dir, name);
+      const st = fs.statSync(p);
+      if (st.isDirectory()) walk(p);
+      else if (name.endsWith('.js')) files.push(p);
+    }
+  })(root);
+  scannedFileCount = files.length;
+
+  for (const f of files) {
+    const rel = path.relative(root, f);
+    const src = stripComments(fs.readFileSync(f, 'utf8'));
+    const re = /api\.call(?:Cloud)?\s*\(/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const arg = readCallArgs(src, re.lastIndex);
+      if (!arg) continue;
+      // 内联对象字面量里带 action 键
+      if (/(^|[{,])\s*action\s*:/.test(arg)) {
+        hits.push(`${rel} → ${m[0]}(内联对象里有 action 键)`);
+        continue;
+      }
+      // 入参是变量 → 看那个变量的对象字面量里有没有 action 键
+      const idm = arg.match(/,\s*([A-Za-z_$][\w$]*)\s*\)?\s*$/);
+      if (!idm) continue;
+      const ident = idm[1];
+      const dm = src.match(
+        new RegExp('(?:const|let|var)\\s+' + ident + '\\s*=\\s*\\{([\\s\\S]{0,800}?)\\}'),
+      );
+      if (dm && /(^|[{,])\s*action\s*:/.test(dm[1])) {
+        hits.push(`${rel} → ${m[0]}(变量 ${ident} 指向的对象里有 action 键)`);
+      }
+    }
+  }
+  return hits;
+}
+
 function splitCsvLine(line) {
   const out = [];
   let cur = '';

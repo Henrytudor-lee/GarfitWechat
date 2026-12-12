@@ -108,25 +108,32 @@ function fetchRecommend(opts) {
 
 /**
  * 写反馈。
+ *
  * @param {number} exerciseId
- * @param {string} action  dismiss | like | add
+ * @param {string} op      dismiss | like | add  ← **不叫 action**
  * @param {string} source  home | home_sheet | recommend_page
+ *
+ * ⚠️ 业务子动作必须用 `op`, 不能用 `action`:
+ *    utils/api.js 的请求体是 `{ action, ...data }` —— 展开顺序让**内层** action
+ *    覆盖了 RPC 路由键, 于是 'recommend.feedback' 被冲成 'dismiss',
+ *    后端连路由都进不去 → 稳定 400「缺少 action 字段」(线上 P0)。
+ *    `op` 与路由键不冲突, 后端 `payload.op ?? payload.action` 两种写法都认。
  */
-function sendFeedback(exerciseId, action, source) {
+function sendFeedback(exerciseId, op, source) {
   return api.call('recommend.feedback', {
     exercise_id: exerciseId,
-    action: action,
+    op: op,
     source: source || 'home',
   });
 }
 
-/** 读/写用户画像(屏蔽部位) */
+/** 读/写用户画像(屏蔽部位) —— 子动作同样用 op */
 function getProfile() {
-  return api.call('recommend.profile', { action: 'get' });
+  return api.call('recommend.profile', { op: 'get' });
 }
 function blockPart(partId, block) {
   return api.call('recommend.profile', {
-    action: block ? 'block' : 'unblock',
+    op: block ? 'block' : 'unblock',
     part_id: String(partId),
   });
 }
