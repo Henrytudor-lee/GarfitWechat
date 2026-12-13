@@ -187,8 +187,16 @@
  * (用户 2026-12-13:「不要和结束训练一样宽, 结束训练是主按钮、推荐动作是次级按钮」)
  * · flex: 0 0 auto → 宽度 = 文字宽度 + 左右内边距, 不跟主按钮抢空间
  * · white-space: nowrap → 小屏上不折行
+ *
+ * ⚠️ 2026-12-13 P4 修复: 选择器必须带 `.start-row` 前缀!
+ *   `.start-row .start-btn` 的特异性是 (0,2,0), 而原来这里是 `.start-btn-recommend` (0,1,0)
+ *   → 主按钮那条赢, 次级按钮的 `flex: 0 0 auto` 成了**死代码**,
+ *   两个按钮一起 flex:1 平分宽度; 「推荐动作」字号更小但左右内边距更大,
+ *   实测反而比「结束训练」**宽** 8%(262 vs 243 原生 px)。
+ *   改成 `.start-row .start-btn-recommend` → 与主按钮同为 (0,2,0),
+ *   但它在文件里更靠后 → 后者胜出 → flex:0 0 auto 真正生效。
  */
-.start-btn-recommend {
+.start-row .start-btn-recommend {
   flex: 0 0 auto;
   width: auto;
   padding-left: 32rpx;

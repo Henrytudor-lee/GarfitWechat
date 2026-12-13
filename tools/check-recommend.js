@@ -1232,8 +1232,13 @@ section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
     '弹框卡片容器用 flex-wrap(放不下自动换行)');
   assert(/\.rsheet-grid\s*\{[^}]*gap:/.test(sheetWxss),
     '弹框卡片容器有 gap(两列间距)');
-  assert(/\.rsheet-card\s*\{[^}]*flex:\s*1 1 0/.test(sheetWxss),
-    '弹框卡片宽度弹性(flex: 1 1 0 → 一行两张等宽)');
+  // ⚠️ 2026-12-13 P1 修复: 原来是 `flex: 1 1 0` —— basis=0 时 flex 的换行判定
+  //    认为所有卡都放得下 → 12 张全落一行再平分 → 单卡实测 ≈13 CSS px(塌成细柱),
+  //    「加入训练」被压成竖排。basis 必须用百分比, 一行两张由卡片自身宽度决定。
+  assert(!/\.rsheet-card\s*\{[^}]*flex:\s*1\s+1\s+0\b/.test(sheetWxss),
+    '弹框卡片**不能**用 flex: 1 1 0(basis=0 → 换行判定失效 → 塌成一行细柱)');
+  assert(/\.rsheet-card\s*\{[^}]*flex:\s*1\s+1\s+calc\(\s*50%/.test(sheetWxss),
+    '弹框卡片 basis 用百分比 calc(50% - N rpx) → 一行正好两张');
   assert(/\.rsheet-card\s*\{[^}]*min-width:\s*0/.test(sheetWxss),
     '弹框卡片允许收缩(min-width: 0 → 文字不会撑破卡片)');
   assert(/\.rsheet-card\s*\{[^}]*max-width:\s*calc\(50%/.test(sheetWxss),
@@ -1269,9 +1274,15 @@ section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
     '加动作前先把弹框关掉(别盖住加动作弹层)');
 
   // ⑨ 「推荐动作」是次级按钮: 宽度明显窄于「结束训练」
-  assert(/\.start-btn-recommend\s*\{[^}]*flex:\s*0 0 auto/.test(homeWxss),
+  // ⚠️ 2026-12-13 P4 修复: 选择器必须是 `.start-row .start-btn-recommend`。
+  //    原来写成 `.start-btn-recommend`(特异性 0,1,0), 被 `.start-row .start-btn`(0,2,0)
+  //    压住 → flex: 0 0 auto 成了死代码 → 两按钮平分宽度,
+  //    「推荐动作」反而比「结束训练」宽 8%(262 vs 243 原生 px)。
+  assert(/\.start-row\s+\.start-btn-recommend\s*\{[^}]*flex:\s*0 0 auto/.test(homeWxss),
     '「推荐动作」按钮宽度按内容自适应(flex: 0 0 auto, 不跟主按钮等宽)');
-  assert(/\.start-btn-recommend\s*\{[^}]*white-space:\s*nowrap/.test(homeWxss),
+  assert(!/(^|[^.\s])\.start-btn-recommend\s*\{/.test(homeWxss),
+    '没有低优先级的裸 .start-btn-recommend 规则(会被主按钮规则压住)');
+  assert(/\.start-row\s+\.start-btn-recommend\s*\{[^}]*white-space:\s*nowrap/.test(homeWxss),
     '「推荐动作」按钮文字不折行(小屏上不换行)');
   assert(/\.start-row\s+\.start-btn\s*\{[^}]*flex:\s*1 1 auto/.test(homeWxss),
     '「结束训练」占满剩余空间(主按钮)');

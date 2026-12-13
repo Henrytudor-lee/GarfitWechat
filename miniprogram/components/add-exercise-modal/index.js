@@ -305,32 +305,30 @@ Component({
       this.triggerEvent('close');
     },
 
+    // 点击遮罩(弹框外面)→ 关掉整个弹框
+    //
+    // ⚠️ 2026-12-13 P0 回归修复:
+    //   这个 handler 以前挂在 .modal-mask 上, 靠 .modal-sheet 的 catchtap 挡住
+    //   "弹框内点击冒泡到遮罩"。但那层 catchtouchstart 会把 tap 的派发目标
+    //   上提到 .modal-sheet 自己(小程序的 tap 由 touchstart/touchend 推导),
+    //   弹框内所有子元素都收不到 tap → 搜不到动作、选不了动作、加不进训练。
+    //   现在 onMaskTap 挂在**同级的遮罩点击层**(.modal-dismiss)上:
+    //   它在 sheet 之下, 弹框内部的点击根本到不了它, 不需要任何 catch。
     onMaskTap() {
       this.closeModal();
     },
 
-    // 点击弹框内「肌群面板」以外的区域 → 收起面板
+    // 点击肌群面板以外的区域 → 收起面板(只收起面板, 不关弹框)
     //
-    // ⚠️ 为什么要在 modal-sheet 这一层兜:
-    //   modal-sheet 上挂的是 catchtap —— 它会拦住所有子元素的点击向上冒泡,
-    //   以前 catchtap 的处理函数是空的, 于是"面板展开了以后点外面没反应",
-    //   面板一直挂着, 用户不知道要点右上角才能关。
-    //   现在这里改成"收起肌群面板"(只改 selectedMuscleOpen, 不关弹框)。
-    //
-    // ⚠️ 触摸/点击都要接:
-    //   bindtap 只在抬手时触发; 加上 catchtouchstart 后, 手指一落下就收起, 手感更跟手。
-    //   两者都走同一个幂等方法 _collapseMuscleMenu(), 不会重复 setData。
-    //   面板本身(.muscle-sidebar)和「肌群」按钮都 catch 掉了这两个事件,
-    //   所以"点面板不收起""刚点开就被收掉"这两种情况都不会发生。
-    onSheetTap() {
+    // 走的是一块**独立的透明拦截层**(.muscle-backdrop), 它是 .modal-sheet 的子节点:
+    //   · 点它 → 收起面板
+    //   · 点面板本身 → 面板 catchtap 掉事件, 不收起
+    //   · 它在 .modal-sheet 内部 → 不会冒泡到遮罩 → 不会连带关掉整个弹框
+    onMuscleBackdropTap() {
       this._collapseMuscleMenu();
     },
 
-    onSheetTouchStart() {
-      this._collapseMuscleMenu();
-    },
-
-    // 空实现: 只为 catch 住事件, 阻止继续冒泡到 modal-sheet 的"点外部收起"逻辑
+    // 空实现: 只为 catch 住事件, 阻止继续冒泡(肌群面板用它)
     stopTap() {},
 
     _collapseMuscleMenu() {

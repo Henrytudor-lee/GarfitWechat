@@ -47,11 +47,38 @@ Object.keys(PART_ZH).forEach((id) => {
   PART_EN_TO_ZH[PART_EN[id]] = PART_ZH[id];
   PART_ZH_TO_EN[PART_ZH[id]] = PART_EN[id];
 });
+
+/**
+ * 器械 id → 中文名(**本地补齐 + 覆盖**)
+ *
+ * ⚠️ 2026-12-13 用户反馈「器械名兜底文案漏出『器械』二字」:
+ *   maps.js 的 EQUIP_MAP_ZH 里 '6'(Leverage machine) 的中文名就是「器械」——
+ *   「坐姿反飞鸟」这类动作的 equipment_id=6 → 卡上就冒出「器械」,
+ *   一个没有信息量的词(不是"解析不到", 是"解析到了但没信息")。
+ *   这里把能确认的条目补齐:
+ *     '6'  Leverage machine → 固定器械(器械架那类固定器械)
+ *     '13' BOSU ball        → 波速球(原来是中英混写 "Bosu球")
+ *     '26' Trap bar         → 六角杠铃(原来是中英混写 "Trap bar")
+ */
+const EQUIP_ZH_OVERRIDE = {
+  '6': '固定器械',
+  '13': '波速球',
+  '26': '六角杠铃',
+};
+const EQUIP_ZH = Object.assign({}, EQUIP_MAP_ZH, EQUIP_ZH_OVERRIDE);
+const EQUIP_EN = Object.assign({}, EQUIP_MAP);
+
+/**
+ * 没有信息量的器械名 —— 解析到这种词等于没解析出来。
+ * 命中时按"解析不到"处理(不显示该 chip), 绝不让「器械」这种词漏到界面上。
+ */
+const EQUIP_PLACEHOLDER_NAMES = ['器械', 'equipment', 'Equipment'];
+
 const EQUIP_EN_TO_ZH = {};
 const EQUIP_ZH_TO_EN = {};
-Object.keys(EQUIP_MAP).forEach((id) => {
-  const en = EQUIP_MAP[id];
-  const zh = EQUIP_MAP_ZH[id];
+Object.keys(EQUIP_EN).forEach((id) => {
+  const en = EQUIP_EN[id];
+  const zh = EQUIP_ZH[id];
   if (!en || !zh) return;
   EQUIP_EN_TO_ZH[en] = zh;
   EQUIP_ZH_TO_EN[zh] = en;
@@ -100,15 +127,33 @@ function resolvePartLabel(item, isZh) {
   return '';
 }
 
-/** 器械 id → 名称(取第一个原子; 库里 12 条是逗号串) */
+/**
+ * 器械 id → 名称(取第一个原子; 库里 12 条是逗号串)
+ *
+ * ⚠️ 2026-12-13 P5: 解析不到真实名称时**返回空串**, 不再回退到原始 id,
+ *   也不让「器械」这种没有信息量的词漏出去:
+ *   · 原始 id(比如 '29')当名字显示 = 界面上冒出「29」→ 更看不懂
+ *   · 「器械」= 没有信息量的占位词(用户 2026-12-13 反馈)
+ *   → 一律当"没有器械名"处理: buildItem 不 push 这个 chip → 界面上不显示。
+ *
+ * @param {string} equipmentId
+ * @param {boolean} isZh
+ * @returns {string} 器械名; 解析不到时是空串
+ */
 function equipmentName(equipmentId, isZh) {
   const first = String(equipmentId || '').split(',')[0].trim();
   if (!first) return '';
-  const map = isZh ? EQUIP_MAP_ZH : EQUIP_MAP;
-  if (map[first]) return map[first];
-  // 库里存的是英文标签('Cable')而不是 id('3') → 反查中文
-  const rev = isZh ? EQUIP_EN_TO_ZH : EQUIP_ZH_TO_EN;
-  return rev[first] || first;
+  const map = isZh ? EQUIP_ZH : EQUIP_EN;
+  let name = map[first] || '';
+  if (!name) {
+    // 库里存的是英文标签('Cable')而不是 id('3') → 反查中文
+    const rev = isZh ? EQUIP_EN_TO_ZH : EQUIP_ZH_TO_EN;
+    name = rev[first] || '';
+  }
+  if (!name) return '';
+  // 占位词(「器械」之类)等于没解析出来 → 按空处理
+  if (EQUIP_PLACEHOLDER_NAMES.indexOf(name) >= 0) return '';
+  return name;
 }
 
 /** 模板插值(与 utils/exercise-history.js 的 fillTemplate 同口径) */
@@ -210,7 +255,8 @@ function blockPart(partId, block) {
  * ⚠️ 语言口径(2026-12-13 用户反馈「名称/部位/器械跟主题语言不一致」后定稿):
  *   · 动作名  → `name_zh`(中文库, 候选池 6054 条 100% 有值; 缺值时退回英文名, 不编造)
  *   · 部位    → 本地部位字典(全 21 个 id) → 后端 `part_name` → 原始 id
- *   · 器械    → 本地器械字典(全 28 个 id) → 英文标签反查 → 原始值
+ *   · 器械    → 本地器械字典(全 28 个 id, 含 3 条本地补齐) → 英文标签反查
+ *              → **解析不到就是空串**(不显示该 chip; 绝不显示「器械」/原始 id)
  *   三者必须跟 isZh 同源, 否则就是「中文文案 + 英文动作名」的混写。
  *
  * @param {object} item    后端返回的推荐条目
@@ -329,5 +375,8 @@ module.exports = {
   PART_ZH,
   PART_EN,
   PART_EN_TO_ZH,
+  EQUIP_ZH,
+  EQUIP_EN,
+  EQUIP_ZH_OVERRIDE,
   EQUIP_EN_TO_ZH,
 };

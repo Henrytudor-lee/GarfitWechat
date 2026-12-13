@@ -98,8 +98,9 @@
 }
 
 .page.theme-day .filter-text-btn {
-  background: rgba(0, 0, 0, 0.08);
+  background: #ebebeb;
   color: #1a1a1a;
+  border-color: rgba(0, 0, 0, 0.1);
 }
 
 /* ========================
@@ -118,7 +119,7 @@
 }
 
 .page.theme-night .filter-text-btn {
-  background: rgba(255, 255, 255, 0.08);
+  background: #2b2b2b;
   color: #e5e5e5;
 }
 
@@ -170,13 +171,19 @@
   flex-shrink: 0;
 }
 
+/* 筛选按钮(喜爱 / 练过)本体
+   ⚠️ 2026-12-13: 与 components/add-exercise-modal/index.wxss 里的同名按钮
+     **逐条对齐**(背景 / 圆角 / 字号 / 间距 / 选中态全部一样) → 两处渲染完全一致。
+   ⚠️ 底色用**不透明**的固定色: 半透明底色会透出所在容器的底色
+     (库页 rgb(56,56,56) vs 弹框 rgb(43,43,43) —— 这就是之前两处不一致的原因)。 */
 .filter-text-btn {
   flex-shrink: 0;
   min-width: 88rpx;
   height: 48rpx;
   padding: 0 18rpx;
   border-radius: 12rpx;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.1);
+  background: #2b2b2b;
   color: #e5e5e5;
   font-size: 22rpx;
   font-weight: 700;
@@ -189,15 +196,17 @@
   transition: background 0.15s, color 0.15s;
 }
 
-/* 选中态: 和原来图标按钮一致(高亮底色 + 主色文字), 只是形态从图标换成文字 */
+/* 选中态: 高亮底色 + 主色文字(与同界面的 .filter-chip.active 同一套口径)
+   ⚠️ background 必须带 !important:
+     夜间主题规则 `.page.theme-night .filter-text-btn` 的特异性 (0,3,0)
+     高于本规则 (0,2,0) → 不带 !important 会被压掉,
+     结果就是「只变绿字、底色不变」(2026-12-13 P2 修复:
+     模拟器实测两态底色都是 rgb(56,56,56))。 */
 .filter-text-btn.active {
-  background: rgba(204, 242, 0, 0.2);
+  background: rgba(204, 242, 0, 0.4) !important;
   color: var(--primary-text) !important;
+  border-color: var(--primary) !important;
   font-weight: 800;
-}
-
-.page.theme-day .filter-text-btn.active {
-  background: rgba(204, 242, 0, 0.4);
 }
 
 .tap-active {

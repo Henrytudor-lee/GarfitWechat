@@ -97,23 +97,51 @@ console.log('\n════ 5) 两个界面的按钮样式一致 ════');
 const libBtn = baseRule(LIB_WXSS, '.filter-text-btn');
 const modBtn = baseRule(MOD_WXSS, '.filter-text-btn');
 const pick = (src, re) => (src.match(re) || [''])[0];
-['height', 'font-size', 'border-radius', 'min-width'].forEach((prop) => {
-  const a = pick(libBtn, new RegExp(`${prop}:\\s*[^;]+;`));
-  const b = pick(modBtn, new RegExp(`${prop}:\\s*[^;]+;`));
-  ck(`两处 ${prop} 相同`, a && a === b, `库=${a || '无'} 弹框=${b || '无'}`);
-});
+// ⚠️ 2026-12-13 P3: 原来只比 4 个属性 → 底色/内边距/字重各写一套也没人发现
+//   (模拟器实测常态底色 库页 rgb(56,56,56) vs 弹框 rgb(43,43,43))
+['height', 'font-size', 'border-radius', 'min-width', 'background', 'color', 'padding', 'font-weight', 'line-height']
+  .forEach((prop) => {
+    const a = pick(libBtn, new RegExp(`${prop}:\\s*[^;]+;`));
+    const b = pick(modBtn, new RegExp(`${prop}:\\s*[^;]+;`));
+    ck(`两处 ${prop} 相同`, a && a === b, `库=${a || '无'} 弹框=${b || '无'}`);
+  });
+const libActiveBtn = baseRule(LIB_WXSS, '.filter-text-btn.active');
+const modActiveBtn = baseRule(MOD_WXSS, '.filter-text-btn.active');
 ck('两处都有 .filter-text-btn.active 规则',
-  !!baseRule(LIB_WXSS, '.filter-text-btn.active') && !!baseRule(MOD_WXSS, '.filter-text-btn.active'));
+  !!libActiveBtn && !!modActiveBtn);
+['background', 'color', 'border-color'].forEach((prop) => {
+  const a = pick(libActiveBtn, new RegExp(`${prop}:\\s*[^;]+;`));
+  const b = pick(modActiveBtn, new RegExp(`${prop}:\\s*[^;]+;`));
+  ck(`两处选中态 ${prop} 相同`, a && a === b, `库=${a || '无'} 弹框=${b || '无'}`);
+});
+// ⚠️ 2026-12-13 P2: 选中态的 background 必须压得住夜间主题规则
+ck('两处选中态的 background 都带 !important(否则只剩绿字没底色)',
+  /background:[^;]*!important/.test(libActiveBtn) && /background:[^;]*!important/.test(modActiveBtn));
 
-console.log('\n════ 6) 肌群面板: 点外部收起 ════');
-ck('弹框 sheet 挂了 catchtap(点外面收起)', /class="modal-sheet"[^>]*catchtap="onSheetTap"/.test(MOD_WXML));
-ck('弹框 sheet 挂了 catchtouchstart(触摸也生效)', /class="modal-sheet"[^>]*catchtouchstart="onSheetTouchStart"/.test(MOD_WXML));
+console.log('\n════ 6) 肌群面板: 点外部收起(2026-12-13 P0 修复后的结构) ════');
+// ⚠️ 2026-12-13: 原来这里断言的是「.modal-sheet 挂 catchtap + catchtouchstart」,
+//    而那正是 P0 回归的根因 —— 祖先 catch 掉 touchstart 后, tap 的派发目标被上提,
+//    弹框内所有子元素都收不到 tap(模拟器实测: 弹框内全部点不动)。
+//    现在改成「同级的两层」: 遮罩点击层(.modal-dismiss) + 肌群面板拦截层(.muscle-backdrop),
+//    .modal-sheet 上不再挂任何 catchtouchstart / catchtap。
+ck('弹框 sheet 不再挂 catchtouchstart(会吞掉子元素 tap 的元凶)',
+  !/class="modal-sheet"[^>]*catchtouchstart/.test(MOD_WXML));
+ck('弹框 sheet 不再挂 catchtap(改用同级的点击拦截层)',
+  !/class="modal-sheet"[^>]*catchtap/.test(MOD_WXML));
+ck('遮罩点击层(.modal-dismiss)用 bindtap 关闭弹框',
+  /class="modal-dismiss"[^>]*bindtap="onMaskTap"/.test(MOD_WXML));
+ck('.modal-mask 本身不再直接绑 onMaskTap(否则弹框内点击会冒泡关弹框)',
+  !/class="modal-mask"[^>]*bindtap="onMaskTap"/.test(MOD_WXML));
+ck('肌群面板外部有独立拦截层(.muscle-backdrop)',
+  /class="muscle-backdrop"[^>]*bindtap="onMuscleBackdropTap"/.test(MOD_WXML));
 ck('肌群面板自身 catch 掉事件(点面板不收起)',
-  /class="muscle-sidebar"[^>]*catchtap="stopTap"[^>]*catchtouchstart="stopTap"/.test(MOD_WXML));
-ck('「肌群」按钮用 catchtap(刚展开不会被外层收掉)',
+  /class="muscle-sidebar"[^>]*catchtap="stopTap"/.test(MOD_WXML));
+ck('「肌群」按钮用 catchtap(展开/收起)',
   /class="header-btn"[^>]*catchtap="toggleMuscleMenu"/.test(MOD_WXML));
-ck('JS 有 onSheetTap 收起入口', /onSheetTap\(\)\s*\{[^}]*_collapseMuscleMenu\(\)/.test(MOD_WJS));
-ck('JS 有 onSheetTouchStart 收起入口', /onSheetTouchStart\(\)\s*\{[^}]*_collapseMuscleMenu\(\)/.test(MOD_WJS));
+ck('JS 有 onMuscleBackdropTap 收起入口',
+  /onMuscleBackdropTap\(\)\s*\{[^}]*_collapseMuscleMenu\(\)/.test(MOD_WJS));
+ck('JS 不再有 onSheetTouchStart / onSheetTap(容器兜底已删)',
+  !/onSheetTouchStart\s*\(/.test(MOD_WJS) && !/onSheetTap\s*\(/.test(MOD_WJS));
 ck('JS 有 stopTap 空实现(只拦事件)', /stopTap\(\)\s*\{\s*\}/.test(MOD_WJS));
 ck('收起逻辑只改 selectedMuscleOpen',
   /_collapseMuscleMenu\(\)\s*\{[^}]*selectedMuscleOpen:\s*false/.test(MOD_WJS));

@@ -1,8 +1,20 @@
 <!--components/add-exercise-modal/index.wxml-->
-<view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}" bindtap="onMaskTap">
-  <!-- catchtouchstart: 点弹框内「肌群面板」以外的区域 → 立刻收起面板
-       (面板本身与肌群按钮都 catch 掉了这两个事件, 不会走到这里) -->
-  <view class="modal-sheet" catchtap="onSheetTap" catchtouchstart="onSheetTouchStart">
+<view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}">
+  <!--
+    遮罩点击层 —— **.modal-sheet 的兄弟节点**(不是祖先)。
+    · 点弹框外面 → 关掉整个弹框
+    · ⚠️ 2026-12-13 P0 回归修复:
+      以前是 `.modal-mask` 直接 bindtap="onMaskTap", 靠 `.modal-sheet` 上的
+      catchtap 挡住"弹框内点击冒泡到遮罩 → 关掉弹框"。
+      但那层 catchtouchstart 是致命的: 小程序的 tap 由 touchstart/touchend 推导,
+      祖先 catch 掉 touchstart 后, tap 的派发目标被上提到 .modal-sheet 自己 →
+      弹框内**所有**子元素(✕/返回/肌群/搜索/筛选/chip/动作卡)再也收不到 tap。
+      现在改成「同级的两层」: 遮罩点击层在 sheet 之下, 两者互不影响,
+      sheet 内不需要挂任何 catchtouchstart / catchtap。
+  -->
+  <view class="modal-dismiss" bindtap="onMaskTap"></view>
+
+  <view class="modal-sheet">
 
     <!-- Drag Handle -->
     <view class="drag-handle"></view>
@@ -11,12 +23,14 @@
     <view class="modal-header">
       <view class="header-left">
         <!-- 面板已展开时左上角是「收起」按钮 -->
-        <view wx:if="{{step === 'pick' && selectedMuscleOpen}}" class="header-btn" catchtap="closeMuscleMenu" catchtouchstart="stopTap">
+        <view wx:if="{{step === 'pick' && selectedMuscleOpen}}" class="header-btn" catchtap="closeMuscleMenu">
           <image class="header-btn-icon" src="{{imgPrefix}}/icons/close_icon_{{theme === 'day' ? 'dark' : 'light'}}.png" mode="aspectFit" />
         </view>
         <block wx:elif="{{step === 'pick'}}">
-          <!-- 肌群按钮: catch 掉 touchstart/tap, 避免"刚展开就被外层收起" -->
-          <view class="header-btn" catchtap="toggleMuscleMenu" catchtouchstart="stopTap">
+          <!-- 肌群按钮: 展开/收起肌群面板
+               ⚠️ 不再挂 catchtouchstart —— 祖先 catch 掉 touchstart 会把 tap 的
+               派发目标上提到自己, 子元素再也收不到 tap(2026-12-13 P0) -->
+          <view class="header-btn" catchtap="toggleMuscleMenu">
             <image class="header-btn-icon" src="{{muscleIcon || (imgPrefix + '/icons/all.png')}}" mode="aspectFit" />
             <text class="header-btn-text">{{muscleLabel}}</text>
           </view>
@@ -43,8 +57,16 @@
     </view>
 
     <!-- Muscle Sidebar -->
-    <!-- 肌群面板: 点面板本身不收起(事件在这里被 catch 掉, 不再冒泡到 modal-sheet) -->
-    <view wx:if="{{selectedMuscleOpen && step === 'pick'}}" class="muscle-sidebar" catchtap="stopTap" catchtouchstart="stopTap">
+    <!--
+      肌群面板展开时的「外部点击拦截层」(2026-12-13 P0 修复):
+      · 盖住面板以外的内容区(位于面板之下) → 点外面 = 收起面板
+      · 它是 .modal-sheet 的**子节点**, 不会冒泡到遮罩 → 不会连带关掉整个弹框
+      · 面板本身 catchtap 掉事件 → 点面板不收起
+    -->
+    <view wx:if="{{selectedMuscleOpen && step === 'pick'}}" class="muscle-backdrop" bindtap="onMuscleBackdropTap"></view>
+
+    <!-- 肌群面板: 点面板本身不收起(事件在这里被 catch 掉) -->
+    <view wx:if="{{selectedMuscleOpen && step === 'pick'}}" class="muscle-sidebar" catchtap="stopTap">
       <view class="muscle-item {{selectedMuscle === 0 ? 'active' : ''}}" bindtap="selectMuscle" data-id="0">{{t.ALL_MUSCLES}}</view>
       <view wx:for="{{muscleListWithName}}" wx:key="id" class="muscle-item {{selectedMuscle === item.id ? 'active' : ''}}" bindtap="selectMuscle" data-id="{{item.id}}">
         <image wx:if="{{item.icon}}" class="muscle-icon" src="{{imgPrefix}}/body-icons/{{item.icon}}" mode="aspectFit" />

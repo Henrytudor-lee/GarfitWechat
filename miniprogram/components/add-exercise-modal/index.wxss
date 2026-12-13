@@ -8,6 +8,21 @@
   z-index: 1000;
 }
 
+/* 遮罩点击层(点弹框外面 → 关掉整个弹框)
+   ⚠️ 必须是 .modal-sheet 的**兄弟节点**:
+     以前把 bindtap="onMaskTap" 挂在 .modal-mask 上, 弹框内任意一次点击都会
+     冒泡到遮罩 → 关掉整个弹框; 只好在 .modal-sheet 上加 catchtap 去挡,
+     而 catchtouchstart 会连带把子元素的 tap 派发目标上提 → 弹框内全点不动
+     (2026-12-13 P0 回归)。改成同级两层后, sheet 内不需要任何 catch。 */
+.modal-dismiss {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+}
+
 .modal-sheet {
   position: absolute;
   bottom: 0;
@@ -19,6 +34,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 必须在遮罩点击层之上 → 弹框内部的点击不会落到遮罩上 */
+  z-index: 2;
 }
 
 /* Drag Handle */
@@ -112,6 +129,19 @@
 }
 
 /* Muscle Sidebar */
+/* 肌群面板展开时的「外部点击拦截层」(2026-12-13 P0 修复)
+   · 盖住面板以外的内容区, 位于面板之下(z-index 低于 .muscle-sidebar)
+   · 点它 → 收起面板; 它在 .modal-sheet 内部 → 不会连带关掉整个弹框
+   · 顶部留出 100rpx(标题栏)→ 标题栏里的按钮始终可点 */
+.muscle-backdrop {
+  position: absolute;
+  top: 100rpx;
+  left: 320rpx;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+}
+
 .muscle-sidebar {
   position: absolute;
   left: 0;
@@ -120,7 +150,8 @@
   width: 320rpx;
   background: rgba(0, 0, 0, 0.95);
   border-right: 1rpx solid rgba(255, 255, 255, 0.1);
-  z-index: 20;
+  /* 必须高于 .muscle-backdrop(60) → 面板永远在拦截层之上, 点面板不会收起 */
+  z-index: 70;
   overflow-y: auto;
 }
 
@@ -202,7 +233,7 @@
 }
 
 /* 搜索框右侧的两个筛选按钮(喜爱 / 练过)
-   ⚠️ 原来是 ♥ / ☑ 两个图标, 用户看不懂 → 改成文字按钮(与动作库页同一套样式) */
+   ⚠️ 原来是 ♥ / ☑ 两个图标, 用户看不懂 → 改成文字按钮 */
 .filter-btns-wrap {
   display: flex;
   gap: 10rpx;
@@ -211,13 +242,19 @@
   padding-left: 12rpx;
 }
 
+/* 按钮本体
+   ⚠️ 2026-12-13: 与 pages/library/index.wxss 里的同名按钮**逐条对齐**
+     (背景 / 圆角 / 字号 / 间距 / 选中态全部一样) → 两个界面渲染完全一致。
+   ⚠️ 底色用**不透明**的固定色: 半透明底色会透出所在容器的底色
+     (库页 rgb(56,56,56) vs 弹框 rgb(43,43,43) —— 这就是之前两处不一致的原因)。 */
 .filter-text-btn {
   flex-shrink: 0;
   min-width: 88rpx;
   height: 48rpx;
   padding: 0 18rpx;
   border-radius: 12rpx;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.1);
+  background: #2b2b2b;
   color: #e5e5e5;
   font-size: 22rpx;
   font-weight: 700;
@@ -230,10 +267,15 @@
   transition: background 0.15s, color 0.15s;
 }
 
-/* 选中态: 和原来图标按钮一致(高亮底色 + 主色文字), 只是形态从图标换成文字 */
+/* 选中态: 高亮底色 + 主色文字(与同界面的 .filter-chip.active 同一套口径)
+   ⚠️ background 必须带 !important:
+     主题规则(.modal-mask.theme-night .filter-text-btn)的特异性 (0,3,0)
+     高于本规则 (0,2,0) → 不带 !important 会被压掉,
+     结果就是「只变绿字、底色不变」(2026-12-13 P2 修复)。 */
 .filter-text-btn.active {
-  background: rgba(204, 242, 0, 0.2);
+  background: rgba(204, 242, 0, 0.4) !important;
   color: var(--primary-text) !important;
+  border-color: var(--primary) !important;
   font-weight: 800;
 }
 
@@ -865,11 +907,9 @@
   color: #999;
 }
 .modal-mask.theme-day .filter-text-btn {
-  background: rgba(0, 0, 0, 0.06);
+  background: #ebebeb;
   color: #1a1a1a;
-}
-.modal-mask.theme-day .filter-text-btn.active {
-  background: rgba(204, 242, 0, 0.4);
+  border-color: rgba(0, 0, 0, 0.1);
 }
 .modal-mask.theme-day .filter-chip {
   background: rgba(0, 0, 0, 0.06);
@@ -984,6 +1024,12 @@
   --primary: #ccf200;
   --primary-text: #ccf200;
   --primary-bg-soft: rgba(204, 242, 0, 0.15);
+}
+
+/* 夜间主题下的筛选按钮(与 pages/library/index.wxss 逐条一致) */
+.modal-mask.theme-night .filter-text-btn {
+  background: #2b2b2b;
+  color: #e5e5e5;
 }
 
 /* Timer section hint (duration 类动作的时长区) */
