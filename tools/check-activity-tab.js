@@ -412,8 +412,14 @@ section('⑥ 首页「达人推荐」区块: 直接内嵌 3 条卡片 + 「去�
   check('首页用同一个共用组件(与活动页一致)',
     (idxJson || '').includes('/components/pro-share-card/index')
     && (read(path.join(MP, 'pages/activity/index.json')) || '').includes('/components/pro-share-card/index'));
-  check('首页渲染头条大卡 + 行卡', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
-    && /<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml));
+  // ── 2026-12-13 用户真机反馈: 训练页三条达人卡片结构尺寸统一 ──
+  //   原来「第一条 lead 大卡 + 后两条 row 行卡」→ 视觉突兀
+  //   现在训练页三条**统一用行卡**; 活动页自己的头条大卡版式不动
+  check('首页三条统一用行卡(不再 lead + row 混排)',
+    !/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
+    && /<pro-share-card[\s\S]{0,300}?variant="row"/.test(idxWxml));
+  check('首页三条走同一个数组(结构尺寸一致)',
+    /wx:for="\{\{proShareList\}\}"/.test(idxWxml) && /proShareList:\s*\[\]/.test(idxJs));
   check('首页取 3 条(数据与活动页同源)',
     /PRO_SHARE_LIMIT\s*=\s*3/.test(idxJs) && idxJs.includes("require('../../utils/pro-shares.js')"));
   check('首页不再有老的「入口卡」(已换成真卡片)', !idxWxml.includes('pro-entry-card'));

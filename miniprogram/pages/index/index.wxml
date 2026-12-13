@@ -18,8 +18,10 @@
         条件不满足 → 纯色背景(静默回退)。
         右上角的「收起统计」只在视频可播放时出现: 收起后只留视频背景,
         点「展开统计」恢复 —— 只影响显示, 不影响计时与统计数值。 -->
-  <view class="timer-card {{statsCollapsed ? 'is-collapsed' : ''}}">
-    <!-- 背景演示视频: 静音 + 自动播放 + 循环 -->
+  <view class="timer-card">
+    <!-- 背景演示视频: 静音 + 自动播放 + 循环 + 无控制条
+         (controls=false → 不出现进度条/播放控件/全屏按钮; 用户 2026-12-13:
+          「背景在播放视频的时候, 就自己循环播放就行了, 不要显示进度条」) -->
     <video
       wx:if="{{bgVideoUrl}}"
       id="bgVideo"
@@ -28,6 +30,7 @@
       autoplay
       muted
       loop
+      controls="{{false}}"
       object-fit="cover"
       show-center-play-btn="{{false}}"
       show-play-btn="{{false}}"
@@ -41,7 +44,9 @@
       {{t.TIMER_COLLAPSE_STATS}}
     </view>
 
-    <view class="timer-content" wx:if="{{!statsCollapsed}}">
+    <!-- 统计文字: 收起时用 visibility 隐藏(不是 wx:if 摘掉)
+         → 文字看不见了, 但**占位高度不变** → 模块高度两态完全一致, 不会塌陷/跳动 -->
+    <view class="timer-content {{statsCollapsed ? 'is-hidden' : ''}}">
       <view class="timer-label">{{t.DURATION}}</view>
       <view class="timer-display">{{elapsedTime}}</view>
       <view class="timer-stats-row">

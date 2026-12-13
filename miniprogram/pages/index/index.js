@@ -189,9 +189,14 @@ Page({
   onHide() {
     // 切后台 / 跳走。回来时数据可能已过期, onShow 据此决定重新拉取
     this._wasHidden = true;
+    // 背景视频: 切走就停播(不让它在后台继续放), 回来再接着播
+    this._pauseBgVideo();
   },
 
   onShow() {
+    // 背景视频: 切走时暂停了, 回来接着播(条件不满足就没有视频, 什么都不做)
+    this._resumeBgVideo();
+
     // Refresh theme and locale from global app state
     const theme = app.getTheme ? app.getTheme() : (app.globalData.theme || 'night');
     const locale = app.globalData.language || 'zh';
@@ -1168,6 +1173,26 @@ Page({
     if (this.data.bgVideoUrl || this.data.statsCollapsed) {
       this.setData({ bgVideoUrl: '', statsCollapsed: false });
     }
+  },
+
+  /** 切走: 暂停背景视频(不让它在后台继续放) */
+  _pauseBgVideo() {
+    if (!this.data.bgVideoUrl) return;
+    try {
+      if (typeof wx.createVideoContext === 'function') {
+        wx.createVideoContext('bgVideo', this).pause();
+      }
+    } catch (e) { /* 视频还没渲染出来时忽略 */ }
+  },
+
+  /** 回来: 接着播 */
+  _resumeBgVideo() {
+    if (!this.data.bgVideoUrl) return;
+    try {
+      if (typeof wx.createVideoContext === 'function') {
+        wx.createVideoContext('bgVideo', this).play();
+      }
+    } catch (e) { /* 视频还没渲染出来时忽略 */ }
   },
 
   /** 收起/展开统计文字(只在背景视频可播放时有意义; 不影响计时与数值) */

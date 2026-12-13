@@ -1305,6 +1305,22 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
   assert(/\bmuted\b/.test(videoTag), '视频是静音的(muted)');
   assert(/\bautoplay\b/.test(videoTag), '视频自动播放(autoplay)');
   assert(/\bloop\b/.test(videoTag), '视频循环播放(loop)');
+  assert(/controls="\{\{false\}\}"/.test(videoTag),
+    '视频关闭了控制条(controls=false → 不出现进度条/播放控件/全屏按钮)');
+  assert(/object-fit="cover"/.test(videoTag), '视频铺满统计模块(object-fit: cover)');
+  assert(/show-center-play-btn="\{\{false\}\}"/.test(videoTag)
+      && /show-play-btn="\{\{false\}\}"/.test(videoTag)
+      && /enable-progress-gesture="\{\{false\}\}"/.test(videoTag),
+    '居中播放键 / 播放键 / 进度条手势全部关掉');
+  // 切走要停播, 回来再续播(不留后台播放)
+  assert(/onHide\(\)\s*\{[\s\S]{0,300}?_pauseBgVideo\(\)/.test(homeJs),
+    '切走(onHide)→ 暂停背景视频(不在后台继续放)');
+  assert(/onShow\(\)\s*\{[\s\S]{0,300}?_resumeBgVideo\(\)/.test(homeJs),
+    '回来(onShow)→ 接着播');
+  assert(/createVideoContext\('bgVideo'[\s\S]{0,120}?\.pause\(\)/.test(homeJs),
+    '暂停时真的调 videoContext.pause()');
+  assert(/createVideoContext\('bgVideo'[\s\S]{0,120}?\.play\(\)/.test(homeJs),
+    '恢复时真的调 videoContext.play()');
 
   // ③ 暗色蒙层 + 文字层级: 文字不能被视频吃掉
   assert(/class="timer-bg-mask"/.test(homeWxml), '视频上面有一层暗色蒙层');
@@ -1338,8 +1354,17 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
     '收起/展开按钮文案走 i18n');
   assert(/onToggleStats\s*\(\)\s*\{[\s\S]{0,200}?statsCollapsed:\s*!this\.data\.statsCollapsed/.test(homeJs),
     '点击切换两态(收起 ↔ 展开)');
-  assert(/wx:if="\{\{!statsCollapsed\}\}"/.test(homeWxml),
-    '收起后时长/卡路里/动作数/休息整块隐藏');
+  // 收起时**高度不变**(用户 2026-12-13 真机反馈「模块高度变了, 优化一下, 高度不要变」)
+  assert(/class="timer-content \{\{statsCollapsed \? 'is-hidden' : ''\}\}"/.test(homeWxml),
+    '收起时统计文字用 class 隐藏(不是 wx:if 摘掉 → 占位高度保留)');
+  assert(/\.timer-content\.is-hidden\s*\{[^}]*visibility:\s*hidden/.test(homeWxss),
+    '隐藏方式用 visibility: hidden(文字不可见但占位高度不变)');
+  assert(!/wx:if="\{\{!statsCollapsed\}\}"/.test(homeWxml),
+    '统计内容没有被 wx:if 摘掉(否则收起后模块会塌下去)');
+  assert(!/\.timer-card\.is-collapsed\s*\{/.test(homeWxss),
+    '收起态没有改卡片 padding/高度(两态模块高度必须一致)');
+  assert(!/is-collapsed/.test(homeWxml),
+    'wxml 里不再有 is-collapsed 状态类');
   assert(/!this\.data\.bgVideoUrl\s*\)\s*return;/.test(homeJs),
     '没有背景视频时收起/展开是空操作(不影响计时与统计)');
 
