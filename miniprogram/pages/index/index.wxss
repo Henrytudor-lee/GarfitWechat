@@ -17,6 +17,55 @@
   overflow: hidden;
 }
 
+/* ── 背景演示视频 + 暗色蒙层(2026-12-13) ──
+   .timer-card 本身是 position:relative + overflow:hidden → 视频铺满整块卡片,
+   蒙层压暗, 文字浮在蒙层之上(z-index 更高) → 「时长 00:11:52」等文字始终清晰 */
+.timer-bg-video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.timer-bg-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.60) 0%, rgba(0, 0, 0, 0.74) 100%);
+}
+
+.timer-content {
+  position: relative;
+  z-index: 2;
+}
+
+/* 收起/展开统计: 文字按钮, 样式克制(不抢主按钮) */
+.timer-stats-toggle {
+  position: absolute;
+  top: 18rpx;
+  right: 24rpx;
+  z-index: 3;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1rpx solid rgba(255, 255, 255, 0.14);
+  font-size: 20rpx;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.2;
+}
+
+/* 收起后: 只剩视频背景 → 卡片高度收窄 */
+.timer-card.is-collapsed {
+  padding: 26rpx 32rpx;
+  min-height: 96rpx;
+}
+
 .timer-label {
   font-size: 20rpx;
   font-weight: 800;

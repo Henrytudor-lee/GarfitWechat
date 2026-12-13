@@ -104,6 +104,13 @@ Page({
     //   (活动页的头条大卡是它自己的版式, 这次不动)
     proShareList: [],
 
+    // ── 时间统计卡片的背景演示视频(2026-12-13 用户需求) ──
+    //   正在训练 + 有且仅有一个动作 + 该动作有演示视频 → 背景自动循环播演示视频
+    //   任一条件不满足 → 纯色背景(静默回退)
+    bgVideoUrl: '',
+    // 收起统计: 只在背景视频可播放时出现(点一下把时长/卡路里/动作数/休息全隐藏)
+    statsCollapsed: false,
+
     // End confirm modal
     showEndConfirm: false,
   },
@@ -240,6 +247,8 @@ Page({
     // 定时器也要清 —— 原来这个 setTimeout 没清:
     //   · onDayTap 的 400ms 脉冲清除 → 页面卸载后还在 setData
     if (this._pulseTimer) { clearTimeout(this._pulseTimer); this._pulseTimer = null; }
+    // 背景演示视频: 页面卸载 → 停播并销毁
+    this._clearBgVideo();
   },
 
   // No-op: 给 .picker-overlay 的 catchtouchmove 用 ——
@@ -284,6 +293,7 @@ Page({
         app.setRunningSession(null);
         this.setData({ runningSession: null, currentSessionId: null, exerciseGroups: [], restTime: '--:--' });
         this._stopTimers();
+        this._syncBgVideo();   // 没有训练 → 背景视频停掉(纯色背景)
       } else {
         // ★★★ 请求**失败**(401/网络错误) —— 绝不能清空!
         //   2026-11-04 修复: 原来"失败"和"没有 session"都走 else 分支,
@@ -473,6 +483,8 @@ Page({
         totalVolume: volume,
         totalCaloriesStr: formatCalories(totalCal),
       });
+      // 动作数变了 → 重新判断"能不能播背景视频"(只有恰好 1 个动作时才播)
+      this._syncBgVideo();
       // 用最新一条 set 的 create_time 作为休息时间起点.
       // 这样: 切 tab / 切后台回来后, timer 仍能从 create_time 正确计时.
       // 没有 sets 时, _updateRestTimer 内部回退到 session.start_time.
@@ -810,6 +822,7 @@ Page({
     if (!session) return;
     const sessionId = session._id || session.id;
     this.setData({ runningSession: session, currentSessionId: sessionId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0' });
+    this._syncBgVideo();   // 刚开始训练还没有动作 → 纯色背景
     this._startTimer(session.start_time || new Date().toISOString());
     // 没有 sets: 用 session.start_time 作为休息时间起点 (兜底)
     this._updateRestTimer(0);
@@ -827,6 +840,7 @@ Page({
     if (gId) {
       // global 有 session 且与本地不同 → global 是权威来源(其他页面刚创建/切换过)
       this.setData({ runningSession: g, currentSessionId: gId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0' });
+      this._syncBgVideo();   // 恢复训练中 → 重新判断背景视频
       if (g.start_time) this._startTimer(g.start_time);
       this._loadExerciseGroups(gId);  // rest timer 由 _loadExerciseGroups 基于最新 create_time 设置
       return;
@@ -908,6 +922,8 @@ Page({
         elapsedTime: '00:00:00',
         restTime: '--:--',
       });
+      // 结束训练 → 背景视频停播并销毁(纯色背景)
+      this._clearBgVideo();
       // 刷新当日训练列表 + 月度统计 (DB 已写入 end_time/duration, 但内存 historySessions 还是旧的)
       // 否则点进 session-detail-modal 会看到 '--:--' 因为 session.duration/end_time 不存在
       this._loadHistorySessions();
@@ -1065,6 +1081,101 @@ Page({
     wx.navigateTo({ url: `/pages/pro/share/index?id=${id}` });
   },
 
+  // ══════════════════════════════════════════════════════════════════
+  // 时间统计卡片的背景演示视频(2026-12-13 用户需求)
+  //
+  //   「当用户开始训练, 并且有一个动作, 并且这个动作的视频是可播放的,
+  //     则顶部的这个时间统计模块的背景自动播放这个动作的演示视频」
+  //
+  // 三个条件全满足才播:
+  //   ① 正在训练            (this.data.runningSession)
+  //   ② 有且仅有一个动作    (exerciseGroups.length === 1)
+  //   ③ 该动作有演示视频    (group.video_name)
+  // 任一不满足 → 静默回退成现在的纯色背景(不报错、不影响计时与其它统计)。
+  //
+  // 视频地址沿用既有口径(和 exercise-detail / add-exercise-modal 完全一致):
+  //   ${app.globalData.videoPrefix}/exer_videos/${video_name}
+  // 视频来源沿用既有口径:
+  //   ① 训练记录自带 video_name 快照(exercises 表有这一列, exercise.list 是 SELECT e.*)
+  //      → 零请求
+  //   ② 没有快照 → 查一次 library.detail 兜底(和 edit-exercise-modal 同一套)
+  //
+  // 只在线播放, 不提供下载到相册(沿用既有约束)。
+  // ══════════════════════════════════════════════════════════════════
+
+  /** 同步背景视频(条件变化时调用; 内部自带去重与过期回包守卫) */
+  async _syncBgVideo() {
+    const groups = this.data.exerciseGroups || [];
+    // 条件 ① ②
+    if (!this.data.runningSession || groups.length !== 1) {
+      this._clearBgVideo();
+      return;
+    }
+    const g = groups[0] || {};
+    const exId = g.exercise_id;
+    if (!exId) {
+      this._clearBgVideo();
+      return;
+    }
+    // 同一个动作已经解析过 → 直接用缓存(不重复请求)
+    if (this._bgVideoExId === exId && this._bgVideoUrl) {
+      this._setBgVideo(this._bgVideoUrl);
+      return;
+    }
+    const seq = (this._bgVideoSeq || 0) + 1;
+    this._bgVideoSeq = seq;
+
+    let videoName = g.video_name || '';
+    if (!videoName) {
+      // 兜底: 查一次动作库(和 edit-exercise-modal 同一套)
+      try {
+        const res = await api.callCloud('library.detail', { id: exId });
+        if (seq !== this._bgVideoSeq) return;          // 过期回包 → 丢弃
+        const item = (res && res.result && res.result.item) || null;
+        videoName = (item && item.video_name) || '';
+      } catch (err) {
+        console.warn('[index] bg video resolve failed:', err);
+        videoName = '';
+      }
+    }
+    if (seq !== this._bgVideoSeq) return;              // 过期回包 → 丢弃
+    const prefix = app.globalData.videoPrefix || '';
+    if (!videoName || !prefix) {
+      this._clearBgVideo();                            // 条件 ③ 不满足 → 纯色背景
+      return;
+    }
+    this._bgVideoExId = exId;
+    this._setBgVideo(`${prefix}/exer_videos/${videoName}`);
+  },
+
+  /** 设背景视频(同一个地址不重复 setData) */
+  _setBgVideo(url) {
+    if (this.data.bgVideoUrl === url) return;
+    this._bgVideoUrl = url;
+    // 换视频 → 统计文字恢复显示(收起状态是跟着这一次播放的)
+    this.setData({ bgVideoUrl: url, statsCollapsed: false });
+  },
+
+  /** 清背景视频: 停播 + 销毁(video 用 wx:if 渲染, 地址置空即销毁) */
+  _clearBgVideo() {
+    this._bgVideoUrl = '';
+    this._bgVideoExId = null;
+    try {
+      if (typeof wx.createVideoContext === 'function') {
+        wx.createVideoContext('bgVideo', this).stop();
+      }
+    } catch (e) { /* 视频还没渲染出来时忽略 */ }
+    if (this.data.bgVideoUrl || this.data.statsCollapsed) {
+      this.setData({ bgVideoUrl: '', statsCollapsed: false });
+    }
+  },
+
+  /** 收起/展开统计文字(只在背景视频可播放时有意义; 不影响计时与数值) */
+  onToggleStats() {
+    if (!this.data.bgVideoUrl) return;
+    this.setData({ statsCollapsed: !this.data.statsCollapsed });
+  },
+
   // ── 首页推荐区: 加入训练 ──
   // 推荐条自己取数/渲染, 首页只负责"把动作塞进 add-exercise-modal"。
   async onRecommendAddExercise(e) {
@@ -1084,6 +1195,7 @@ Page({
         currentSessionId: session._id || session.id,
         exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0',
       });
+      this._syncBgVideo();   // 新开的训练还没有动作 → 纯色背景
       this._startTimer(session.start_time || new Date().toISOString());
     }
     this.setData({ showAddModal: true, preselectedExercise: item.exercise });

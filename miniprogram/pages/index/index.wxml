@@ -11,25 +11,60 @@
     <text class="load-error-btn">{{t.RETRY}}</text>
   </view>
 
-  <!-- Hero Timer Card -->
-  <view class="timer-card">
-    <view class="timer-label">{{t.DURATION}}</view>
-    <view class="timer-display">{{elapsedTime}}</view>
-    <view class="timer-stats-row">
-      <view class="timer-stat">
-        <view class="stat-val">{{totalCaloriesStr}}</view>
-        <view class="stat-key">{{t.CALORIES_LABEL}}</view>
+  <!-- Hero Timer Card
+     ⚠️ 2026-12-13: 正在训练 + 有且仅有一个动作 + 该动作有演示视频时,
+        背景自动循环播这个动作的演示视频(静音); 上面的暗色蒙层保证
+        「时长 00:11:52 / 卡路里 46 / 动作 1 / 休息 11:49」仍然清晰可读。
+        条件不满足 → 纯色背景(静默回退)。
+        右上角的「收起统计」只在视频可播放时出现: 收起后只留视频背景,
+        点「展开统计」恢复 —— 只影响显示, 不影响计时与统计数值。 -->
+  <view class="timer-card {{statsCollapsed ? 'is-collapsed' : ''}}">
+    <!-- 背景演示视频: 静音 + 自动播放 + 循环 -->
+    <video
+      wx:if="{{bgVideoUrl}}"
+      id="bgVideo"
+      class="timer-bg-video"
+      src="{{bgVideoUrl}}"
+      autoplay
+      muted
+      loop
+      object-fit="cover"
+      show-center-play-btn="{{false}}"
+      show-play-btn="{{false}}"
+      enable-progress-gesture="{{false}}"
+    ></video>
+    <!-- 暗色蒙层: 文字要能压住视频 -->
+    <view wx:if="{{bgVideoUrl}}" class="timer-bg-mask"></view>
+
+    <!-- 收起统计(只在背景视频可播放时出现) -->
+    <view wx:if="{{bgVideoUrl && !statsCollapsed}}" class="timer-stats-toggle" bindtap="onToggleStats">
+      {{t.TIMER_COLLAPSE_STATS}}
+    </view>
+
+    <view class="timer-content" wx:if="{{!statsCollapsed}}">
+      <view class="timer-label">{{t.DURATION}}</view>
+      <view class="timer-display">{{elapsedTime}}</view>
+      <view class="timer-stats-row">
+        <view class="timer-stat">
+          <view class="stat-val">{{totalCaloriesStr}}</view>
+          <view class="stat-key">{{t.CALORIES_LABEL}}</view>
+        </view>
+        <view class="stat-divider"></view>
+        <view class="timer-stat">
+          <view class="stat-val">{{exerciseCount}}</view>
+          <view class="stat-key">{{t.EXERCISES}}</view>
+        </view>
+        <view class="stat-divider"></view>
+        <view class="timer-stat">
+          <view class="stat-val text-primary">{{restTime}}</view>
+          <view class="stat-key">{{t.REST}}</view>
+        </view>
       </view>
-      <view class="stat-divider"></view>
-      <view class="timer-stat">
-        <view class="stat-val">{{exerciseCount}}</view>
-        <view class="stat-key">{{t.EXERCISES}}</view>
-      </view>
-      <view class="stat-divider"></view>
-      <view class="timer-stat">
-        <view class="stat-val text-primary">{{restTime}}</view>
-        <view class="stat-key">{{t.REST}}</view>
-      </view>
+    </view>
+
+    <!-- 展开统计(收起后的入口, 位置与收起按钮一致) -->
+    <view wx:if="{{bgVideoUrl && statsCollapsed}}" class="timer-stats-toggle" bindtap="onToggleStats">
+      {{t.TIMER_EXPAND_STATS}}
     </view>
   </view>
 

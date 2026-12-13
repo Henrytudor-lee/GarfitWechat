@@ -1283,6 +1283,77 @@ section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
 }
 
 // ══════════════════════════════════════════════════════════════════
+// Q. 时间统计卡片的背景演示视频 + 收起统计(2026-12-13 用户需求)
+// ══════════════════════════════════════════════════════════════════
+section('Q. 时间统计卡片背景演示视频 / 收起统计');
+{
+  const homeWxml = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxml'), 'utf8');
+  const homeJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
+  const homeWxss = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxss'), 'utf8');
+
+  // ① 三个条件: 正在训练 + 有且仅有一个动作 + 该动作有演示视频
+  assert(/!this\.data\.runningSession\s*\|\|\s*groups\.length\s*!==\s*1/.test(homeJs),
+    '条件 ①②: 正在训练 且 有且仅有一个动作, 否则不开视频');
+  assert(/video_name/.test(homeJs) && /_clearBgVideo\(\)/.test(homeJs),
+    '条件 ③: 动作没有演示视频 → 静默回退(纯色背景)');
+
+  // ② video 组件: 静音 + 自动播放 + 循环, 且只在有地址时才渲染
+  const videoTag = (homeWxml.match(/<video[\s\S]*?<\/video>/) || [])[0] || '';
+  assert(!!videoTag, '时间统计卡片里有 background video');
+  assert(/wx:if="\{\{bgVideoUrl\}\}"/.test(videoTag),
+    '视频只在有地址时渲染(没有地址 = 纯色背景)');
+  assert(/\bmuted\b/.test(videoTag), '视频是静音的(muted)');
+  assert(/\bautoplay\b/.test(videoTag), '视频自动播放(autoplay)');
+  assert(/\bloop\b/.test(videoTag), '视频循环播放(loop)');
+
+  // ③ 暗色蒙层 + 文字层级: 文字不能被视频吃掉
+  assert(/class="timer-bg-mask"/.test(homeWxml), '视频上面有一层暗色蒙层');
+  assert(/\.timer-bg-mask\s*\{[^}]*background:[^}]*rgba\(0,\s*0,\s*0/.test(homeWxss),
+    '蒙层是深色(压暗视频)');
+  assert(/\.timer-content\s*\{[^}]*z-index:\s*2/.test(homeWxss),
+    '统计文字在蒙层之上(z-index 更高 → 清晰可读)');
+  assert(/\.timer-bg-video\s*\{[^}]*position:\s*absolute/.test(homeWxss),
+    '视频铺满整块统计模块(absolute)');
+
+  // ④ 视频地址沿用既有口径(videoPrefix + /exer_videos/ + video_name)
+  assert(/app\.globalData\.videoPrefix/.test(homeJs) && /\/exer_videos\/\$\{videoName\}/.test(homeJs),
+    '视频地址与动作详情/加动作弹框同一套口径(videoPrefix + /exer_videos/ + video_name)');
+  assert(/library\.detail/.test(homeJs),
+    '训练记录没有 video_name 快照时, 走 library.detail 兜底(与 edit-exercise-modal 同一套)');
+
+  // ⑤ 生命周期: 结束训练 / 页面卸载 → 停播并销毁
+  assert(/onUnload\(\)\s*\{[\s\S]{0,400}?_clearBgVideo\(\)/.test(homeJs),
+    '页面卸载 → 背景视频停播并销毁');
+  assert(/runningSession:\s*null[\s\S]{0,400}?_clearBgVideo\(\)/.test(homeJs),
+    '结束训练 → 背景视频停播并销毁');
+  assert(/createVideoContext\('bgVideo'[\s\S]{0,120}?\.stop\(\)/.test(homeJs),
+    '停播时真的调 videoContext.stop()');
+
+  // ⑥ 收起/展开统计: 只在视频可播放时出现, 两态可切
+  assert(/wx:if="\{\{bgVideoUrl\s*&&\s*!statsCollapsed\}\}"/.test(homeWxml),
+    '「收起统计」按钮只在背景视频可播放时出现');
+  assert(/wx:if="\{\{bgVideoUrl\s*&&\s*statsCollapsed\}\}"/.test(homeWxml),
+    '收起后出现「展开统计」入口');
+  assert(/t\.TIMER_COLLAPSE_STATS/.test(homeWxml) && /t\.TIMER_EXPAND_STATS/.test(homeWxml),
+    '收起/展开按钮文案走 i18n');
+  assert(/onToggleStats\s*\(\)\s*\{[\s\S]{0,200}?statsCollapsed:\s*!this\.data\.statsCollapsed/.test(homeJs),
+    '点击切换两态(收起 ↔ 展开)');
+  assert(/wx:if="\{\{!statsCollapsed\}\}"/.test(homeWxml),
+    '收起后时长/卡路里/动作数/休息整块隐藏');
+  assert(/!this\.data\.bgVideoUrl\s*\)\s*return;/.test(homeJs),
+    '没有背景视频时收起/展开是空操作(不影响计时与统计)');
+
+  // ⑦ 只在线播放, 不提供下载到相册
+  assert(!/saveVideoToPhotosAlbum/.test(homeJs),
+    '没有下载到相册的入口(只在线播放)');
+
+  // ⑧ 新词条中英齐全
+  ['TIMER_COLLAPSE_STATS', 'TIMER_EXPAND_STATS'].forEach((k) => {
+    assert(!!zhDict[k] && !!enDict[k], `新词条 ${k} 中英都齐全`);
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════
 // 汇总
 // ══════════════════════════════════════════════════════════════════
 console.log('\n════════ 结果 ════════');
