@@ -22,7 +22,12 @@
   <view class="timer-card">
     <!-- 背景演示视频: 静音 + 自动播放 + 循环 + 无控制条
          (controls=false → 不出现进度条/播放控件/全屏按钮; 用户 2026-12-13:
-          「背景在播放视频的时候, 就自己循环播放就行了, 不要显示进度条」) -->
+          「背景在播放视频的时候, 就自己循环播放就行了, 不要显示进度条」)
+
+         ⚠️ autoplay 在动态挂载(wx:if + setData)时经常不生效 →
+            刷新小程序后背景视频定格在第一帧。
+            这里用 bindloadeddata / bindcanplay 在数据就绪时补一次 play()
+            (配合 index.js 的 _setBgVideo → setData 回调 + wx.nextTick 双保险)。 -->
     <video
       wx:if="{{bgVideoUrl}}"
       id="bgVideo"
@@ -36,6 +41,8 @@
       show-center-play-btn="{{false}}"
       show-play-btn="{{false}}"
       enable-progress-gesture="{{false}}"
+      bindloadeddata="onBgVideoReady"
+      bindcanplay="onBgVideoReady"
     ></video>
     <!-- 暗色蒙层: 文字要能压住视频
          展开态: 保留蒙层 → 时长/卡路里等文字清晰可读

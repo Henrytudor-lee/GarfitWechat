@@ -3,6 +3,9 @@ const app = getApp();
 const api = require('../../utils/api.js');
 const { setVolume, formatCalories, toKg } = require('../../utils/unit.js');
 const { calcSetsCalories, rowVolumeKg } = require('../../utils/calories.js');
+// 「当前在练的动作」判定 —— 抽成纯函数, 页面与自检(check-recommend.js)共用同一份
+// 逻辑, 自检里跑的就是线上真正在跑的那段判定。
+const { pickCurrentExercise } = require('../../utils/current-exercise.js');
 // 达人推荐数据层 —— 与活动页**完全同源**(utils/pro-shares.js → 真接口 pro.shares)
 const { fetchShares } = require('../../utils/pro-shares.js');
 
@@ -960,7 +963,11 @@ Page({
   onEditModalSaved(e) {
     this.setData({ showEditModal: false, editingGroup: null });
     const addedExerciseId = e && e.detail && e.detail.addedExerciseId;
-    if (addedExerciseId != null) this._pendingAddedExerciseId = addedExerciseId;
+    if (addedExerciseId != null) {
+      this._pendingAddedExerciseId = addedExerciseId;
+      // 刚给这个动作记了一组 → 它就是"当前在练的动作"(背景视频跟着换)
+      this._markCurrentExercise(addedExerciseId);
+    }
     const sessionId = this.data.currentSessionId || (this.data.runningSession && (this.data.runningSession._id || this.data.runningSession.id));
     if (sessionId) {
       this._loadExerciseGroups(sessionId);  // rest timer 会在 _loadExerciseGroups 内基于最新 create_time 设置
@@ -997,7 +1004,12 @@ Page({
   onAddModalExerciseAdded(e) {
     this.setData({ showAddModal: false, preselectedExercise: null });
     const addedExerciseId = e && e.detail && e.detail.addedExerciseId;
-    if (addedExerciseId != null) this._pendingAddedExerciseId = addedExerciseId;
+    if (addedExerciseId != null) {
+      this._pendingAddedExerciseId = addedExerciseId;
+      // 刚加入这个动作 → 它就是"当前在练的动作"
+      // (它还没有任何 set 记录, latestTime=0 → 光看时间戳会判成旧动作)
+      this._markCurrentExercise(addedExerciseId);
+    }
     const sessionId = this.data.currentSessionId || (this.data.runningSession && (this.data.runningSession._id || this.data.runningSession.id));
     if (sessionId) {
       this._loadExerciseGroups(sessionId);  // rest timer 会在 _loadExerciseGroups 内基于最新 create_time 设置
@@ -1116,28 +1128,52 @@ Page({
   /**
    * 取「当前在练的动作」(训练动作组)
    *
-   * ⚠️ 判定依据 —— 沿用页面**已有**的口径, 不另造一套:
-   *   页面里没有 currentExerciseId / 当前 step 这类显式的"当前动作"字段;
-   *   唯一能表示"此刻在练哪个动作"的是每个动作组的 **latestTime**
-   *   (该组最后一条 set 的 create_time):
-   *     · _updateRestTimer(latestSetTime) 用的就是 max(g.latestTime)
-   *       —— 休息计时也是跟着"最近在练的那一组"走的, 两者口径必须一致;
-   *     · 页面高亮的 isLatestAdded(最近加入的那组)同样指向它
-   *       (排序后 groups[0] 就是 latestTime 最大的那组)。
-   *   → 所以"当前动作" = latestTime 最大的那一组; 都没有时间戳时退回 groups[0]。
+   * ⚠️ 判定逻辑放在 utils/current-exercise.js(纯函数)——
+   *    页面与自检(check-recommend.js)**共用同一份**, 自检里跑的就是线上这段。
+   *    判定顺序(该文件顶部有完整说明), 简版:
+   *      ① 用户当前正在练 / 刚加入的那个动作(事件带来的 hint)优先:
+   *         ①a 它还没记任何一组 → 就是它(哪怕旧动作的时间戳更大)
+   *         ①b 它已经记了组   → 仍以它为准, 直到别的动作 latestTime 更大
+   *      ② 页面标记的「刚加入、还没记组」那一组(isLatestAdded)
+   *      ③ 兜底: latestTime 最大的一组(与休息计时 / 高亮同一口径)
    *
    * @param {Array} groups  this.data.exerciseGroups
    * @returns {object|null} 当前动作组
    */
   _currentExerciseGroup(groups) {
-    const list = groups || [];
-    if (!list.length) return null;
-    let best = null;
-    list.forEach((g) => {
+    return pickCurrentExercise(groups, this._currentExerciseHint, this._currentExerciseBaseline);
+  },
+
+  /**
+   * 标记「用户当前正在练 / 刚加入的动作」(hint)
+   *
+   * ⚠️ 为什么需要它(2026-12-13 用户反馈):
+   *   「当前动作」原先只看 max(g.latestTime), 而 latestTime 来自该动作的 set 记录
+   *   → 用户**刚加入、还没记任何一组**的新动作 latestTime=0,
+   *     旧动作的时间戳更大 → 判定仍落在旧动作上, 背景视频继续放旧动作的演示。
+   *   用户心里"当前在练的"明明是新加入的那个 → 背景必须立刻切过去。
+   *
+   * 两个事件都会更新 hint(都自带 addedExerciseId, 不用新增事件):
+   *   · add-exercise-modal 的 exerciseadded → 刚加入这个动作
+   *   · edit-exercise-modal 的 saved        → 刚给这个动作记了一组
+   *
+   * @param {number} exerciseId
+   */
+  _markCurrentExercise(exerciseId) {
+    const id = Number(exerciseId);
+    if (!id) return;
+    this._currentExerciseHint = id;
+    // 水位: 设 hint 这一刻, 其它动作的 latestTime 最大值。
+    //   之后别的动作 latestTime 超过它 → 说明用户是在加入之后才去练了别的
+    //   → 刚加入的那个动作就该让位(否则会一直卡在它身上)。
+    const groups = this.data.exerciseGroups || [];
+    let base = 0;
+    groups.forEach((g) => {
+      if (Number(g && g.exercise_id) === id) return;
       const t = Number(g && g.latestTime) || 0;
-      if (!best || t > (Number(best.latestTime) || 0)) best = g;
+      if (t > base) base = t;
     });
-    return best || list[0];
+    this._currentExerciseBaseline = base;
   },
 
   /** 同步背景视频(条件变化时调用; 内部自带去重与过期回包守卫) */
@@ -1206,7 +1242,45 @@ Page({
       }
     } catch (e) { /* 视频还没渲染出来时忽略 */ }
     // 收起状态是用户的显示偏好 → 换视频不重置(统计该藏还是藏)
-    this.setData({ bgVideoUrl: url });
+    //
+    // ⚠️ autoplay 在**动态挂载**时经常不生效(wx:if + setData 才把 <video> 插进 DOM):
+    //   用户刷新小程序重新进页面 → 背景视频定格在第一帧, 不会自己动(2026-12-13 反馈)。
+    //   → setData 回调(视图层更新完) + wx.nextTick 之后**显式补一次 play()**。
+    //   play() 本身是幂等的(已经在播就继续播), 不会造成重复播放。
+    const kick = () => this._playBgVideo();
+    this.setData({ bgVideoUrl: url }, kick);
+    try {
+      if (typeof wx.nextTick === 'function') wx.nextTick(kick);
+    } catch (e) { /* nextTick 不可用时忽略 */ }
+  },
+
+  /**
+   * 显式播放背景视频(幂等)
+   *
+   * 三个调用点:
+   *   ① _setBgVideo 的 setData 回调 / wx.nextTick —— 节点刚挂上时补播
+   *   ② <video bindloadeddata / bindcanplay> —— 视频数据真的就绪后再补播一次
+   *      (动态挂载 + 弱网时, ① 可能早于数据就绪)
+   *   ③ _resumeBgVideo —— 页面切回来续播
+   */
+  _playBgVideo() {
+    // 没有视频(或已清空) → 不碰视频节点(避免播一个已经被销毁的地址)
+    //   _bgVideoUrl 是内部镜像: _clearBgVideo 会**同步**把它清空 →
+    //   视频刚被销毁时迟到的 loadeddata/canplay 事件不会把旧视频又播起来。
+    if (!this.data.bgVideoUrl || !this._bgVideoUrl) return;
+    try {
+      if (typeof wx.createVideoContext === 'function') {
+        wx.createVideoContext('bgVideo', this).play();
+      }
+    } catch (e) { /* 视频还没渲染出来时忽略 */ }
+  },
+
+  /**
+   * <video> 的 bindloadeddata / bindcanplay 回调
+   * → 视频数据就绪时确保它真的在播(刷新后静态画面的兜底)
+   */
+  onBgVideoReady() {
+    this._playBgVideo();
   },
 
   /** 清背景视频: 停播 + 销毁(video 用 wx:if 渲染, 地址置空即销毁) */
@@ -1235,12 +1309,7 @@ Page({
 
   /** 回来: 接着播 */
   _resumeBgVideo() {
-    if (!this.data.bgVideoUrl) return;
-    try {
-      if (typeof wx.createVideoContext === 'function') {
-        wx.createVideoContext('bgVideo', this).play();
-      }
-    } catch (e) { /* 视频还没渲染出来时忽略 */ }
+    this._playBgVideo();
   },
 
   /** 收起/展开统计文字(只在背景视频可播放时有意义; 不影响计时与数值) */

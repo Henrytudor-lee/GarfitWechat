@@ -1316,8 +1316,8 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
     '⚠️ 防回归: 不再固定取 groups[0](当前动作变了不会跟着换)');
   assert(/_currentExerciseGroup\(groups\)/.test(syncBody),
     '背景视频跟随「当前在练的动作」(用 _currentExerciseGroup 判定)');
-  assert(/_currentExerciseGroup\s*\(groups\)\s*\{[\s\S]{0,600}?latestTime/.test(homeJs),
-    '当前动作的判定沿用页面已有口径(latestTime 最大的一组)');
+  assert(/_currentExerciseGroup\s*\(groups\)\s*\{[\s\S]{0,400}?pickCurrentExercise\(/.test(homeJs),
+    '当前动作的判定走 pickCurrentExercise(页面与自检共用 utils/current-exercise.js 这一份)');
   assert(/_updateRestTimer\(latestSetTime\)/.test(homeJs)
       && /Math\.max\(m, g\.latestTime \|\| 0\)/.test(homeJs),
     '页面里"最近在练的一组"就是 max(latestTime)(与 _updateRestTimer 同源, 不另造一套)');
@@ -1421,6 +1421,98 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
   ['TIMER_COLLAPSE_STATS', 'TIMER_EXPAND_STATS'].forEach((k) => {
     assert(!!zhDict[k] && !!enDict[k], `新词条 ${k} 中英都齐全`);
   });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // ⑨ 「当前在练的动作」判定(刚加入但还没记 set 的动作也算当前动作)
+  //
+  // ⚠️ 直接 require 页面用的那份纯函数(miniprogram/utils/current-exercise.js)
+  //    → 自检里跑的就是线上真正在跑的那段判定, 不是复制一份近似逻辑。
+  // ──────────────────────────────────────────────────────────────────────────
+  const ce = require(path.join(MINIPROGRAM, 'utils/current-exercise.js'));
+  assert(typeof ce.pickCurrentExercise === 'function',
+    'utils/current-exercise.js 导出 pickCurrentExercise(判定是纯函数, node 可直接 require)');
+  assert(/require\('\.\.\/\.\.\/utils\/current-exercise\.js'\)/.test(homeJs)
+      && /pickCurrentExercise\(groups, this\._currentExerciseHint, this\._currentExerciseBaseline\)/.test(homeJs),
+    '页面的 _currentExerciseGroup 用同一份 pickCurrentExercise(不另造一套判定)');
+  assert(/_markCurrentExercise\s*\(exerciseId\)\s*\{[\s\S]{0,600}?_currentExerciseHint\s*=\s*id/.test(homeJs),
+    '页面把「用户当前正在练/刚加入的动作」记下来(_markCurrentExercise → _currentExerciseHint)');
+  assert(/_markCurrentExercise\s*\(exerciseId\)\s*\{[\s\S]{0,1200}?_currentExerciseBaseline\s*=\s*base/.test(homeJs),
+    '记动作时同时记下「其它动作的时间戳水位」(加入之后又去练了别的 → 让位)');
+  assert(/onAddModalExerciseAdded[\s\S]{0,800}?_markCurrentExercise\(addedExerciseId\)/.test(homeJs),
+    'add-exercise-modal 的 exerciseadded → 记住刚加入的那个动作');
+  assert(/onEditModalSaved[\s\S]{0,800}?_markCurrentExercise\(addedExerciseId\)/.test(homeJs),
+    'edit-exercise-modal 的 saved → 记住刚记了一组的那个动作');
+
+  // ── 运行时用例(喂真实结构的数据, 看判定结果) ──────────────────────────
+  // 旧动作: 有 set, latestTime 更大
+  const oldEx = { exercise_id: 11, latestTime: 1700000000000, sets: [{ id: 1, reps: 10 }] };
+  // 刚加入、还没记 set 的动作(用户 2026-12-13 场景: latestTime=0, 一条 set 都没有)
+  const freshEx = { exercise_id: 22, latestTime: 0, sets: [], isLatestAdded: true };
+  // 加新动作那一刻, 其它动作的时间戳水位
+  const base = oldEx.latestTime;
+
+  const pickedFresh = ce.pickCurrentExercise([oldEx, freshEx], 22, base);
+  assert(pickedFresh && pickedFresh.exercise_id === 22,
+    '刚加入、还没记 set 的动作 → 判定为当前动作(不被旧动作更大的 latestTime 挤掉)');
+
+  // 同一条判定, 但新动作的 latestTime 是"加入那一刻"的时间戳(占位行)
+  const freshEx2 = { exercise_id: 22, latestTime: 1700000900000, sets: [] };
+  const pickedFresh2 = ce.pickCurrentExercise([oldEx, freshEx2], 22, base);
+  assert(pickedFresh2 && pickedFresh2.exercise_id === 22,
+    '刚加入、还没有 set 记录(但已有时间戳)→ 仍然是当前动作');
+
+  // 它自己记了第一组之后 → 仍以它为准
+  const freshExSet = { exercise_id: 22, latestTime: 1700000900000, sets: [{ id: 2, reps: 8 }] };
+  const pickedAfterSet = ce.pickCurrentExercise([oldEx, freshExSet], 22, base);
+  assert(pickedAfterSet && pickedAfterSet.exercise_id === 22,
+    '刚加入的动作有了自己的 set 记录 → 仍以它为准(用户正在练它)');
+
+  // 用户转去练了别的动作(别的 latestTime 更大) → 让位
+  const oldExLater = { exercise_id: 11, latestTime: 1700001000000, sets: [{ id: 3, reps: 12 }] };
+  const pickedYield = ce.pickCurrentExercise([oldExLater, freshExSet], 22, base);
+  assert(pickedYield && pickedYield.exercise_id === 11,
+    '用户去练了别的动作(别的 latestTime 更大)→ 当前动作让位给那一个');
+
+  // 刚加入、还没记 set 的动作, 但用户加入之后又去练了别的 → 让位
+  const pickedYieldFresh = ce.pickCurrentExercise([oldExLater, freshEx], 22, base);
+  assert(pickedYieldFresh && pickedYieldFresh.exercise_id === 11,
+    '加入之后又去练了别的动作 → 刚加入的动作让位(不会一直卡在新动作上)');
+
+  // 没有 hint(比如刷新后) → 兜底: latestTime 最大的一组(与休息计时同口径)
+  const pickedFallback = ce.pickCurrentExercise([oldEx, { exercise_id: 33, latestTime: 1700002000000, sets: [{ id: 4 }] }]);
+  assert(pickedFallback && pickedFallback.exercise_id === 33,
+    '没有 hint 时兜底 = latestTime 最大的一组(与 _updateRestTimer 同口径)');
+  assert(ce.pickCurrentExercise([]) === null, '没有动作 → 当前动作 = null(背景回纯色)');
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // ⑩ 刷新/重新进入页面后, 背景视频要**自动播放**(不能停在第一帧)
+  //
+  // ⚠️ 2026-12-13 用户反馈: 刷新小程序后背景视频是静态画面。
+  //    原因: <video autoplay> 在**动态挂载**(wx:if + setData)时经常不生效。
+  //    → setData 回调 + wx.nextTick 显式 play() + 节点 bindloadeddata/bindcanplay 兜底。
+  // ──────────────────────────────────────────────────────────────────────────
+  assert(/bindloadeddata="onBgVideoReady"/.test(videoTag),
+    '<video> 绑了 bindloadeddata(数据就绪时补一次 play())');
+  assert(/bindcanplay="onBgVideoReady"/.test(videoTag),
+    '<video> 绑了 bindcanplay(可播时补一次 play())');
+  assert(/onBgVideoReady\s*\(\)\s*\{[\s\S]{0,300}?_playBgVideo\(\)/.test(homeJs),
+    '视频就绪回调 → 调 _playBgVideo()');
+  assert(/_playBgVideo\s*\(\)\s*\{[\s\S]{0,500}?createVideoContext\('bgVideo'[\s\S]{0,120}?\.play\(\)/.test(homeJs),
+    '_playBgVideo 真的调 videoContext.play()(刷新后能自动播的关键)');
+  assert(/setData\(\{\s*bgVideoUrl:\s*url\s*\}\s*,\s*kick\)/.test(setBody),
+    '设置视频地址后, 在 setData 回调里显式 play()(视图层更新完再播)');
+  assert(/wx\.nextTick\(kick\)/.test(setBody),
+    'setData 之后还有 wx.nextTick 再兜一次 play()');
+  assert(/_resumeBgVideo\s*\(\)\s*\{[\s\S]{0,200}?_playBgVideo\(\)/.test(homeJs),
+    'onShow 续播走同一个 _playBgVideo()(切回来接着播)');
+  assert(/if \(!url \|\| this\.data\.bgVideoUrl === url\) return;/.test(setBody),
+    '保留「同地址不重复 setData」的去重(不重复重置 → 不会重复播放)');
+  assert(!/statsCollapsed/.test(setBody),
+    '换视频不重置收起状态(不破坏用户的显示偏好)');
+  assert(/_playBgVideo\s*\(\)\s*\{[\s\S]{0,300}?if \(!this\.data\.bgVideoUrl \|\| !this\._bgVideoUrl\) return;/.test(homeJs),
+    '视频已被清空时不再 play()(迟到的就绪事件不会把已销毁的视频播起来)');
+  assert(/\bautoplay\b/.test(videoTag),
+    'autoplay 属性仍保留(没有为了修自动播放把它摘掉)');
 }
 
 // ══════════════════════════════════════════════════════════════════
