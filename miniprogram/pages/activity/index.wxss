@@ -385,6 +385,17 @@
   display: block;
 }
 
+/* 封面缺失时的占位 */
+.share-row-cover-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  color: var(--text-muted);
+}
+
 .share-row-dur {
   position: absolute;
   right: 6rpx;

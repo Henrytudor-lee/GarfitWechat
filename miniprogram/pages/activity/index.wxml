@@ -80,6 +80,8 @@
       >
         <view class="share-row-cover">
           <image wx:if="{{item.coverUrl}}" src="{{item.coverUrl}}" mode="aspectFill" />
+          <!-- 封面缺失 → 占位(不报错, 不显示空白破图) -->
+          <view class="share-row-cover-ph" wx:else>▶</view>
           <view class="share-row-dur" wx:if="{{item.durationText}}">{{item.durationText}}</view>
         </view>
         <view class="share-row-main">

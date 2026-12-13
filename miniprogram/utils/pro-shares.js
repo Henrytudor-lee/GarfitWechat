@@ -6,25 +6,19 @@
 //   fetchShares({ page, pageSize })          → { list, total, page, pageSize }
 //   fetchShareDetail({ id | sourceVideoId }) → { share, groups:[{ key, title, itemCount, items[] }] }
 //
-// 页面**只认这两个函数的返回结构**, 不关心数据是 mock 还是真接口 ——
-// 所以接口上线时, 页面逻辑一行都不用改。
+// 页面**只认这两个函数的返回结构** —— 数据源换了, 页面逻辑一行都不用改。
 //
 // ══════════════════════════════════════════════════════════════════
-//  ⚠️ 现状(2026-12-12)
+//  ⚠️ 现状(2026-12-13 用户拍板: 切真接口)
 // ══════════════════════════════════════════════════════════════════
-//   后端 pro.shares / pro.shareDetail 的**代码已经写好**(pro.service.ts 的 case 'shares' /
-//   case 'shareDetail'), 但**生产库 pro_shares 表还是空的**(迁移已执行, 数据没导入)
-//   → 直接调接口只会拿到空列表, 界面只剩空态。
+//   后端 pro.shares / pro.shareDetail **已上线**(线上 build 2d4aa5b),
+//   生产库 pro_shares 已导入 17 条分享 / 86 条动作(全部 approved + 已勾选)
+//   → 数据层**直接走真接口**, mock 数据层已停用(文件仍留在仓库里, 方便回退)。
 //
-//   所以默认走**同源 mock 数据**(utils/pro-shares-mock.js):
-//   · 动作条目 / 分享元信息 ← gfit-backend/docs/pro_tan_chengyi_back_import_20261212.json
-//     (谭成义 B站数据集 · 2026-12-12 抓取 · 17 支源视频 / 86 条动作)
-//   · 库内动作字段 ← 生产库 exercises_library 的只读快照(2026-12-12)
-//
-// 🔁 替换点(接口有数据后, 两步):
-//   ① 把下面 USE_REMOTE 改成 true
-//   ② 删掉 utils/pro-shares-mock.js
-//   —— 页面逻辑一行都不用动。
+//   mock 文件: miniprogram/utils/pro-shares-mock.js
+//     · 已**停用**: 本数据层不再 require 它(不占主包体积)
+//     · 数据本身来自真实抓取(gfit-backend 的谭成义数据集 + 生产库 exercises_library 快照)
+//     · 要回退看历史: git show d0934b5:miniprogram/utils/pro-shares.js
 //
 // ══════════════════════════════════════════════════════════════════
 //  口径(用户 2026-12-12 拍板)
@@ -33,6 +27,7 @@
 //   · 分享主题默认取视频标题(运营可改)
 //   · 类别面板 = 这一支视频内的动作按功能类别分组, **默认只展开第一个**
 //   · **置信度是内部数据**(match_level / match_confidence)—— 不下发前端, 界面一律不展示
+//     (后端 DTO 里带 matchConfidence, 归一化时**显式丢弃**, 不让它流到页面)
 //   · 只有被运营**勾选**的动作才出现在分享里(is_recommended)
 //   · 未匹配库内动作的条目照样出现, 但标「暂无匹配动作」(不做徽标)
 //   · 达人视频只在线播放(自有域名代理), **不提供下载入口**
@@ -41,16 +36,18 @@ const api = require('./api.js');
 /**
  * 是否走真接口
  *
- * ⚠️ 现在是 false —— 后端代码已就绪, 但生产库 pro_shares 还是空表。
- *    等运营把数据导入生产库, 这里改成 true 即可(见文件头的「替换点」)。
+ * ✅ 2026-12-13: 已切到 true —— 后端接口上线 + 生产库已导入数据。
  */
-const USE_REMOTE = false;
+const USE_REMOTE = true;
 
-/** mock 数据(接口模式下不会加载, 省主包体积) */
-const mock = USE_REMOTE ? null : require('./pro-shares-mock.js');
-
-/** mock 数据层的来源文件(界面调试/排查时用) */
-const MOCK_SOURCE = mock ? mock.source : '';
+/**
+ * mock 数据层(已停用)
+ *
+ * ⚠️ 文件还留在仓库里(miniprogram/utils/pro-shares-mock.js), 但**这里不再 require 它**:
+ *    ① 不占小程序主包体积; ② 避免真接口和 mock 两套口径混用。
+ *    需要回退时看历史版本: git show d0934b5:miniprogram/utils/pro-shares.js
+ */
+const MOCK_SOURCE = '';
 
 /** 列表页默认每页条数 */
 const DEFAULT_PAGE_SIZE = 20;
@@ -136,8 +133,32 @@ function normalizeShare(raw) {
   };
 }
 
+/**
+ * 视频内时间点 → 展示文本
+ *
+ * ⚠️ 后端这个字段**正在补**(线上 build 2d4aa5b 的 pro.shareDetail 还没下发它),
+ *    所以这里把可能的几种字段名都认一遍 —— 后端一旦下发其中任意一种,
+ *    前端**不用改代码**就能显示出来。
+ *    一个都没有 → 返回 '' → 页面**不显示徽标**(而不是显示 undefined)。
+ */
+function pickTimeText(it) {
+  const text = it.sourceTimeText || it.source_time_text || it.timeText || '';
+  if (text) return String(text);
+  const sec = it.sourceTimeSec ?? it.source_time_sec;
+  if (sec === null || sec === undefined || sec === '') return '';
+  const n = Number(sec);
+  if (!isFinite(n) || n <= 0) return '';
+  const m = Math.floor(n / 60);
+  const s = Math.floor(n % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 function normalizeItem(raw) {
   const it = raw || {};
+  // matched 显式给 false 时以它为准(后端: 未匹配就是 false + matchedExerciseId=null)
+  const matched = it.matched !== undefined && it.matched !== null
+    ? !!it.matched
+    : !!it.matchedExerciseId;
   return {
     id: it.id ?? null,
     itemSeq: it.itemSeq || 0,
@@ -146,8 +167,8 @@ function normalizeItem(raw) {
     categoryKey: it.categoryKey || '',
     categoryTitle: it.categoryTitle || '',
     // 已匹配 / 未匹配 —— 界面只呈现这两种状态, **不出现置信度**
-    matched: !!(it.matched || it.matchedExerciseId),
-    matchedExerciseId: it.matchedExerciseId ?? null,
+    matched,
+    matchedExerciseId: matched ? (it.matchedExerciseId ?? null) : null,
     // 库内动作字段(与 library.detail 字段名一致)
     name: it.name || '',
     nameZh: it.name_zh || it.nameZh || '',
@@ -159,11 +180,15 @@ function normalizeItem(raw) {
     // 达人视频
     sourceVideoId: it.sourceVideoId || it.source_video_id || '',
     platform: it.platform || '',
+    // playUrl 可能是 null(视频解析不出来) → 归一成 '' → 页面走封面占位, 不报错
     playUrl: it.playUrl || '',
     thumbnailUrl: it.thumbnailUrl || '',
     durationSec: it.durationSec ?? null,
     durationText: formatDuration(it.durationSec),
-    sourceTimeText: it.sourceTimeText || '',
+    // 时间点字段可能还没有 → '' → 页面不显示徽标
+    sourceTimeText: pickTimeText(it),
+    // ⚠️ 后端 DTO 里带 matchConfidence / matchMethod —— **这里显式不取**:
+    //    置信度是内部数据, 不允许流到页面(自检脚本会断言这一点)
   };
 }
 
@@ -176,11 +201,6 @@ function normalizeGroup(raw) {
     itemCount: g.itemCount ?? items.length,
     items,
   };
-}
-
-/** 只有被运营勾选的动作才进分享(源数据里没有这个字段, mock 层显式建模) */
-function isRecommended(item) {
-  return !item || item.isRecommended !== false;
 }
 
 // ────────────────────────────────────────────────
@@ -200,34 +220,20 @@ async function fetchShares(opts) {
   const page = Math.max(1, Number(o.page) || 1);
   const pageSize = Math.max(1, Number(o.pageSize) || DEFAULT_PAGE_SIZE);
 
-  if (USE_REMOTE) {
-    // 🔁 替换点: 真接口
-    const res = await api.callCloud('pro.shares', { page, pageSize });
-    const result = (res && res.result) || {};
-    return {
-      list: (result.list || []).map(normalizeShare),
-      total: result.total || 0,
-      page: result.page || page,
-      pageSize: result.pageSize || pageSize,
-    };
+  if (!USE_REMOTE) {
+    // mock 分支已于 2026-12-13 移除(数据层不再引用 pro-shares-mock.js)。
+    // 回退办法见文件头: git show d0934b5:miniprogram/utils/pro-shares.js
+    throw new Error('pro-shares: mock 数据层已停用, 请走真接口');
   }
 
-  // mock: 只返回**有被勾选动作**的分享(口径与后端一致)
-  const all = (mock && mock.shares ? mock.shares : [])
-    .map((s) => {
-      const groups = (s.groups || [])
-        .map((g) => ({
-          ...g,
-          items: (g.items || []).filter(isRecommended),
-        }))
-        .filter((g) => g.items.length > 0);
-      return { ...s, groups };
-    })
-    .filter((s) => s.groups.length > 0);
-
-  const start = (page - 1) * pageSize;
-  const list = all.slice(start, start + pageSize).map(normalizeShare);
-  return { list, total: all.length, page, pageSize };
+  const res = await api.callCloud('pro.shares', { page, pageSize });
+  const result = (res && res.result) || {};
+  return {
+    list: (result.list || []).map(normalizeShare),
+    total: result.total || 0,
+    page: result.page || page,
+    pageSize: result.pageSize || pageSize,
+  };
 }
 
 /**
@@ -241,33 +247,20 @@ async function fetchShares(opts) {
 async function fetchShareDetail(opts) {
   const o = opts || {};
 
-  if (USE_REMOTE) {
-    // 🔁 替换点: 真接口
-    const res = await api.callCloud('pro.shareDetail', {
-      id: o.id,
-      sourceVideoId: o.sourceVideoId,
-    });
-    const result = (res && res.result) || {};
-    return {
-      share: normalizeShare(result.share),
-      groups: (result.groups || []).map(normalizeGroup),
-    };
+  if (!USE_REMOTE) {
+    // 同上: mock 分支已移除, 回退见文件头
+    throw new Error('pro-shares: mock 数据层已停用, 请走真接口');
   }
 
-  // mock: 按 id 或 BV 号找那一条分享
-  const shares = (mock && mock.shares) || [];
-  const found = shares.find((s) => (
-    (o.id !== undefined && o.id !== null && Number(s.id) === Number(o.id))
-    || (o.sourceVideoId && s.sourceVideoId === o.sourceVideoId)
-  ));
-  if (!found) throw new Error('分享不存在');
-
-  const groups = (found.groups || [])
-    .map((g) => ({ ...g, items: (g.items || []).filter(isRecommended) }))
-    .filter((g) => g.items.length > 0)
-    .map(normalizeGroup);
-
-  return { share: normalizeShare(found), groups };
+  const res = await api.callCloud('pro.shareDetail', {
+    id: o.id,
+    sourceVideoId: o.sourceVideoId,
+  });
+  const result = (res && res.result) || {};
+  return {
+    share: normalizeShare(result.share),
+    groups: (result.groups || []).map(normalizeGroup),
+  };
 }
 
 module.exports = {

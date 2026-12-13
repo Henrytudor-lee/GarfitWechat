@@ -72,6 +72,9 @@ function cssProp(rule, name) {
 console.log('「达人推荐」三层界面 —— 自检');
 console.log('='.repeat(64));
 
+// 整个脚本跑在一个 async 里 —— 第三节要用「真实返回样例」驱动数据层(有 await)
+(async () => {
+
 // ────────────────────────────────────────────────
 section('① 页面 / 组件文件齐全 + app.json 注册');
 {
@@ -128,107 +131,229 @@ section('① 页面 / 组件文件齐全 + app.json 注册');
 }
 
 // ────────────────────────────────────────────────
-section('② 数据层: 独立成层 + 标明来源 + 留替换点');
+section('② 数据层: 独立成层 + 已切真接口 + mock 停用');
 {
   const layer = read(path.join(MP, 'utils/pro-shares.js')) || '';
   const mockSrc = read(path.join(MP, 'utils/pro-shares-mock.js')) || '';
   const mockCode = stripComments(mockSrc);
 
   check('数据层 utils/pro-shares.js 存在', layer.length > 0);
-  check('数据层导出 fetchShares', /export\s*\{[\s\S]*fetchShares/.test(layer) || /fetchShares,/.test(layer));
+  check('数据层导出 fetchShares', /fetchShares,/.test(layer));
   check('数据层导出 fetchShareDetail', /fetchShareDetail,/.test(layer));
-  check('数据层有 USE_REMOTE 开关(接口就绪只改这一处)', /const USE_REMOTE = (true|false);/.test(layer));
-  check('数据层注释里写了替换点', /替换点/.test(layer));
-  check('数据层注释里写了 mock 来源文件', /pro_tan_chengyi_back_import_20261212\.json/.test(layer));
-  check('数据层引用了 pro.shares 接口(替换点)', /pro\.shares/.test(layer));
-  check('数据层引用了 pro.shareDetail 接口(替换点)', /pro\.shareDetail/.test(layer));
+  check('**数据层默认走真接口**(USE_REMOTE = true)', /const USE_REMOTE = true;/.test(layer),
+    (/const USE_REMOTE = \w+;/.exec(layer) || ['', '?'])[0]);
+  check('数据层调用 pro.shares', /callCloud\('pro\.shares'/.test(layer));
+  check('数据层调用 pro.shareDetail', /callCloud\('pro\.shareDetail'/.test(layer));
+  check('数据层注释里写了回退办法(不删文件)', /回退/.test(layer) && /git show/.test(layer));
 
-  // mock 文件本身也要标来源
+  // mock 文件: 保留但**不再被引用**
+  check('mock 数据层文件仍在仓库里(保留, 不删)', mockSrc.length > 0);
+  check('mock 数据层头部标了「已停用」', /已停用/.test(mockSrc));
+  check('mock 数据层头部写了回退方式', /git show/.test(mockSrc));
   check('mock 数据层标了来源文件', /pro_tan_chengyi_back_import_20261212\.json/.test(mockSrc));
-  check('mock 数据层标了替换点', /替换点/.test(mockSrc));
   check('mock 数据层导出了 shares', /shares:/.test(mockCode));
+  check('**数据层不再 require mock 文件**', !/require\(['"]\.\/pro-shares-mock\.js['"]\)/.test(layer));
+  check('数据层不再出现 mock 变量(mock 分支已移除)', !/\bmock\.shares\b/.test(layer));
 
   // 置信度是内部数据 —— mock 里也不能有
   const banned = [/置信/, /confidence/i, /match_level/, /matchLevel/, /matchConfidence/];
   for (const re of banned) {
     check(`mock 数据层不含 ${re.source}(内部数据不下发)`, !re.test(mockCode));
   }
-  check('mock 数据层显式建模了运营勾选位 isRecommended', /isRecommended/.test(mockCode));
 
-  // mock 数据量
-  const mock = require(path.join(MP, 'utils/pro-shares-mock.js'));
-  const shares = mock.shares || [];
-  const itemCount = shares.reduce((s, x) => s + (x.groups || []).reduce((n, g) => n + g.items.length, 0), 0);
-  const unmatched = shares.reduce(
-    (s, x) => s + (x.groups || []).reduce((n, g) => n + g.items.filter((i) => !i.matched).length, 0), 0);
-  check('mock 里有 17 条分享(一支视频 = 一次分享)', shares.length === 17, `${shares.length} 条`);
-  check('mock 里有 86 条动作', itemCount === 86, `${itemCount} 条`);
-  check('mock 里有 5 条未匹配', unmatched === 5, `${unmatched} 条`);
-  check('每条分享都有 sourceVideoId(纯 BV 号)',
-    shares.every((s) => /^BV[0-9A-Za-z]{10}$/.test(s.sourceVideoId || '')));
-  check('每条分享都有主题(默认取视频标题)', shares.every((s) => !!s.title));
-  check('每条分享都有类别分组', shares.every((s) => (s.groups || []).length > 0));
+  // 后端确实有这两个 action(真接口不是空谈)
+  const svc = read(path.join(BACKEND, 'src/modules/pro/pro.service.ts')) || '';
+  check('后端 pro.service.ts 有 case \'shares\'', /case 'shares':/.test(svc));
+  check('后端 pro.service.ts 有 case \'shareDetail\'', /case 'shareDetail':/.test(svc));
 }
 
 // ────────────────────────────────────────────────
-section('③ mock 数据与真实源 JSON 交叉核对');
+section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)');
 {
-  if (!fs.existsSync(DATASET)) {
-    console.log(`  ⚠️  源 JSON 不在(${DATASET}), 跳过交叉核对`);
-  } else {
-    const src = JSON.parse(read(DATASET));
-    const mock = require(path.join(MP, 'utils/pro-shares-mock.js'));
-    const byBvid = new Map(src.items.map((i) => [i.sourceVideoId, i]));
-    const mockShares = new Map(mock.shares.map((s) => [s.sourceVideoId, s]));
+  // 真实返回样例(取自后端服务层实际输出, 线上 build 2d4aa5b)
+  const SHARE_SAMPLE = {
+    id: 13,
+    curatorId: 1,
+    title: '高位下拉动作讲解，希望对大家有所帮助！！',
+    description: null,
+    coverUrl: 'https://i1.hdslb.com/bfs/archive/6c6bd5dcef9ab810fd7eebc0c34d446aff8f9faa.jpg',
+    durationSec: 1022,
+    viewCount: 351919,
+    likeCount: 18710,
+    sourceVideoId: 'BV14QKF6FEkP',
+    source_video_id: 'BV14QKF6FEkP',
+    platform: 'bilibili',
+    sourceUrl: 'https://www.bilibili.com/video/BV14QKF6FEkP',
+    itemCount: 4,
+    totalItemCount: 4,
+    categories: [{ key: 'warmup', title: '热身', itemCount: 1 }, { key: 'training', title: '背部动作', itemCount: 3 }],
+    categoryTags: ['热身', '背部动作'],
+    curator: {
+      id: 1,
+      name: '谭成义',
+      nameEn: 'Tan Chengyi',
+      platform: 'bilibili',
+      avatarUrl: 'https://i1.hdslb.com/bfs/face/a14665c959544fbba0b8aa1c63d14ac13d41822b.jpg',
+      subscriberCount: 311932,
+      attributionText: '视频来源: 谭成义 (B站 UID 521903482) · 仅存链接与视频标识, 不转存视频',
+    },
+    createTime: '2026-12-12T14:21:24.000Z',
+  };
+  const ITEM_MATCHED = {
+    id: 1,
+    itemSeq: 1,
+    title: '反飞鸟的颈部中立要点',
+    reason: '做反飞鸟时特别容易把头往前探……',
+    categoryKey: 'warmup',
+    categoryTitle: '热身',
+    matched: true,
+    matchStatus: 'matched',
+    matchedExerciseId: 4178,
+    matchMethod: 'name_body_equip',
+    matchConfidence: '0.600',
+    name: 'Prone Single Arm Trap Raise',
+    name_zh: '俯卧单臂三角肌后束提升',
+    image_name: '29401101-Prone-Single-Arm-Trap-Raise_Back_small.png',
+    video_name: '29401201-Prone-Single-Arm-Trap-Raise_Back.mp4',
+    equipment_id: '2',
+    body_part_id: '4',
+    exercise_type: 'weight_reps',
+    sourceVideoId: 'BV14QKF6FEkP',
+    source_video_id: 'BV14QKF6FEkP',
+    platform: 'bilibili',
+    playUrl: 'https://gfit.l2ee.top/api/pro/stream/1?t=1797160601.072754f43a6a37e0011bdaeff31c4cd8',
+    thumbnailUrl: 'https://i1.hdslb.com/bfs/archive/6c6bd5dcef9ab810fd7eebc0c34d446aff8f9faa.jpg',
+    durationSec: 1022,
+  };
+  // 未匹配条目: 后端会照样返回, 但 matched=false / matchedExerciseId=null
+  const ITEM_UNMATCHED = {
+    id: 2,
+    itemSeq: 2,
+    title: '泡沫轴枕下反支撑（挺胸激活）',
+    reason: '泡沫轴枕在下巴下面……',
+    categoryKey: 'warmup',
+    categoryTitle: '热身',
+    matched: false,
+    matchStatus: 'unmatched',
+    matchedExerciseId: null,
+    matchMethod: 'none',
+    matchConfidence: null,
+    name: null,
+    name_zh: null,
+    image_name: null,
+    video_name: null,
+    equipment_id: null,
+    body_part_id: null,
+    exercise_type: null,
+    sourceVideoId: 'BV14QKF6FEkP',
+    source_video_id: 'BV14QKF6FEkP',
+    platform: 'bilibili',
+    playUrl: null,
+    thumbnailUrl: 'https://i1.hdslb.com/bfs/archive/6c6bd5dcef9ab810fd7eebc0c34d446aff8f9faa.jpg',
+    durationSec: 1022,
+  };
 
-    check('源 JSON 的视频数与 mock 分享数一致',
-      new Set(src.items.map((i) => i.sourceVideoId)).size === mockShares.size,
-      `源 ${new Set(src.items.map((i) => i.sourceVideoId)).size} / mock ${mockShares.size}`);
+  // ── 后端 DTO 与前端读的字段名对齐 ──
+  const types = read(path.join(BACKEND, 'src/modules/pro/pro.types.ts')) || '';
+  for (const f of ['matched', 'matchedExerciseId', 'name_zh', 'body_part_id', 'equipment_id', 'playUrl', 'thumbnailUrl', 'durationSec', 'reason', 'categoryKey', 'itemSeq']) {
+    check(`后端 ProPublicShareItem 里有 ${f}`, types.includes(f));
+  }
 
-    // 动作名必须来自源 JSON(不许编)
-    const srcTitles = new Set(src.items.map((i) => i.title));
-    const mockTitles = [];
-    mock.shares.forEach((s) => s.groups.forEach((g) => g.items.forEach((it) => mockTitles.push(it.title))));
-    const invented = mockTitles.filter((t) => !srcTitles.has(t));
-    check('mock 里的动作名全部来自源 JSON(零编造)', invented.length === 0, invented.join(', '));
-
-    // 类别面板的数量 = 该视频里各 section 的实际条数
-    let mismatch = [];
-    mock.shares.forEach((s) => {
-      const items = src.items.filter((i) => i.sourceVideoId === s.sourceVideoId);
-      const actual = {};
-      items.forEach((i) => { actual[i.section] = (actual[i.section] || 0) + 1; });
-      const sum = s.groups.reduce((n, g) => n + g.itemCount, 0);
-      if (sum !== items.length) mismatch.push(`${s.sourceVideoId} 面板合计 ${sum} ≠ 实际 ${items.length}`);
-      s.groups.forEach((g) => {
-        const sec = Object.keys(actual).find((k) => g.key === ({
-          warmup: 'warmup', training: 'formal', rear_delt: 'rear_delt', stretch: 'stretch',
-        })[k]);
-        if (sec && g.itemCount !== actual[sec]) {
-          mismatch.push(`${s.sourceVideoId}/${g.title} ${g.itemCount} ≠ ${actual[sec]}`);
-        }
-      });
-    });
-    check('每个类别面板的数量 = 该视频里该 section 的实际条数', mismatch.length === 0, mismatch.join('; '));
-
-    // 设计稿里的四个示例分享, 面板构成必须对得上
-    const EXPECT = [
-      ['BV1hnrWBHEu7', [['热身', 4], ['背部动作', 4], ['肩后束动作', 2]]],
-      ['BV1aexh6rErc', [['背部动作', 2]]],
-      ['BV1ofdnBZEi3', [['背部动作', 4], ['拉伸', 4]]],
-      ['BV1FL2MBME3G', [['热身', 2], ['背部动作', 1]]],
-    ];
-    for (const [bvid, expect] of EXPECT) {
-      const s = mockShares.get(bvid);
-      const got = s ? s.groups.map((g) => [g.title, g.itemCount]) : [];
-      check(`设计稿示例 ${bvid} 的面板构成一致`,
-        JSON.stringify(got) === JSON.stringify(expect),
-        `期望 ${JSON.stringify(expect)} / 实际 ${JSON.stringify(got)}`);
+  // ── 拿真实样例跑数据层(stub 掉网络) ──
+  const apiPath = path.join(MP, 'utils/api.js');
+  const quiet = console.log;
+  console.log = () => {};
+  const apiMod = require(apiPath);
+  console.log = quiet;
+  const calls = [];
+  apiMod.callCloud = async (action, data) => {
+    calls.push({ action, data });
+    if (action === 'pro.shares') {
+      return { result: { success: true, list: [SHARE_SAMPLE], total: 1, page: 1, pageSize: 20 } };
     }
+    if (action === 'pro.shareDetail') {
+      return {
+        result: {
+          success: true,
+          share: SHARE_SAMPLE,
+          groups: [{
+            key: 'warmup', title: '热身', itemCount: 2,
+            items: [ITEM_MATCHED, ITEM_UNMATCHED],
+          }],
+        },
+      };
+    }
+    throw new Error(`未预期的 action: ${action}`);
+  };
+  delete require.cache[require.resolve(path.join(MP, 'utils/pro-shares.js'))];
+  const layer = require(path.join(MP, 'utils/pro-shares.js'));
 
-    // 主题默认取视频标题
-    const titleBad = mock.shares.filter((s) => s.title !== byBvid.get(s.sourceVideoId).sourceVideoTitle);
-    check('分享主题默认取视频标题', titleBad.length === 0, titleBad.map((s) => s.sourceVideoId).join(', '));
+  try {
+    // 列表
+    const list = await layer.fetchShares({ page: 1, pageSize: 20 });    check('fetchShares 返回 {list,total,page,pageSize}',
+      Array.isArray(list.list) && list.total === 1 && list.page === 1 && list.pageSize === 20);
+    check('fetchShares 调的是 pro.shares', calls[0] && calls[0].action === 'pro.shares',
+      calls[0] ? calls[0].action : '(没调用)');
+    const s = list.list[0];
+    check('分享主题', s.title === SHARE_SAMPLE.title);
+    check('分享封面', s.coverUrl === SHARE_SAMPLE.coverUrl);
+    check('分享时长(秒→文本)', s.durationText === '17:02', s.durationText);
+    check('分享动作数', s.itemCount === 4);
+    check('分享类别标签', JSON.stringify(s.categoryTags) === JSON.stringify(['热身', '背部动作']));
+    check('达人平台(bilibili→B站)', s.curator.platformLabel === 'B站', s.curator.platformLabel);
+    check('达人粉丝数', s.curator.subscriberCount === 311932);
+    check('分享 sourceVideoId 是纯 BV 号', /^BV[0-9A-Za-z]{10}$/.test(s.sourceVideoId));
+
+    // 详情
+    const detail = await layer.fetchShareDetail({ id: 13 });
+    check('fetchShareDetail 调的是 pro.shareDetail', calls[1] && calls[1].action === 'pro.shareDetail',
+      calls[1] ? calls[1].action : '(没调用)');
+    check('fetchShareDetail 返回 {share, groups}',
+      !!detail.share && Array.isArray(detail.groups) && detail.groups.length === 1);
+    check('详情分组带 key/title/itemCount',
+      detail.groups[0].key === 'warmup' && detail.groups[0].title === '热身' && detail.groups[0].itemCount === 2);
+    const matched = detail.groups[0].items[0];
+    const unmatched = detail.groups[0].items[1];
+
+    // 已匹配
+    check('已匹配 → matched=true', matched.matched === true);
+    check('已匹配 → 带库内动作 id', matched.matchedExerciseId === 4178);
+    check('已匹配 → 中文名', matched.nameZh === '俯卧单臂三角肌后束提升');
+    check('已匹配 → 英文名', matched.name === 'Prone Single Arm Trap Raise');
+    check('已匹配 → 主攻部位/器械字段带下来了', matched.bodyPartId === '4' && matched.equipmentId === '2');
+    check('已匹配 → 播放地址带下来了', /^https:\/\/gfit\.l2ee\.top\/api\/pro\/stream\//.test(matched.playUrl));
+
+    // 未匹配
+    check('未匹配 → matched=false', unmatched.matched === false);
+    check('未匹配 → matchedExerciseId=null', unmatched.matchedExerciseId === null);
+    check('未匹配 → 中文名/英文名为空(界面显示「暂无匹配动作」)', unmatched.nameZh === '' && unmatched.name === '');
+    check('未匹配 → 部位/器械为空(徽标不显示)', unmatched.bodyPartId === '' && unmatched.equipmentId === '');
+
+    // 空值容错
+    check('playUrl 为 null → 归一成空串(不报错)', unmatched.playUrl === '');
+    check('playUrl 为 null 时封面仍然保留(占位用)', unmatched.thumbnailUrl === ITEM_UNMATCHED.thumbnailUrl);
+    check('没有时间点字段 → sourceTimeText 为空(徽标不显示)', unmatched.sourceTimeText === '');
+    check('时间点字段(sourceTimeText)能被接住', layer.normalizeItem({ ...ITEM_MATCHED, sourceTimeText: '01:23' }).sourceTimeText === '01:23');
+    check('时间点字段(source_time_text)能被接住', layer.normalizeItem({ ...ITEM_MATCHED, source_time_text: '01:23' }).sourceTimeText === '01:23');
+    check('时间点字段(sourceTimeSec 秒)能被接住', layer.normalizeItem({ ...ITEM_MATCHED, sourceTimeSec: 83 }).sourceTimeText === '1:23');
+    check('没有时间点字段 → 不显示 undefined', !/undefined/.test(String(unmatched.sourceTimeText)));
+
+    // 置信度必须被丢弃
+    const keys = Object.keys(matched);
+    check('归一化结果里没有置信度字段', !keys.some((k) => /confidence|matchlevel/i.test(k)), keys.join(','));
+    check('归一化结果里没有 matchMethod', !keys.some((k) => /matchmethod/i.test(k)), keys.join(','));
+    check('原始样例里确实带 matchConfidence(后端内部数据)', ITEM_MATCHED.matchConfidence === '0.600');
+
+    // 页面降级处理
+    const shareWxml = read(path.join(MP, 'pages/pro/share/index.wxml')) || '';
+    const sheetWxml = read(path.join(MP, 'components/pro-action-sheet/index.wxml')) || '';
+    check('详情页: 时间点缺失时徽标不显示', /wx:if="\{\{it\.sourceTimeText\}\}"/.test(shareWxml));
+    check('弹框: 没有播放地址时走封面占位(不报错)', /wx:else class="video-cover"/.test(sheetWxml));
+    check('弹框: 播放地址存在时才挂 <video>', /wx:if="\{\{playUrl && !videoError\}\}"/.test(sheetWxml));
+    check('弹框: 未匹配 → 「暂无匹配动作」', sheetWxml.includes('PRO_SHARE_NO_MATCH'));
+    check('弹框: 未匹配 → 「开始训练」置灰', sheetWxml.includes('is-disabled'));
+  } catch (e) {
+    check('真实接口契约自检跑通', false, e.message);
   }
 }
 
@@ -509,3 +634,4 @@ if (fail) {
 } else {
   console.log('全部通过 ✅');
 }
+})();

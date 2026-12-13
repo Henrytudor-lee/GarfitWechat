@@ -1,6 +1,17 @@
-// utils/pro-shares-mock.js —— 「达人推荐」训练分享的 **mock 数据层**
+// utils/pro-shares-mock.js —— 「达人推荐」训练分享的 mock 数据层
 //
-// ⚠️ 这是**临时数据**, 不是真数据源。接口就绪后本文件整体作废。
+// ⚠️⚠️ **已停用(2026-12-13)** ⚠️⚠️
+//
+//   后端 pro.shares / pro.shareDetail 已上线(线上 build 2d4aa5b), 生产库已导入
+//   17 条分享 / 86 条动作(全部 approved + 已被运营勾选) → 小程序数据层已切真接口。
+//
+//   · 本文件**不再被引用**: utils/pro-shares.js 里已经没有 require('./pro-shares-mock.js')
+//     (不占主包体积, 也避免真接口 / mock 两套口径混用)
+//   · **文件保留**, 方便以后回退或核对数据
+//   · 要回退看历史版本: git show d0934b5:miniprogram/utils/pro-shares.js
+//
+//   这份数据同时也是**下一批导入的数据源**(后端 import-pro-tan-chengyi.ts 的输入),
+//   别当成"临时垃圾"删掉。
 //
 // 数据来源(唯一, 不许自己编动作名):
 //   ① 动作条目 / 分享元信息 ← /Volumes/world/program/gfit-backend/docs/pro_tan_chengyi_back_import_20261212.json
@@ -16,8 +27,7 @@
 //     —— 所以本文件里根本没有这两个字段
 //   · isRecommended = 后台人工勾选位(源 JSON 无此字段, mock 层显式建模)
 //
-// 🔁 替换点: 后端 pro.shares / pro.shareDetail 拿到数据后, 把
-//    utils/pro-shares.js 的 USE_REMOTE 改成 true, 本文件即可整体删除。
+// 🔁 重新生成这份 mock: node tools/gen-pro-shares-mock.js
 
 module.exports = {
   source: "/Volumes/world/program/gfit-backend/docs/pro_tan_chengyi_back_import_20261212.json",
