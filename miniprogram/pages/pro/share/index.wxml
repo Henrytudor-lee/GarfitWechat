@@ -117,10 +117,10 @@
               </view>
             </view>
 
-            <!-- 就地展开: 只有「达人的训练要点」这一块 -->
+            <!-- 就地展开: 直接就是要点正文(2026-12-13 用户:「达人的训练要点几个字纯属多余」)
+                 没有要点时仍显示「暂无训练要点」占位 -->
             <view class="ar-expand" wx:if="{{it.open}}">
               <view class="ax-block">
-                <view class="ax-t">{{t.PRO_SHARE_GUIDE_TITLE || '达人的训练要点'}}</view>
                 <view class="ax-text" wx:if="{{it.reason}}">{{it.reason}}</view>
                 <view class="ax-text is-empty" wx:else>{{t.PRO_SHARE_NO_GUIDE || '暂无训练要点'}}</view>
               </view>

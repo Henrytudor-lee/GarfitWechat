@@ -640,7 +640,11 @@ section('⑥ 动作行(v4): 两行 + 就地展开训练要点 + 无库内动作�
   // 就地展开
   check('点动作行就地展开(不跳页、不弹浮层)', js.includes('onItemTap') && wxml.includes('bindtap="onItemTap"'));
   check('展开区由 item.open 驱动', wxml.includes('wx:if="{{it.open}}"') && wxml.includes('ar-expand'));
-  check('展开区只有「达人的训练要点」一块', wxml.includes('ax-block') && wxml.includes('PRO_SHARE_GUIDE_TITLE'));
+  check('展开区只有要点正文, 没有多余的「达人的训练要点」标题',
+    wxml.includes('ax-block')
+    && !wxml.includes('PRO_SHARE_GUIDE_TITLE')
+    // 精确匹配 class="ax-t"(不能用 includes('ax-t') —— 会被 .ax-text 子串误命中)
+    && !wxml.includes('class="ax-t"'));
   check('要点取 item.reason 原文', wxml.includes('{{it.reason}}'));
   check('没有要点时显示「暂无训练要点」', wxml.includes('PRO_SHARE_NO_GUIDE') && wxml.includes('is-empty'));
   check('v4: 页面里没有弹浮层状态(sheetOpen / onSheetClose)', !js.includes('sheetOpen') && !js.includes('onSheetClose'));

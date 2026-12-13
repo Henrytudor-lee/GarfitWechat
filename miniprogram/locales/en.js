@@ -258,7 +258,6 @@ module.exports = {
   "PRO_SHARE_ACTIONS_TITLE": "Moves in this training",
   "PRO_SHARE_EMPTY": "No moves in this training yet",
   "PRO_SHARE_NO_MATCH": "No matching move",
-  "PRO_SHARE_GUIDE_TITLE": "Creator's training notes",
   "PRO_SHARE_NO_GUIDE": "No training notes yet",
   "PRO_SHARE_START": "Start training",
   "PRO_SHARE_PICKED": "picks",

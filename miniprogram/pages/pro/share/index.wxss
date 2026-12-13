@@ -392,7 +392,7 @@
 .act-item.is-open .ar-caret { transform: rotate(90deg); }
 
 /* ========================
-   就地展开区(只有「达人的训练要点」)
+   就地展开区(直接就是要点正文, 无标题)
    ======================== */
 .ar-expand {
   display: none;
@@ -400,25 +400,6 @@
 }
 
 .act-item.is-open .ar-expand { display: block; }
-
-.ax-t {
-  font-size: 23rpx;
-  font-weight: 900;
-  color: var(--text-primary);
-  margin-bottom: 12rpx;
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-}
-
-.ax-t::before {
-  content: '';
-  width: 6rpx;
-  height: 22rpx;
-  border-radius: 4rpx;
-  background: var(--primary);
-  display: inline-block;
-}
 
 .ax-text {
   font-size: 23rpx;

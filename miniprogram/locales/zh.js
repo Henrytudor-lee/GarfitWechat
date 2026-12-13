@@ -258,7 +258,6 @@ module.exports = {
   "PRO_SHARE_ACTIONS_TITLE": "这次训练的动作",
   "PRO_SHARE_EMPTY": "这次训练还没有动作",
   "PRO_SHARE_NO_MATCH": "暂无匹配动作",
-  "PRO_SHARE_GUIDE_TITLE": "达人的训练要点",
   "PRO_SHARE_NO_GUIDE": "暂无训练要点",
   "PRO_SHARE_START": "开始训练",
   "PRO_SHARE_PICKED": "拆出",
