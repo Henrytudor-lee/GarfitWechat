@@ -241,6 +241,10 @@ module.exports = {
   "PRO_EMPTY": "还没有达人内容",
   // ── 达人推荐 · 三层(达人 → 板块 → 条目) ──
   "PRO_ENTRY_GO": "去看看",
+  // ── 训练页内嵌的达人推荐区块(2026-12-13) ──
+  "PRO_HOME_LOADING": "加载中…",
+  "PRO_HOME_FAILED": "达人推荐加载失败，点这里重试",
+  "PRO_HOME_EMPTY": "暂时还没有达人推荐",
   "PRO_BOARDS": "板块",
   "PRO_BOARD_EMPTY": "这位达人还没有板块内容",
   "PRO_ITEM_EMPTY": "这个板块还没有内容",

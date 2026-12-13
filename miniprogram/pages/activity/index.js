@@ -47,12 +47,16 @@ Page({
     t: {},
   },
 
-  onLoad() {
+  onLoad(options) {
     this.setData({
       locale: app.globalData.language || 'zh',
       theme: app.globalData.theme || 'night',
       t: app.globalData.t || {},
     });
+    // 外部定位: 训练页「去看看」跳过来时带 ?focus=pro → 滚到达人推荐板块
+    const focus = (options && options.focus) || app.globalData.activityFocus || '';
+    if (app.globalData.activityFocus) app.globalData.activityFocus = '';
+    this._focus = focus === 'pro' ? 'pro' : '';
     this.load(true);
     this.loadShares(true);
   },
@@ -64,6 +68,46 @@ Page({
       theme: app.globalData.theme || 'night',
       t: app.globalData.t || {},
     });
+    // 兜底: 走 globalData 的定位请求(页面已在栈里时 query 不会重新触发 onLoad)
+    if (app.globalData.activityFocus === 'pro') {
+      app.globalData.activityFocus = '';
+      this._focus = 'pro';
+      if (this._ready) this._scrollToProBoard();
+    }
+  },
+
+  onReady() {
+    this._ready = true;
+    if (this._focus === 'pro') this._scrollToProBoard();
+  },
+
+  /**
+   * 滚到「达人推荐」板块
+   *
+   * 达人推荐本来就是活动页的**第一个板块**(页面标题之下), 所以即使定位失败,
+   * 用户看到的也已经是达人推荐 —— 定位只是让它更准。
+   */
+  _scrollToProBoard() {
+    this._focus = '';
+    if (typeof wx === 'undefined' || !wx.createSelectorQuery) return;
+    try {
+      wx.createSelectorQuery()
+        .select('#activity-pro-board')
+        .boundingClientRect()
+        .selectViewport()
+        .scrollOffset()
+        .exec((res) => {
+          const rect = res && res[0];
+          const scroll = res && res[1];
+          if (!rect) return;
+          const top = (rect.top || 0) + ((scroll && scroll.scrollTop) || 0);
+          if (typeof wx.pageScrollTo === 'function') {
+            wx.pageScrollTo({ scrollTop: Math.max(0, top - 12), duration: 200 });
+          }
+        });
+    } catch (e) {
+      console.warn('[activity] scroll to pro board failed', e);
+    }
   },
 
   _t(key, fallback) {
@@ -155,9 +199,12 @@ Page({
     wx.navigateTo({ url: `/pages/pro/curator/index?id=${id}` });
   },
 
-  /** 点训练分享卡片(整卡可点) → 训练分享详情页 */
+  /** 点训练分享卡片(整卡可点) → 训练分享详情页
+   *  卡片是共用组件 pro-share-card → 它抛的是自定义事件 cardtap(detail.id)
+   */
   onShareTap(e) {
-    const id = e.currentTarget.dataset.id;
+    const id = (e.detail && e.detail.id)
+      || (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id);
     if (!id) return;
     wx.navigateTo({ url: `/pages/pro/share/index?id=${id}` });
   },

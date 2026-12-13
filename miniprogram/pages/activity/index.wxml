@@ -12,8 +12,10 @@
     <view class="page-subtitle-text">{{t.ACTIVITY_PAGE_SUB || '活动精选 · 社区内容'}}</view>
   </view>
 
-  <!-- ══ 板块: 达人推荐(训练分享卡片) ══ -->
-  <view class="section">
+  <!-- ══ 板块: 达人推荐(训练分享卡片) ══
+       卡片用**共用组件** pro-share-card(训练页首页也用它 → 两处视觉永远一致)
+       锚点 id="activity-pro-board": 训练页「去看看」跳过来时定位到这个板块 -->
+  <view class="section" id="activity-pro-board">
     <view class="section-header">
       <view class="section-title">{{t.ACTIVITY_BOARD_PRO || '达人推荐'}}</view>
       <view class="section-sub">{{t.ACTIVITY_BOARD_PRO_SUB || '看见达人怎么练 · 一支视频就是一次训练分享'}}</view>
@@ -39,65 +41,25 @@
     </view>
 
     <block wx:else>
-      <!-- 头条: 大卡(v4: 封面 + 主题 + 一行「达人 | 时长·动作数」; 无类别标签、无引导行) -->
-      <view class="share-card" bindtap="onShareTap" data-id="{{shareLead.id}}">
-        <view class="share-cover">
-          <image wx:if="{{shareLead.coverUrl}}" src="{{shareLead.coverUrl}}" mode="aspectFill" />
-          <!-- 封面缺失 → 占位(不报错, 不显示空白破图) -->
-          <view class="share-cover-ph" wx:else>▶</view>
-          <view class="share-play">▶</view>
-        </view>
-        <view class="share-body">
-          <view class="share-title">{{shareLead.title}}</view>
-          <view class="share-meta">
-            <view class="share-who">
-              <view class="share-avatar">
-                <image wx:if="{{shareLead.curator.avatarUrl}}" src="{{shareLead.curator.avatarUrl}}" mode="aspectFill" />
-                <text wx:else>🙋</text>
-              </view>
-              <text class="share-name">{{shareLead.curator.name}}</text>
-              <text class="share-plat" wx:if="{{shareLead.curator.platformLabel}}">{{shareLead.curator.platformLabel}}</text>
-            </view>
-            <text class="share-meta-tx">
-              <text wx:if="{{shareLead.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{shareLead.durationText}} · </text>
-              {{t.PRO_SHARE_PICKED || '拆出'}} {{shareLead.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}
-            </text>
-          </view>
-        </view>
-      </view>
+      <!-- 头条: 大卡(共用组件 pro-share-card —— 训练页首页也用它 → 两处视觉永远一致) -->
+      <pro-share-card
+        variant="lead"
+        share="{{shareLead}}"
+        theme="{{theme}}"
+        locale="{{locale}}"
+        bind:cardtap="onShareTap"
+      />
 
-      <!-- 其余: 行卡 -->
-      <view
-        class="share-row"
+      <!-- 其余: 行卡(共用组件 pro-share-card) -->
+      <pro-share-card
         wx:for="{{shareRest}}"
         wx:key="id"
-        bindtap="onShareTap"
-        data-id="{{item.id}}"
-      >
-        <view class="share-row-cover">
-          <image wx:if="{{item.coverUrl}}" src="{{item.coverUrl}}" mode="aspectFill" />
-          <!-- 封面缺失 → 占位(不报错, 不显示空白破图) -->
-          <view class="share-row-cover-ph" wx:else>▶</view>
-        </view>
-        <view class="share-row-main">
-          <view class="share-row-title">{{item.title}}</view>
-          <view class="share-row-meta">
-            <view class="share-row-who">
-              <view class="share-row-avatar">
-                <image wx:if="{{item.curator.avatarUrl}}" src="{{item.curator.avatarUrl}}" mode="aspectFill" />
-                <text wx:else>🙋</text>
-              </view>
-              <text class="share-row-name">{{item.curator.name}}</text>
-              <text class="share-plat" wx:if="{{item.curator.platformLabel}}">{{item.curator.platformLabel}}</text>
-            </view>
-            <text class="share-row-meta-tx">
-              <text wx:if="{{item.durationText}}">{{item.durationText}} · </text>
-              {{item.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}
-            </text>
-          </view>
-        </view>
-        <text class="share-arrow">›</text>
-      </view>
+        variant="row"
+        share="{{item}}"
+        theme="{{theme}}"
+        locale="{{locale}}"
+        bind:cardtap="onShareTap"
+      />
 
       <!-- 列表尾部 -->
       <view class="load-more" wx:if="{{sharesLoading}}">{{t.ACTIVITY_LOADING || '加载中…'}}</view>

@@ -126,6 +126,8 @@
   display: flex;
   align-items: center;
   gap: 18rpx;
+  flex-wrap: nowrap;      /* 整行不折行 */
+  min-width: 0;
 }
 
 .sh-avatar {
@@ -149,6 +151,7 @@
   gap: 12rpx;
   flex: 1;
   min-width: 0;
+  flex-wrap: nowrap;      /* 名字过长自己截断, 时长/粉丝始终完整 */
 }
 
 .sh-name {
@@ -179,9 +182,10 @@
   flex-shrink: 0;
 }
 
-/* 时长: 达人行右侧 */
+/* 时长: 紧挨平台徽标(2026-12-13 从"达人行最右侧独立一列"挪过来) */
 .sh-dur {
   flex-shrink: 0;
+  white-space: nowrap;
   font-size: 24rpx;
   font-weight: 900;
   color: var(--text-secondary);

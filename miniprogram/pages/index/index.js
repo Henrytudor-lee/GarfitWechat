@@ -3,6 +3,11 @@ const app = getApp();
 const api = require('../../utils/api.js');
 const { setVolume, formatCalories, toKg } = require('../../utils/unit.js');
 const { calcSetsCalories, rowVolumeKg } = require('../../utils/calories.js');
+// 达人推荐数据层 —— 与活动页**完全同源**(utils/pro-shares.js → 真接口 pro.shares)
+const { fetchShares } = require('../../utils/pro-shares.js');
+
+/** 训练页内嵌的达人分享卡片条数(用户 2026-12-13 拍板: 3 条) */
+const PRO_SHARE_LIMIT = 3;
 
 const DAY_NAMES_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const MONTH_NAMES_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -84,6 +89,12 @@ Page({
     // 加载失败态: 与"今天还没训练"区分开(否则用户看到的是一片空白 + 无提示)
     loadError: false,
 
+    // ── 达人推荐(2026-12-13: 训练页直接内嵌活动页的达人分享卡片, 取 3 条) ──
+    proSharesLoading: false,
+    proSharesError: false,
+    proShareLead: null,     // 第一条 → 头条大卡(与活动页同一种形态)
+    proShareRest: [],       // 其余 → 行卡
+
     // End confirm modal
     showEndConfirm: false,
   },
@@ -145,6 +156,8 @@ Page({
       this.setData({ loadError: false });
       // 鉴权就绪后再补一次日历圆点 (onLoad 时可能还没登录)
       this._initCalendar();
+      // 达人推荐卡片(与活动页同源) —— 鉴权就绪后再拉, 不阻塞训练数据
+      this._loadProShares();
       // 新用户 → 展示一次 5 步引导页(纯教程, 可跳过)
       // is_new 的判断在 app 层(app.openGuideOnce), 首页不碰这个字段
       app.openGuideOnce();
@@ -993,13 +1006,55 @@ Page({
   },
 
   /**
-   * 牛人推荐入口(2026-12-12 新增)
+   * 达人推荐: 训练分享卡片(取前 3 条)
    *
-   * 达人推荐的动作 → 看演示视频 → 匹配自有动作库 → 直接记进训练。
-   * 页面在 pages/pro/*, 那边只读**已通过审核**的内容。
+   * 数据源与活动页**完全同源**: utils/pro-shares.js 的 fetchShares() → 真接口 pro.shares。
+   *   · 后端 pro.shares 支持 pageSize(1~100), 所以这里 pageSize=3 一次取回前 3 条;
+   *   · 后端排序是 sort_weight DESC, id DESC —— 稳定, 与活动页拿到的前 3 条一致。
+   * 渲染用共用组件 pro-share-card(活动页同一个组件) → 外观天然一致。
    */
-  onProEntryTap() {
-    wx.navigateTo({ url: '/pages/pro/index' });
+  async _loadProShares() {
+    this.setData({ proSharesLoading: true, proSharesError: false });
+    try {
+      const result = await fetchShares({ page: 1, pageSize: PRO_SHARE_LIMIT });
+      if (this._unloaded) return;              // 页面已卸载, 别再 setData
+      const list = result.list || [];
+      this.setData({
+        proSharesLoading: false,
+        proSharesError: false,
+        // 第一条做头条大卡, 其余做行卡 —— 与活动页的排版完全一致
+        proShareLead: list[0] || null,
+        proShareRest: list.slice(1),
+      });
+    } catch (err) {
+      console.warn('[index] pro shares load failed:', err);
+      if (this._unloaded) return;
+      this.setData({ proSharesLoading: false, proSharesError: true });
+    }
+  },
+
+  /**
+   * 「去看看」→ 活动 tab 的「达人推荐」板块
+   *
+   * ⚠️ 2026-12-13 修复的根因: 原来这个位置的「去看看」是**一行纯文字**,
+   *    `<text class="section-link">{{t.PRO_ENTRY_GO}} ›</text>` —— **没有绑任何事件**,
+   *    所以点它什么都不会发生(用户报"点击没有响应")。
+   *    真正绑了事件的只有下面那张入口卡, 而它跳的是 pages/pro/index(达人列表页),
+   *    不是用户要的活动页达人推荐。
+   * 现在: 文字自己 bindtap → 跳活动页并带 ?focus=pro → 活动页滚到「达人推荐」板块。
+   * (活动页的达人推荐本来就是它的**第一个板块**, 定位失败也落在对的地方。)
+   */
+  onProEntryGo() {
+    if (app.globalData) app.globalData.activityFocus = 'pro';
+    wx.reLaunch({ url: '/pages/activity/index?focus=pro' });
+  },
+
+  /** 点达人分享卡片 → 训练分享详情页(与活动页同一条路径) */
+  onProShareTap(e) {
+    const id = (e.detail && e.detail.id)
+      || (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id);
+    if (!id) return;
+    wx.navigateTo({ url: `/pages/pro/share/index?id=${id}` });
   },
 
   // ── 首页推荐区: 加入训练 ──

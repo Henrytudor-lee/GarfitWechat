@@ -5,6 +5,7 @@
   "navigationStyle": "custom",
   "usingComponents": {
     "appbar": "/components/appbar/index",
-    "custom-tabbar": "/components/custom-tabbar/index"
+    "custom-tabbar": "/components/custom-tabbar/index",
+    "pro-share-card": "/components/pro-share-card/index"
   }
 }

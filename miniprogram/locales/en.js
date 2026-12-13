@@ -241,6 +241,10 @@ module.exports = {
   "PRO_EMPTY": "No trainer picks yet",
   // ── Pro picks · three levels (trainer → board → pick) ──
   "PRO_ENTRY_GO": "Take a look",
+  // ── Creator picks embedded on the training page (2026-12-13) ──
+  "PRO_HOME_LOADING": "Loading…",
+  "PRO_HOME_FAILED": "Couldn't load creator picks — tap to retry",
+  "PRO_HOME_EMPTY": "No creator picks yet",
   "PRO_BOARDS": "Boards",
   "PRO_BOARD_EMPTY": "This trainer has no boards yet",
   "PRO_ITEM_EMPTY": "Nothing in this board yet",

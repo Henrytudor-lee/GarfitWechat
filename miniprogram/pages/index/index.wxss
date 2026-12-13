@@ -1183,37 +1183,25 @@
   background: rgba(255, 84, 84, 0.55);
 }
 
-/* 牛人推荐入口卡片 */
-.pro-entry-card {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 24rpx;
-  padding: 26rpx 28rpx;
+/* 达人推荐区块(2026-12-13)
+   卡片本身在共用组件 components/pro-share-card/ 里(活动页同一个组件),
+   这里只留区块自己的状态行(加载中 / 失败 / 空态)样式。 */
+.pro-state {
   margin-top: 24rpx;
-}
-.pro-entry-icon {
-  width: 84rpx;
-  height: 84rpx;
+  padding: 48rpx 24rpx;
+  text-align: center;
   border-radius: 20rpx;
   background: rgba(255, 255, 255, 0.05);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 40rpx;
-  flex-shrink: 0;
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
 }
-.pro-entry-main { flex: 1; min-width: 0; }
-.pro-entry-title {
-  font-size: 28rpx;
-  font-weight: 800;
-  color: #fff;
-}
-.pro-entry-sub {
-  margin-top: 8rpx;
-  font-size: 22rpx;
+.pro-state-text {
+  font-size: 24rpx;
   color: #71717a;
 }
-.pro-entry-arrow { font-size: 40rpx; color: #52525b; }
+.pro-state.is-error .pro-state-text {
+  color: #ef4444;
+}
+.page.theme-day .pro-state {
+  background: rgba(0, 0, 0, 0.05);
+  border: 1rpx solid rgba(0, 0, 0, 0.08);
+}
