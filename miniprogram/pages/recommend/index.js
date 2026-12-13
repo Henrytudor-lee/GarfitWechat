@@ -5,10 +5,15 @@
 //   §A8 用户可控性(换一批 / 不感兴趣 / 屏蔽部位 / 加入训练)
 //
 // 页面自己取数、自己渲染, 不依赖首页状态 —— 首页只负责跳过来。
+//
+// ⚠️ 2026-12-13:
+//   · 字典按 locale 现取(与推荐条同一口径) → 不会出现中英混写
+//   · 首页「为你推荐」卡片上的 ✕ 已去掉, 但**显式反馈能力保留在本页**
+//     (详情弹层的「不感兴趣」+ 顶部屏蔽部位), 数据层不变。
 
 const app = getApp();
 const {
-  fetchRecommend, buildList, sendFeedback, blockPart, getProfile, factorLabel, fillTemplate,
+  fetchRecommend, buildList, sendFeedback, blockPart, getProfile, factorLabel, fillTemplate, dict, isZhLocale,
 } = require('../../utils/recommend.js');
 
 const FACTOR_ORDER = ['R', 'C', 'F', 'S', 'B', 'V', 'Q'];
@@ -46,7 +51,7 @@ Page({
     this.setData({
       locale: locale,
       theme: app.globalData.theme || 'night',
-      t: Object.assign({}, app.globalData.t || {}),
+      t: dict(locale),
       imgPrefix: app.globalData.imagePrefix || '',
       vidPrefix: app.globalData.videoPrefix || '',
     });
@@ -67,24 +72,38 @@ Page({
         excludeIds: excludeIds || [],
         sessionId: this.data.sessionId || 0,
       });
-      const isZh = (this.data.locale || 'zh') === 'zh';
-      const list = buildList(payload, this.data.t, isZh).map((item) => Object.assign({}, item, {
-        factorRows: this._factorRows(item.factors),
-      }));
-      this.setData({
-        list: list,
-        loading: false,
-        failed: false,
-        strategy: payload.strategy || '',
-        tier: payload.tier || '',
-        strategyLabel: this._strategyLabel(payload.strategy),
-        title: this._title(payload.strategy, list),
-        subtitle: this._subtitle(payload.strategy),
-      });
+      // 缓存原始 payload: 切语言时用它重建, 不用重新请求
+      this._raw = payload;
+      this._applyPayload(payload);
     } catch (err) {
       console.warn('[recommend] load failed:', err);
       this.setData({ loading: false, failed: true });
     }
+  },
+
+  /** 原始 payload → 视图模型 */
+  _applyPayload(payload) {
+    const isZh = isZhLocale(this.data.locale);
+    const t = this.data.t || dict(this.data.locale);
+    const list = buildList(payload, t, isZh).map((item) => Object.assign({}, item, {
+      factorRows: this._factorRows(item.factors),
+    }));
+    this.setData({
+      list: list,
+      loading: false,
+      failed: false,
+      strategy: payload.strategy || '',
+      tier: payload.tier || '',
+      strategyLabel: this._strategyLabel(payload.strategy),
+      title: this._title(payload.strategy, list),
+      subtitle: this._subtitle(payload.strategy),
+    });
+  },
+
+  /** 切语言: 字典 + 列表一起换(用缓存的 payload 重算, 不重新请求) */
+  onLocaleChange(locale) {
+    this.setData({ locale: locale, t: dict(locale) });
+    if (this._raw) this._applyPayload(this._raw);
   },
 
   _strategyLabel(strategy) {
@@ -179,7 +198,9 @@ Page({
   },
 
   async onDismiss(e) {
-    const item = e.detail && e.detail.item;
+    // 卡片上的 ✕ 已去掉 → 这里只剩详情弹层的「不感兴趣」按钮触发,
+    // 那个按钮是普通 tap 事件(没有 e.detail.item) → 回退到当前详情项
+    const item = (e && e.detail && e.detail.item) || this.data.detailItem;
     if (!item) return;
     this.setData({
       list: (this.data.list || []).filter((i) => i.id !== item.id),

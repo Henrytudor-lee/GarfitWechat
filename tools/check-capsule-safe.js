@@ -416,6 +416,11 @@ const AUDIT = [
     covers: ['pages/share/index.wxss:.foot'] },
   { name: '视频下载按钮 / 动作详情组件 / 计时器', conflict: '否', fixedNow: '否', kind: 'none',
     covers: [] },
+  // ── 2026-12-13 全部推荐弹框(首页「查看全部推荐」/「推荐动作」按钮) ──
+  //   底部抽屉, 顶边在 14vh → 天然在胶囊下方;
+  //   运行时还用 utils/window-metrics.js 实时算胶囊底边, 必要时把抽屉往下压
+  { name: '全部推荐弹框', conflict: '否', fixedNow: '否', kind: 'sheet', maxVh: 86, offsetRpx: 24,
+    covers: ['components/recommend-sheet/index.wxss:.rsheet-mask'] },
 ];
 
 // ① 仓库里所有 position:fixed 的浮层/固定元素都要在清单里

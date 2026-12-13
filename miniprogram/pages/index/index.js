@@ -36,7 +36,11 @@ Page({
     imgPrefix: '',
 
     // i18n + theme
-    locale: 'en',
+    // ⚠️ 默认必须是 'zh'(与 app.globalData.language 的默认值一致):
+    //    首页把 locale 传给 recommend-strip, 组件 attach 时就用它建列表。
+    //    这里原来是 'en' → 首帧拿到英文 locale → 列表里是英文动作名/部位/器械,
+    //    之后 locale 更新成中文也不会重建列表 → 「中文文案 + 英文动作名」的混写。
+    locale: 'zh',
     theme: 'night',
 
     // History / Bento
@@ -85,6 +89,9 @@ Page({
     currentSessionId: null,
     showAddModal: false,
     preselectedExercise: null,   // 从动作库带回来的预选动作(打开添加弹框时带上)
+    // 「全部推荐」弹框(2026-12-13: 不跳页, 改弹框; 首页「查看全部推荐」与
+    // 「结束训练」右侧的「推荐动作」按钮开的是同一个)
+    showRecommendSheet: false,
 
     // 加载失败态: 与"今天还没训练"区分开(否则用户看到的是一片空白 + 无提示)
     loadError: false,
@@ -1062,6 +1069,8 @@ Page({
   async onRecommendAddExercise(e) {
     const item = e && e.detail && e.detail.item;
     if (!item) return;
+    // 从「全部推荐」弹框进来时先把弹框关掉(别盖住加动作弹层)
+    if (this.data.showRecommendSheet) this.setData({ showRecommendSheet: false });
     let session = this.data.runningSession || (app.globalData && app.globalData.runningSession);
     if (!session) {
       session = await app.ensureRunningSession();
@@ -1080,7 +1089,17 @@ Page({
   },
 
   // ── 首页推荐区: 查看全部推荐 ──
+  // 2026-12-13 用户要求: 不再跳 pages/recommend 新页面, 改成「全部推荐」弹框
   onRecommendOpenPage() {
-    wx.navigateTo({ url: '/pages/recommend/index' });
+    this.setData({ showRecommendSheet: true });
+  },
+
+  // ── 训练进行中: 「结束训练」右侧的「推荐动作」按钮 ──
+  onOpenRecommendSheet() {
+    this.setData({ showRecommendSheet: true });
+  },
+
+  onCloseRecommendSheet() {
+    this.setData({ showRecommendSheet: false });
   },
 });

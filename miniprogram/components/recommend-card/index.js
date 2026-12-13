@@ -5,12 +5,17 @@
 // 卡片上只放三样东西(刻意克制):
 //   1. 动作本身(图 + 名字 + 部位/器械)
 //   2. **为什么推荐它**(主文案, 必现) —— 后端算好的因子驱动, 不是随便贴标签
-//   3. 两个动作: 加入训练 / 不感兴趣
+//   3. 一个动作: 加入训练
 //
 // ⚠️ 卡片自己不发请求, 只渲染父级给的 item —— 这样首页的推荐条和推荐页
 //    用的是同一套渲染, 不会出现"两个地方文案不一样"。
+//
+// ⚠️ 2026-12-13 去掉「不感兴趣」(✕):
+//    用户原话「这里的 X 毫无意义啊, 点击就不推荐, 用户直接划走不就完了吗」
+//    → 卡片上只留「加入训练」; 显式反馈(不感兴趣/屏蔽部位)仍在
+//    推荐页(查看全部推荐)与 utils/recommend.js 的数据层里可用。
 
-const app = getApp();
+const { dict } = require('../../utils/recommend.js');
 
 Component({
   properties: {
@@ -28,15 +33,15 @@ Component({
   },
 
   observers: {
-    'locale': function () {
-      // 语言切换后字典要跟着换(i18n 字典是 app.globalData.t 里的快照)
-      this.setData({ t: Object.assign({}, app.globalData.t || {}) });
+    'locale': function (locale) {
+      // 字典按 locale 现取: 文案语言必须跟卡片里的动作名/部位/器械同一套
+      this.setData({ t: dict(locale) });
     },
   },
 
   lifetimes: {
     attached() {
-      this.setData({ t: Object.assign({}, app.globalData.t || {}) });
+      this.setData({ t: dict(this.data.locale) });
     },
   },
 
@@ -48,10 +53,6 @@ Component({
     onAddTap() {
       if (!this.data.item) return;
       this.triggerEvent('add', { item: this.data.item });
-    },
-    onDismissTap() {
-      if (!this.data.item) return;
-      this.triggerEvent('dismiss', { item: this.data.item });
     },
   },
 });

@@ -46,6 +46,7 @@
 | 18 | 海报离屏画布 | `components/workout-summary-modal` / `pages/share` `.poster-canvas` | 固定离屏(`left:-9999px`) | 不在可视区 | 否 | 否 | 不动 |
 | 19 | 分享页底栏 | `pages/share` `.foot` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
 | 20 | 视频下载按钮 / 动作详情组件 / 计时器 | `components/video-download-btn` / `components/exercise-detail` / `components/set-timer` | 内嵌元素(非浮层) | 不在顶部 | 否 | 否 | 不动 |
+| 21 | 全部推荐弹框 | `components/recommend-sheet` | 底部抽屉(≤86vh) | 抽屉头右上 ✕ | 否 | 否 | 新增(2026-12-13): 首页「查看全部推荐」与「结束训练」右侧「推荐动作」按钮开的是这一个弹框; 抽屉顶边在 14vh 处, ✕ 在抽屉头右侧(距顶边 24rpx), 离胶囊很远; 运行时仍用 `utils/window-metrics.js` 实时算胶囊底边, 必要时把抽屉整体下压 |
 
 仓库里**没有**图片预览浮层(`wx.previewImage` 未被调用), 也没有原生视频全屏(走内置 `<video>` 组件, 关闭键由系统管)。
 

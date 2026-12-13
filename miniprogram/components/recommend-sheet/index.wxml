@@ -1,0 +1,63 @@
+<!--components/recommend-sheet/index.wxml-->
+<view class="rsheet-mask {{isOpen ? 'show' : ''}}" wx:if="{{isOpen}}" bindtap="onMaskTap">
+  <view class="rsheet {{theme === 'day' ? 'theme-day' : 'theme-night'}}" style="{{sheetStyle}}" catchtap="onSheetTap">
+
+    <view class="rsheet-head">
+      <view class="rsheet-head-left">
+        <view class="rsheet-title">{{t.RECOMMEND_ALL_TITLE}}</view>
+        <view class="rsheet-sub" wx:if="{{!loading && !failed}}">{{t.RECOMMEND_ALL_SUBTITLE}}</view>
+      </view>
+      <view class="rsheet-head-right">
+        <view class="rsheet-more" wx:if="{{!loading && !failed}}" bindtap="onMore">{{t.RECOMMEND_MORE}}</view>
+        <view class="rsheet-close" bindtap="onClose">✕</view>
+      </view>
+    </view>
+
+    <!-- 状态 -->
+    <view class="rsheet-state" wx:if="{{loading}}">{{t.RECOMMEND_LOADING}}</view>
+    <view class="rsheet-state rsheet-state-fail" wx:elif="{{failed}}" bindtap="onRetry">{{t.RECOMMEND_FAILED}}</view>
+    <view class="rsheet-state" wx:elif="{{list.length === 0}}" bindtap="onRetry">{{t.RECOMMEND_EMPTY}}</view>
+
+    <!-- 动作详情(点卡片进来) -->
+    <scroll-view class="rsheet-detail" wx:elif="{{detailItem}}" scroll-y>
+      <view class="rsheet-back" bindtap="onDetailBack">{{t.RECOMMEND_BACK}}</view>
+      <exercise-detail
+        variant="pill"
+        exercise="{{detailItem.exercise}}"
+        locale="{{locale}}"
+        theme="{{theme}}"
+        imgPrefix="{{imgPrefix}}"
+        vidPrefix="{{vidPrefix}}"
+      />
+      <view class="rsheet-why" wx:if="{{detailItem.reasonText}}">
+        <view class="rsheet-why-title">{{t.RECOMMEND_WHY}}</view>
+        <view class="rsheet-why-line">💡 {{detailItem.reasonText}}</view>
+        <view class="rsheet-why-line rsheet-why-line-2" wx:if="{{detailItem.reasonSecondaryText}}">{{detailItem.reasonSecondaryText}}</view>
+      </view>
+      <view class="rsheet-detail-actions">
+        <view class="rsheet-btn rsheet-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD}}</view>
+      </view>
+    </scroll-view>
+
+    <!--
+      推荐列表: 复用 recommend-card 的 strip 形态
+      → 卡片外观与首页「为你推荐」区完全一致(同一组件、同一套样式)
+    -->
+    <scroll-view class="rsheet-scroll" wx:else scroll-y>
+      <view class="rsheet-grid">
+        <recommend-card
+          wx:for="{{list}}"
+          wx:key="uid"
+          class="rsheet-card"
+          item="{{item}}"
+          locale="{{locale}}"
+          theme="{{theme}}"
+          variant="strip"
+          bind:open="onCardOpen"
+          bind:add="onAdd"
+        />
+      </view>
+    </scroll-view>
+
+  </view>
+</view>

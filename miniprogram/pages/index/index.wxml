@@ -33,10 +33,18 @@
     </view>
   </view>
 
-  <!-- Quick Start / End Training -->
-  <button class="start-btn {{runningSession ? 'stop' : 'start'}}" bindtap="{{runningSession ? 'requestStopWorkout' : 'startWorkout'}}">
-    {{runningSession ? t.END_TRAINING : t.QUICK_START}}
-  </button>
+  <!-- Quick Start / End Training
+       训练进行中时, 「结束训练」右侧同排加一个「推荐动作」按钮 → 打开全部推荐弹框 -->
+  <view class="start-row">
+    <button class="start-btn {{runningSession ? 'stop' : 'start'}}" bindtap="{{runningSession ? 'requestStopWorkout' : 'startWorkout'}}">
+      {{runningSession ? t.END_TRAINING : t.QUICK_START}}
+    </button>
+    <button
+      class="start-btn start-btn-recommend"
+      wx:if="{{runningSession}}"
+      bindtap="onOpenRecommendSheet"
+    >{{t.RECOMMEND_ACTION}}</button>
+  </view>
 
   <!-- 首页推荐: 快速开始按钮正下方; 有训练进行中时隐藏(避免抢注意力 + 不重复推荐已练动作) -->
   <recommend-strip
@@ -46,6 +54,19 @@
     session-id="{{currentSessionId}}"
     bind:addexercise="onRecommendAddExercise"
     bind:openpage="onRecommendOpenPage"
+  />
+
+  <!--
+    全部推荐弹框(2026-12-13 用户要求:「查看全部推荐」不跳新页面, 改成弹框)
+    首页的「查看全部推荐」与「结束训练」右侧的「推荐动作」都开这一个弹框。
+  -->
+  <recommend-sheet
+    is-open="{{showRecommendSheet}}"
+    locale="{{locale}}"
+    theme="{{theme}}"
+    session-id="{{currentSessionId}}"
+    bind:close="onCloseRecommendSheet"
+    bind:addexercise="onRecommendAddExercise"
   />
 
   <!-- Floating FAB - Add Exercise -->

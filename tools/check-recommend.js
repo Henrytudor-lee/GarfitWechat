@@ -402,8 +402,6 @@ section('F. 组件确实用了推荐结果');
     'recommend-strip 引用了 utils/recommend.js');
   assert(/fetchRecommend/.test(stripJs) && /buildList/.test(stripJs),
     'recommend-strip 取数并渲染推荐结果');
-  assert(/sendFeedback\(item\.id, 'dismiss'/.test(stripJs),
-    'recommend-strip 把"不感兴趣"反馈回后端');
   assert(/item\.reasonText/.test(stripWxml) || /detailItem\.reasonText/.test(stripWxml),
     'recommend-strip 渲染"为什么推荐这个"文案(卡片与详情弹层)');
   assert(!!stripJson.usingComponents['recommend-card'], 'recommend-strip 注册了 recommend-card');
@@ -444,7 +442,13 @@ section('F. 组件确实用了推荐结果');
 section('G. 主攻部位口径(以 docs/quality_primary_part_20261212.csv 为准)');
 {
   const csvPath = path.join(DOCS, 'quality_primary_part_20261212.csv');
-  assert(fs.existsSync(csvPath), '部位治理 csv 存在');
+  if (!fs.existsSync(csvPath)) {
+    // csv 是 2026-12-12 那次治理任务的**本地产物**, 没进仓库(前后端仓库里都没有)
+    // → 没有它就没法逐行比对, 标 SKIP 而不是假装通过(与本脚本既有口径一致)
+    skipLine('部位治理 csv 存在', 'docs/quality_primary_part_20261212.csv 不在仓库里(本地产物), 无法逐行比对');
+  } else {
+    assert(true, '部位治理 csv 存在');
+  }
   if (fs.existsSync(csvPath)) {
     const raw = fs.readFileSync(csvPath);
     const crypto = require('crypto');
@@ -662,31 +666,23 @@ section('J. 业务子动作走 op, 不再覆盖 RPC 路由键(线上 P0 回归)'
   global.Component = () => {};
   global.Page = () => {};
 
-  // ── J2a. 推荐条(components/recommend-strip)点「不感兴趣」──
+  // ── J2a. 推荐条(components/recommend-strip) ──
+  //   2026-12-13 起: 卡片上的 ✕(不感兴趣)已去掉 → 推荐条不再有 onDismiss,
+  //   显式反馈改由推荐页承载(下面的 J2b 继续覆盖请求体口径)。
   let stripOpts = null;
   global.Component = (opts) => { stripOpts = opts; };
   const stripPath = path.join(MINIPROGRAM, 'components/recommend-strip/index.js');
   delete require.cache[require.resolve(stripPath)];
   require(stripPath);
   {
-    assert(!!stripOpts && !!stripOpts.methods && typeof stripOpts.methods.onDismiss === 'function',
-      'recommend-strip 的 onDismiss 方法可加载');
-    const mockThis = {
-      data: { list: [{ id: 1 }], detailItem: null, t: {} },
-      setData: () => {},
-      triggerEvent: () => {},
-    };
-    sent.length = 0;
-    await stripOpts.methods.onDismiss.call(mockThis, { detail: { item: { id: 777 } } });
-    const body = pickByRoute(sent, 'recommend.feedback');
-    assert(sent.length === 1, '推荐条: 点了「不感兴趣」发出 1 个请求', `实际 ${sent.length}`);
-    assert(!!body,
-      '推荐条: 请求体里找得到路由键 action=recommend.feedback(没被业务子动作冲掉)',
-      `实际发出去的 action=${JSON.stringify((sent[0] || {}).data)}`);
-    assert(body.op === 'dismiss',
-      '推荐条: 业务子动作走 op=dismiss', `实际 ${JSON.stringify(body.op)}`);
-    assert(body.exercise_id === 777, '推荐条: exercise_id 正确传递', `实际 ${JSON.stringify(body.exercise_id)}`);
-    assert(body.source === 'home', '推荐条: source 正确传递', `实际 ${JSON.stringify(body.source)}`);
+    const stripSrc = fs.readFileSync(stripPath, 'utf8');
+    assert(!!stripOpts && !!stripOpts.methods && typeof stripOpts.methods.onDismiss !== 'function',
+      'recommend-strip 不再有 onDismiss 方法(卡片上的 ✕ 已去掉)');
+    assert(!/sendFeedback/.test(stripSrc),
+      'recommend-strip 不再发 dismiss 反馈');
+    assert(!/RECOMMEND_DISMISS/.test(fs.readFileSync(
+      path.join(MINIPROGRAM, 'components/recommend-strip/index.wxml'), 'utf8')),
+      'recommend-strip 的 wxml 里没有「不感兴趣」文案');
   }
 
   // ── J2b. 推荐页(pages/recommend): 不感兴趣 + 屏蔽/取消屏蔽部位 ──
@@ -713,6 +709,7 @@ section('J. 业务子动作走 op, 不再覆盖 RPC 路由键(线上 P0 回归)'
       '推荐页: 请求体里找得到路由键 action=recommend.feedback(没被业务子动作冲掉)',
       `实际发出去的 action=${JSON.stringify((sent[0] || {}).data)}`);
     assert(body.op === 'dismiss', '推荐页: 业务子动作走 op=dismiss', `实际 ${JSON.stringify(body.op)}`);
+    assert(body.exercise_id === 555, '推荐页: exercise_id 正确传递', `实际 ${JSON.stringify(body.exercise_id)}`);
     assert(body.source === 'recommend_page', '推荐页: source 正确传递', `实际 ${JSON.stringify(body.source)}`);
 
     // 屏蔽部位(屏蔽后页面会顺带刷新一次推荐列表 → 会多发一个 recommend.forYou)
@@ -838,15 +835,383 @@ section('K. 训练页(首页)达人推荐区块 + 「去看看」跳转处理');
   assert(/pageScrollTo/.test(actJs), '活动页会滚到达人推荐板块');
 
   // ── ③ 「为你推荐」模块的既有交互不能被弄坏 ──
+  //    ⚠️ 2026-12-13 合并调和: 「不感兴趣」入口按**用户后续要求**从推荐条上删掉了
+  //    (去掉卡片上的 ✕, 直接划走)—— 见本文件 O 段。
+  //    所以这里守的是**底层反馈能力仍在**(推荐页 + 数据层), 而不是「条上还有 ✕」。
   const stripJs = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.js'), 'utf8');
   assert(idxWxml.includes('<recommend-strip'), '训练页仍然挂着你推荐模块');
   assert(idxWxml.includes('bind:addexercise="onRecommendAddExercise"'), '「加入训练」回调仍在');
   assert(/onMore/.test(stripJs), '「换一批」交互仍在(recommend-strip.onMore)');
-  assert(/onDismiss/.test(stripJs), '「不感兴趣」交互仍在(recommend-strip.onDismiss)');
   assert(/onAdd/.test(stripJs), '「加入训练」交互仍在(recommend-strip.onAdd)');
+  // 「不感兴趣」: 入口按用户要求移除, 但底层能力必须还在(推荐页仍能发 dismiss)
+  {
+    const recPageJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/recommend/index.js'), 'utf8');
+    const recUtilJs = fs.readFileSync(path.join(MINIPROGRAM, 'utils/recommend.js'), 'utf8');
+    assert(/sendFeedback/.test(recUtilJs) && /function blockPart/.test(recUtilJs),
+      '「不感兴趣」的底层能力仍在(utils/recommend.js: sendFeedback / blockPart)');
+    assert(/sendFeedback\(item\.id,\s*'dismiss'/.test(recPageJs),
+      '推荐页仍能发 dismiss 反馈(只是入口位置变了, 能力没被删)');
+  }
   // 两个模块的数据层不许串: 为你推荐走 recommend.js, 达人推荐走 pro-shares.js
   assert(!/pro-shares/.test(stripJs), '为你推荐模块没有混进达人推荐的数据层');
   assert(!/utils\/recommend\.js/.test(idxJs), '达人推荐没有混进为你推荐的数据层');
+}
+// L. 中文文案一致性(2026-12-13 用户反馈「名称/部位/器械跟主题语言不一致」)
+// ══════════════════════════════════════════════════════════════════
+section('L. 中文文案一致性(动作名 / 部位 / 器械 / 理由文案)');
+{
+  const RAW = {
+    id: 2312,
+    name: 'Cable seated row',
+    name_zh: '固定器械坐姿划船',
+    image_name: '08611101-Cable-seated-row_Back_small.png',
+    video_name: '08611201-Cable-Seated-Row_Back-FIX_.mp4',
+    equipment_id: '3',
+    body_part_id: '4',
+    exercise_type: 'weight_reps',
+    primary_part_id: '4',
+    part_name: '背部',
+    part_name_en: 'Back',
+    reason: { key: 'R', params: { partId: '4', days: 6 } },
+  };
+
+  const zhItem = front.buildItem(RAW, zhDict, true);
+  const enItem = front.buildItem(RAW, enDict, false);
+
+  // ① 动作名: 中文取 name_zh, 英文取 name
+  assert(zhItem.title === '固定器械坐姿划船',
+    '中文模式: 动作名取 name_zh(不是英文名)', zhItem.title);
+  assert(enItem.title === 'Cable seated row',
+    '英文模式: 动作名取 name', enItem.title);
+
+  // ② 部位: 本地字典(全 21 个 id)
+  assert(zhItem.partLabel === '背部',
+    '中文模式: 部位是中文「背部」', zhItem.partLabel);
+  assert(enItem.partLabel === 'Back',
+    '英文模式: 部位是英文 Back', enItem.partLabel);
+
+  // ③ 器械: id → 中文
+  assert(zhItem.tags.length === 2
+      && zhItem.tags[0].text === '背部'
+      && zhItem.tags[1].text === '钢索',
+    '中文模式: 部位 + 器械两个 chip 都是中文', JSON.stringify(zhItem.tags));
+  assert(enItem.tags[1].text === 'Cable',
+    '英文模式: 器械 chip 是英文 Cable', enItem.tags[1].text);
+
+  // ④ 理由文案里的 {part} 也必须中文化(「上次练Back是 6 天前」是 bug)
+  assert(zhItem.reasonText === '上次练背部是 6 天前',
+    '中文模式: 理由文案里的部位是中文', zhItem.reasonText);
+  assert(!/[A-Za-z]/.test(zhItem.reasonText),
+    '中文模式: 理由文案里没有英文字母', zhItem.reasonText);
+  assert(/Back/.test(enItem.reasonText),
+    '英文模式: 理由文案里的部位是英文', enItem.reasonText);
+
+  // ⑤ 库里存英文标签(不是 id)时也要能翻成中文
+  const rawLabel = Object.assign({}, RAW, { equipment_id: 'Cable', primary_part_id: '' });
+  const zhLabel = front.buildItem(rawLabel, zhDict, true);
+  assert(zhLabel.tags[1].text === '钢索',
+    '器械存英文标签( Cable )时也能翻成中文', zhLabel.tags[1].text);
+  assert(zhLabel.partLabel === '背部',
+    '部位没有 id 时用后端下发的 part_name', zhLabel.partLabel);
+
+  // ⑥ 字典必须跟 locale 同源(不能拿全局快照)
+  assert(typeof front.dict === 'function' && typeof front.isZhLocale === 'function',
+    'utils/recommend.js 提供 dict(locale) / isZhLocale(locale)');
+  const zhDict2 = front.dict('zh');
+  const enDict2 = front.dict('en');
+  assert(zhDict2.RECOMMEND_TITLE === zhDict.RECOMMEND_TITLE
+      && enDict2.RECOMMEND_TITLE === enDict.RECOMMEND_TITLE,
+    'dict(locale) 取到的就是对应语言的字典');
+
+  // ⑦ wxml 里不许硬写中文(全部走 i18n)
+  const wxmlFiles = [
+    'components/recommend-strip/index.wxml',
+    'components/recommend-card/index.wxml',
+    'components/recommend-sheet/index.wxml',
+    'pages/recommend/index.wxml',
+  ];
+  wxmlFiles.forEach((f) => {
+    const src = fs.readFileSync(path.join(MINIPROGRAM, f), 'utf8');
+    const hits = [];
+    const re = /\{\{[^}]*\}\}/g;
+    let m;
+    while ((m = re.exec(src))) {
+      if (/[一-龥]/.test(m[0])) hits.push(m[0]);
+    }
+    assert(hits.length === 0,
+      `${f}: 模板表达式里没有硬写的中文`, hits.join(' '));
+  });
+
+  // ⑧ wxml 里用到的 t.XXX 在中英两个字典里都必须有
+  wxmlFiles.forEach((f) => {
+    const src = fs.readFileSync(path.join(MINIPROGRAM, f), 'utf8');
+    const keys = new Set();
+    const re = /\bt\.([A-Z0-9_]+)/g;
+    let m;
+    while ((m = re.exec(src))) keys.add(m[1]);
+    const missZh = [...keys].filter((k) => !zhDict[k]);
+    const missEn = [...keys].filter((k) => !enDict[k]);
+    assert(missZh.length === 0 && missEn.length === 0,
+      `${f}: 用到的 ${keys.size} 个 i18n key 中英都齐全`,
+      [...new Set([...missZh, ...missEn])].join(','));
+  });
+
+  // ⑨ 首页初始 locale 必须是 'zh'(原来是 'en' → 组件 attach 时拿到英文 locale)
+  const homeJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
+  assert(/locale:\s*'zh'/.test(homeJs),
+    '首页初始 locale 是 zh(不是 en) —— 组件 attach 时不会拿到英文 locale');
+  assert(!/locale:\s*'en'/.test(homeJs),
+    '首页没有残留的 locale: \'en\' 默认值');
+
+  // ⑩ 切语言要重建列表(否则动作名/部位/器械还是旧语言的)
+  const stripJs2 = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.js'), 'utf8');
+  assert(/_rebuildList/.test(stripJs2) && /buildList/.test(stripJs2),
+    'recommend-strip 切语言时用缓存的 payload 重建列表');
+  assert(/'locale':\s*function/.test(stripJs2) || /'locale':\s*function\s*\(/.test(stripJs2),
+    'recommend-strip 监听 locale 变化');
+
+  // ⑪ 切语言时全局字典必须跟着换(根因修复)
+  const i18nSrc = fs.readFileSync(path.join(MINIPROGRAM, 'utils/i18n.js'), 'utf8');
+  assert(/app\.globalData\.t\s*=\s*t/.test(i18nSrc),
+    'i18n.setLang 切语言时同步更新 app.globalData.t(全局字典快照不再过期)');
+  assert(/patch\.locale\s*=\s*currentLang/.test(i18nSrc),
+    'i18n.setLang 给持有 locale 的页面同步 locale → 依赖 locale 的组件能重建列表');
+  const homeJs2 = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
+  assert(!/navigateTo\(\{\s*url:\s*'\/pages\/recommend/.test(homeJs2),
+    '首页不再 navigateTo 到推荐页(「查看全部推荐」改成弹框)');
+}
+
+// ══════════════════════════════════════════════════════════════════
+// M. 卡片等高(2026-12-13 用户反馈「模块之间的高度统一一下」)
+// ══════════════════════════════════════════════════════════════════
+section('M. 卡片等高(固定图片区 / 同行 chip / 固定行数 / 按钮底对齐)');
+{
+  const cardWxss = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.wxss'), 'utf8');
+  const stripWxss = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.wxss'), 'utf8');
+
+  // ① 卡片总高固定
+  const cardH = (cardWxss.match(/\.rcard-strip\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1];
+  assert(!!cardH, 'recommend-card 的 strip 形态有固定高度', cardH ? `${cardH}rpx` : '没找到');
+
+  // ② 宿主节点高度必须跟卡片一致(否则横滑里卡片不齐)
+  const hostH = (stripWxss.match(/\.rstrip-card\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1];
+  assert(!!hostH && hostH === cardH,
+    '宿主节点(.rstrip-card)高度与卡片(.rcard-strip)一致',
+    `宿主 ${hostH}rpx / 卡片 ${cardH}rpx`);
+
+  // ③ 图片区固定高度
+  assert(/\.rcard-strip\s+\.rcard-img\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+    '图片区高度固定(不靠内容撑)');
+  assert(/\.rcard-strip\s+\.rcard-media\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+    '图片容器高度固定');
+
+  // ④ 部位 + 器械固定同一行
+  assert(/\.rcard-strip\s+\.rcard-tags\s*\{[^}]*flex-wrap:\s*nowrap/.test(cardWxss),
+    '部位/器械 chip 固定同一行(不换行)');
+  assert(/\.rcard-strip\s+\.rcard-tags\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+    'chip 行高度固定');
+
+  // ⑤ 理由文案行数固定
+  assert(/\.rcard-strip\s+\.rcard-reason\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+    '理由文案行高固定(1 行/2 行都不撑高卡片)');
+  assert(/-webkit-line-clamp:\s*2/.test(cardWxss),
+    '理由文案最多 2 行(line-clamp)');
+
+  // ⑥ 按钮区固定在底部
+  assert(/\.rcard-strip\s+\.rcard-actions\s*\{[^}]*flex-shrink:\s*0/.test(cardWxss),
+    '按钮区不参与压缩 → 永远贴在卡片底部(同一横滑里按钮齐平)');
+  assert(/\.rcard-strip\s+\.rcard-body\s*\{[^}]*flex:\s*1/.test(cardWxss),
+    '正文区 flex:1 → 卡片高度由固定总高决定');
+}
+
+// ══════════════════════════════════════════════════════════════════
+// N. 自动循环无缝滚动(2026-12-13 用户需求)
+// ══════════════════════════════════════════════════════════════════
+section('N. 自动循环无缝滚动(复制两份 / 手势接管 / 页面隐藏停表)');
+{
+  const stripWxml = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.wxml'), 'utf8');
+  const stripJs = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.js'), 'utf8');
+
+  // ① 列表渲染两份 → 回绕时画面不变(无缝)
+  assert(/wx:for="\{\{list\}\}"/.test(stripWxml) && /wx:for="\{\{listCopy\}\}"/.test(stripWxml),
+    '横滑里渲染两份列表(list + listCopy)');
+  assert((stripWxml.match(/class="rstrip-copy"/g) || []).length === 2,
+    '两份列表各包一层 .rstrip-copy(量宽 = 一个循环周期)');
+  assert(/wx:key="uid"/.test(stripWxml),
+    '两份用 uid 做 key(值不同 → 不会互相覆盖)');
+
+  // ② 回绕: 到一个周期的宽度就减回去
+  assert(/next\s*-=\s*w/.test(stripJs),
+    '位移超过一个周期就回绕(两份内容一样 → 画面不变 → 无缝)');
+  assert(/_copyWidth/.test(stripJs) && /boundingClientRect/.test(stripJs),
+    '循环周期(一份列表的宽度)是实测出来的');
+
+  // ③ 匀速: 按经过时间算步长
+  assert(/speedPxPerSec/.test(stripJs) && /Date\.now\(\)/.test(stripJs),
+    '按真实经过时间算位移 → 匀速');
+
+  // ④ 手势接管 + 松手恢复
+  assert(/bindtouchstart="onTouchStart"/.test(stripWxml) && /bindtouchend="onTouchEnd"/.test(stripWxml),
+    'scroll-view 绑定了 touchstart / touchend');
+  assert(/onTouchStart\s*\(\)\s*\{[\s\S]{0,200}?_stopAuto\(\)/.test(stripJs),
+    '用户按下 → 立刻停掉自动滚动(手势接管)');
+  assert(/_scheduleResume/.test(stripJs) && /resumeDelayMs/.test(stripJs),
+    '松手 → 延时平滑恢复自动滚动');
+  assert(/_normalizeScroll/.test(stripJs),
+    '恢复前把位置归一到第一份列表(画面不变)');
+
+  // ⑤ 生命周期: 页面隐藏停表 / 组件卸载清表
+  assert(/pageLifetimes/.test(stripJs) && /hide\s*\(\)\s*\{[\s\S]{0,120}?_stopAuto\(\)/.test(stripJs),
+    '页面隐藏(pageLifetimes.hide)停掉定时器');
+  assert(/show\s*\(\)\s*\{[\s\S]{0,200}?_startAuto\(\)/.test(stripJs),
+    '页面回来(pageLifetimes.show)重新起表');
+  assert(/detached\s*\(\)\s*\{[\s\S]{0,200}?_stopAuto\(\)/.test(stripJs),
+    '组件卸载(detached)清掉定时器');
+
+  // ⑥ 不能靠高频 setData 搬数组
+  //   (取数时的 setData({list, listCopy}) 是正常的; 这里只看**自动滚动那一步**)
+  const tickStart = stripJs.indexOf('_autoTick()');
+  const tickEnd = stripJs.indexOf('\n    _normalizeScroll', tickStart);
+  const tickBody = tickStart >= 0 ? stripJs.slice(tickStart, tickEnd > 0 ? tickEnd : undefined) : '';
+  assert(tickBody.length > 0, '找到自动滚动的位移函数');
+  assert(!/setData\(\{[^}]*(list|listCopy)/.test(tickBody),
+    '自动滚动过程中不 setData 列表数组(只改滚动位置一个数字)',
+    (tickBody.match(/setData\(\{[^}]*\}/g) || []).join(' | '));
+  assert(/this\.setData\(\{\s*autoLeft:/.test(stripJs),
+    '自动滚动只 setData 一个数字 autoLeft');
+  assert(/scroll-left="\{\{autoLeft\}\}"/.test(stripWxml),
+    '滚动位置绑定在 scroll-view 的 scroll-left 上');
+
+  // ⑦ 滚动位置要跟着真实滚动更新(用户滑动时不能被旧值拽回去)
+  assert(/bindscroll="onScroll"/.test(stripWxml) && /onScroll\s*\(e\)/.test(stripJs),
+    '监听 scroll 事件记录真实位置');
+}
+
+// ══════════════════════════════════════════════════════════════════
+// O. 去掉卡片上的 ✕(不感兴趣)—— 用户:「这里的 X 毫无意义…直接划走不就完了吗」
+// ══════════════════════════════════════════════════════════════════
+section('O. 卡片不感兴趣(✕)已移除, 底层反馈能力保留');
+{
+  const cardWxml = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.wxml'), 'utf8');
+  const cardJs = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.js'), 'utf8');
+  const cardWxss = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.wxss'), 'utf8');
+  const stripWxml = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.wxml'), 'utf8');
+  const stripJs = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.js'), 'utf8');
+
+  // ① 卡片上不再有 ✕
+  assert(!/rcard-dismiss/.test(cardWxml),
+    'recommend-card 的 wxml 里没有「不感兴趣」按钮');
+  assert(!/onDismissTap/.test(cardJs),
+    'recommend-card 没有 onDismissTap 处理函数(无引用 → 已清理)');
+  assert(!/rcard-dismiss/.test(cardWxss),
+    'recommend-card 的样式里没有 .rcard-dismiss');
+  assert(/rcard-add/.test(cardWxml) && /\.rcard-add\s*\{[^}]*flex:\s*1/.test(cardWxss),
+    '「加入训练」按钮占满整行(不留空位)');
+
+  // ② 首页推荐条上也没有不感兴趣入口
+  assert(!/RECOMMEND_DISMISS/.test(stripWxml),
+    'recommend-strip 的 wxml 里没有「不感兴趣」文案');
+  assert(!/onDismiss/.test(stripJs),
+    'recommend-strip 没有 onDismiss 处理函数(无引用 → 已清理)');
+  assert(!/sendFeedback/.test(stripJs),
+    'recommend-strip 不再发 dismiss 反馈');
+
+  // ③ 底层能力保留(数据层 + 推荐页)
+  const utilSrc = fs.readFileSync(path.join(MINIPROGRAM, 'utils/recommend.js'), 'utf8');
+  assert(/function sendFeedback/.test(utilSrc) && /function blockPart/.test(utilSrc)
+      && /function getProfile/.test(utilSrc),
+    '数据层仍然保留 sendFeedback / blockPart / getProfile');
+  const pageJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/recommend/index.js'), 'utf8');
+  assert(/sendFeedback\(item\.id, 'dismiss'/.test(pageJs),
+    '推荐页仍然发 dismiss 反馈(显式反馈能力没被删掉)');
+  assert(/blockPart\(/.test(pageJs),
+    '推荐页仍然支持屏蔽部位');
+  assert(/RECOMMEND_DISMISS/.test(fs.readFileSync(path.join(MINIPROGRAM, 'pages/recommend/index.wxml'), 'utf8')),
+    '推荐页详情弹层保留「不感兴趣」入口');
+
+  // ④ 中英词条仍然保留(别把 i18n 删了)
+  assert(!!zhDict.RECOMMEND_DISMISS && !!enDict.RECOMMEND_DISMISS,
+    'RECOMMEND_DISMISS 词条中英都还在');
+}
+
+// ══════════════════════════════════════════════════════════════════
+// P. 「查看全部推荐」走弹框 + 「结束训练」右侧的「推荐动作」按钮 + 胶囊避让
+// ══════════════════════════════════════════════════════════════════
+section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
+{
+  const homeWxml = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxml'), 'utf8');
+  const homeJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
+  const homeJson = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.json'), 'utf8'));
+  const sheetDir = path.join(MINIPROGRAM, 'components/recommend-sheet');
+
+  // ① 弹框组件齐全
+  ['index.js', 'index.json', 'index.wxml', 'index.wxss'].forEach((f) => {
+    assert(fs.existsSync(path.join(sheetDir, f)), `components/recommend-sheet/${f} 存在`);
+  });
+  const sheetJson = JSON.parse(fs.readFileSync(path.join(sheetDir, 'index.json'), 'utf8'));
+  assert(!!sheetJson.usingComponents['recommend-card'],
+    '弹框复用 recommend-card(不复制第二套卡片)');
+  const sheetWxml = fs.readFileSync(path.join(sheetDir, 'index.wxml'), 'utf8');
+  const sheetJs = fs.readFileSync(path.join(sheetDir, 'index.js'), 'utf8');
+
+  // ② 「查看全部推荐」不再跳页
+  assert(!/navigateTo/.test(homeJs.match(/onRecommendOpenPage[\s\S]{0,400}?\n  \}/) ? homeJs.match(/onRecommendOpenPage[\s\S]{0,400}?\n  \}/)[0] : ''),
+    '首页 onRecommendOpenPage 不再 navigateTo(改成开弹框)');
+  assert(/showRecommendSheet:\s*true/.test(homeJs),
+    '首页 onRecommendOpenPage 打开弹框');
+  assert(/<recommend-sheet/.test(homeWxml),
+    '首页挂了 recommend-sheet 组件');
+  assert(!!homeJson.usingComponents['recommend-sheet'],
+    '首页 index.json 注册了 recommend-sheet');
+  assert(/bind:addexercise="onRecommendAddExercise"/.test(homeWxml),
+    '弹框的「加入训练」接到首页的加动作流程');
+
+  // ③ 弹框里没有自指的「查看全部推荐」(会变成循环/空操作)
+  assert(!/RECOMMEND_OPEN_PAGE/.test(sheetWxml),
+    '弹框里没有「查看全部推荐」入口(不会自指循环)');
+  assert(!/navigateTo/.test(sheetJs),
+    '弹框自己不跳页');
+
+  // ④ 「结束训练」右侧同排的「推荐动作」按钮
+  assert(/t\.RECOMMEND_ACTION/.test(homeWxml),
+    '首页有「推荐动作」按钮(新词条)');
+  assert(/bindtap="onOpenRecommendSheet"/.test(homeWxml),
+    '「推荐动作」按钮绑定 onOpenRecommendSheet');
+  assert(/onOpenRecommendSheet\s*\(\)\s*\{[\s\S]{0,200}?showRecommendSheet:\s*true/.test(homeJs),
+    '「推荐动作」按钮打开的就是同一个弹框');
+  // 同一行: 两个按钮在同一个 .start-row 容器里
+  const rowMatch = homeWxml.match(/<view class="start-row">([\s\S]*?)<\/view>/);
+  assert(!!rowMatch && /t\.END_TRAINING/.test(rowMatch[1]) && /t\.RECOMMEND_ACTION/.test(rowMatch[1]),
+    '「结束训练」与「推荐动作」在同一个 .start-row 里(同一行)');
+  const homeWxss = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxss'), 'utf8');
+  assert(/\.start-row\s*\{[^}]*display:\s*flex/.test(homeWxss),
+    '.start-row 是 flex 容器 → 两个按钮同一行');
+
+  // ⑤ 弹框必须避开胶囊
+  assert(/window-metrics/.test(sheetJs),
+    '弹框用 utils/window-metrics.js 算胶囊位置');
+  assert(/getCapsuleTopInset/.test(sheetJs),
+    '弹框用 getCapsuleTopInset() 取让位高度(取不到用 statusBarHeight 兜底, 绝不为 0)');
+  const sheetWxss = fs.readFileSync(path.join(sheetDir, 'index.wxss'), 'utf8');
+  assert(/\.rsheet-mask\s*\{[^}]*position:\s*fixed/.test(sheetWxss),
+    '弹框是 fixed 浮层');
+  assert(/\.rsheet\s*\{[^}]*top:\s*14vh/.test(sheetWxss),
+    '抽屉顶边在 14vh(远低于胶囊)');
+  assert(/rsheet-close/.test(sheetWxml),
+    '弹框有独立的关闭按钮(在抽屉头部右侧)');
+  // 审计清单里要登记这个浮层
+  const capCheck = fs.readFileSync(path.join(ROOT, 'tools/check-capsule-safe.js'), 'utf8');
+  assert(/recommend-sheet\/index\.wxss:\.rsheet-mask/.test(capCheck),
+    '新弹框已登记进胶囊审计清单(check-capsule-safe.js)');
+
+  // ⑥ 「加入训练」要能真正开始训练(弹框先关)
+  assert(/showRecommendSheet:\s*false/.test(homeJs),
+    '加动作前先把弹框关掉(别盖住加动作弹层)');
+
+  // ⑦ 新词条中英齐全
+  ['RECOMMEND_ALL_TITLE', 'RECOMMEND_ALL_SUBTITLE', 'RECOMMEND_ACTION', 'RECOMMEND_BACK'].forEach((k) => {
+    assert(!!zhDict[k] && !!enDict[k], `新词条 ${k} 中英都齐全`);
+  });
 }
 
 // ══════════════════════════════════════════════════════════════════

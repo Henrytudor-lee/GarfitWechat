@@ -57,7 +57,13 @@
   color: #ef4444;
 }
 
-/* ── 横向滚动 ── */
+/* ── 横向滚动(自动循环无缝滚动) ──
+   结构: scroll-view > track > copy × 2
+   · 两份内容完全一样 → 一个「循环周期」= 一份的宽度
+   · 间距放在 copy 内部(而不是 track 的 gap), 保证两份之间的距离
+     与同一份内相邻卡片之间的距离一致 → 循环周期精确, 回绕时画面不变
+   · .rstrip-card 的高度必须与 recommend-card 里 .rcard-strip 的高度一致
+     (宿主节点撑出同样的高度, 卡片才齐平) */
 .rstrip-scroll {
   width: 100%;
   white-space: nowrap;
@@ -66,12 +72,19 @@
 .rstrip-track {
   display: inline-flex;
   align-items: stretch;
-  gap: 20rpx;
-  padding-right: 32rpx;
 }
 
+.rstrip-copy {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 20rpx;
+  padding-right: 20rpx;
+}
+
+/* 卡片宿主节点: 固定高度(与 recommend-card/index.wxss 的 .rcard-strip 同值) */
 .rstrip-card {
   display: inline-block;
+  height: 430rpx;
 }
 
 /* ── 底部入口 ── */
@@ -169,7 +182,6 @@
   padding: 20rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--divider, rgba(255, 255, 255, 0.1));
 }
-
 .rstrip-btn {
   flex: 1;
   text-align: center;
@@ -177,15 +189,6 @@
   font-weight: 800;
   padding: 20rpx 0;
   border-radius: 999rpx;
-}
-
-.rstrip-btn-ghost {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-secondary, #a1a1aa);
-}
-
-.rstrip-day .rstrip-btn-ghost {
-  background: rgba(0, 0, 0, 0.06);
 }
 
 .rstrip-btn-primary {

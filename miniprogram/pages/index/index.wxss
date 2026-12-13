@@ -101,6 +101,28 @@
   box-shadow: 0 0 30rpx rgba(239, 68, 68, 0.3);
 }
 
+/* 「结束训练」+「推荐动作」同一行(2026-12-13) */
+.start-row {
+  display: flex;
+  align-items: stretch;
+  gap: 16rpx;
+}
+
+.start-row .start-btn {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* 「推荐动作」: 次级样式(不跟红色的「结束训练」抢视觉) */
+.start-btn-recommend {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, #fff);
+  font-size: 26rpx;
+  letter-spacing: 0.08em;
+  box-shadow: none;
+}
+
 /* FAB */
 .fab {
   position: fixed;
