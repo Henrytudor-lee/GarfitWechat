@@ -24,7 +24,12 @@
  *   ② 数据层独立成层: 走真接口(pro.shares / pro.shareDetail), mock 数据层已停用
  *   ③ 真实接口契约 + 空值容错 + **分享级播放地址容错取值**(分享级优先 → 条目级 → 空)
  *   ④ 活动页卡片 = v4 三块, 无类别 chip、无引导行, 整卡可点
- *   ⑤ 详情页 = 播放器 + 达人行(头像/名字/徽标/粉丝/时长), 无 BV 号、无概览 chip、无说明句
+ *      卡片实现已抽成**共用组件** components/pro-share-card(活动页 + 训练页同一份)
+ *   ④-2 达人信息行排法(2026-12-13 用户改动): 时长·动作数**紧挨平台徽标**,
+ *        不再是"最右侧独立一列"、不再折行; 长名字按省略号截断, 时长始终完整可见
+ *   ④-3 训练页(首页)直接内嵌 **3 条**达人卡片, 数据与活动页**同源**;
+ *        「去看看」绑了事件且有真实跳转处理(跳活动页 + 定位达人推荐区块)
+ *   ⑤ 详情页 = 播放器 + 达人行(头像/名字/徽标/时长紧挨徽标/粉丝), 无 BV 号、无概览 chip、无说明句
  *   ⑥ 动作行两行 + 就地展开训练要点 + 无库内动作卡 + 未匹配置灰(仍显示)
  *   ⑦ 界面一律不出现置信度; 未匹配用弱化普通文字, 不是胶囊/徽标
  *   ⑧ 详情页自身无 position:fixed 浮层; 胶囊审计清单与文档同步
@@ -106,6 +111,10 @@ section('① 页面文件齐全 + app.json 注册 + v4 已删浮层不得残留'
     'pages/pro/share/index.wxml',
     'pages/pro/share/index.wxss',
     'pages/pro/share/index.json',
+    'components/pro-share-card/index.js',
+    'components/pro-share-card/index.wxml',
+    'components/pro-share-card/index.wxss',
+    'components/pro-share-card/index.json',
     'utils/pro-shares.js',
     'utils/pro-shares-mock.js',
   ];
@@ -399,36 +408,42 @@ section('③ 真实接口契约 + 空值容错 + 分享级播放地址容错取�
 }
 
 // ────────────────────────────────────────────────
-section('④ 活动页: 「达人推荐」卡片(v4 三块, 无 chip / 无引导行)');
+section('④ 达人推荐卡片(v4 三块, 无 chip / 无引导行; 卡片实现=共用组件 pro-share-card)');
 {
   const js = read(path.join(MP, 'pages/activity/index.js')) || '';
   const wxml = read(path.join(MP, 'pages/activity/index.wxml')) || '';
   const wxss = read(path.join(MP, 'pages/activity/index.wxss')) || '';
-  const code = stripComments(wxml);
+  const json = read(path.join(MP, 'pages/activity/index.json')) || '';
+  const cjs = read(path.join(MP, 'components/pro-share-card/index.js')) || '';
+  const cwxml = read(path.join(MP, 'components/pro-share-card/index.wxml')) || '';
+  const cwxss = read(path.join(MP, 'components/pro-share-card/index.wxss')) || '';
+  const cjson = read(path.join(MP, 'components/pro-share-card/index.json')) || '';
+  const code = stripComments(cwxml);
 
   check('活动页引入了数据层 fetchShares', js.includes('fetchShares') && js.includes("require('../../utils/pro-shares.js')"));
   check('活动页有「达人推荐」板块(标题走 i18n)', wxml.includes('ACTIVITY_BOARD_PRO'));
   check('板块副标题走 i18n', wxml.includes('ACTIVITY_BOARD_PRO_SUB'));
+  check('活动页注册了共用组件 pro-share-card', json.includes('pro-share-card'), 'activity/index.json 没挂 pro-share-card');
 
-  // ① 封面(带播放键)
-  check('卡片含缩略封面', wxml.includes('share-cover') && wxml.includes('coverUrl'));
-  check('封面缺失时有占位(不显示空白破图)', wxml.includes('share-cover-ph'));
-  check('封面带播放键', wxml.includes('share-play'));
-  // ② 主题标题
-  check('卡片含主题(视频标题)', wxml.includes('share-title') && wxml.includes('shareLead.title'));
-  // ③ 一行「达人 | 时长·动作数」
-  check('卡片含一行 meta', wxml.includes('share-meta'));
-  check('meta 行左侧是达人(头像+名字+平台徽标)',
-    wxml.includes('share-who') && wxml.includes('share-avatar') && wxml.includes('share-name') && wxml.includes('share-plat'));
-  check('meta 行右侧是时长·动作数(靠右)', wxml.includes('share-meta-tx')
-    && wxml.includes('durationText') && wxml.includes('itemCount'));
-  check('动作数文案走 i18n(拆出 / picks)', wxml.includes('PRO_SHARE_PICKED'));
-  check('行卡同样是 v4 结构(标题 + 一行 meta)', wxml.includes('share-row-title') && wxml.includes('share-row-meta')
-    && wxml.includes('share-row-meta-tx'));
+  // ── 共用组件: 卡片长什么样只有这一份实现(活动页 + 训练页) ──
+  check('共用组件是自定义组件', /"component"\s*:\s*true/.test(cjson));
+  check('组件里含缩略封面', cwxml.includes('share-cover') && cwxml.includes('coverUrl'));
+  check('封面缺失时有占位(不显示空白破图)', cwxml.includes('share-cover-ph'));
+  check('封面带播放键', cwxml.includes('share-play'));
+  check('组件里含主题(视频标题)', cwxml.includes('share-title') && cwxml.includes('share.title'));
+  check('组件里含一行 meta', cwxml.includes('share-meta') && cwxml.includes('share-row-meta'));
+  check('组件里含时长与动作数', cwxml.includes('durationText') && cwxml.includes('itemCount'));
+  check('动作数文案走 i18n(拆出 / picks)', cwxml.includes('PRO_SHARE_PICKED'));
+  check('整卡可点(组件内 bindtap=onCardTap)', /class="share-card[^"]*"[^>]*bindtap="onCardTap"/.test(cwxml));
+  check('行卡也可点', /class="share-row[^"]*"[^>]*bindtap="onCardTap"/.test(cwxml));
+  check('组件把点击抛成 cardtap 事件', cjs.includes("triggerEvent('cardtap'"));
+  check('组件支持两种形态(lead/row)', cwxml.includes("variant === 'lead'") && cwxml.includes("variant === 'row'"));
 
-  // 整卡可点
-  check('整卡可点(卡片上直接绑 onShareTap)', /class="share-card"[^>]*bindtap="onShareTap"/.test(wxml));
-  check('行卡也可点', /class="share-row"[\s\S]*?bindtap="onShareTap"/.test(wxml));
+  // ── 活动页接组件 ──
+  check('活动页用组件渲染头条大卡', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(wxml));
+  check('活动页用组件渲染行卡', /<pro-share-card[\s\S]{0,400}?variant="row"/.test(wxml));
+  check('活动页接住组件的 cardtap 事件', wxml.includes('bind:cardtap="onShareTap"'));
+  check('onShareTap 从组件事件的 detail.id 取 id', /onShareTap[\s\S]{0,400}?e\.detail\s*&&\s*e\.detail\.id/.test(js));
   check('点卡片跳训练分享详情页', js.includes('/pages/pro/share/index'));
   check('详情页带 share id 参数', /pages\/pro\/share\/index\?id=/.test(js));
 
@@ -436,14 +451,121 @@ section('④ 活动页: 「达人推荐」卡片(v4 三块, 无 chip / 无引导
   check('v4: 卡片不再有类别标签 chip', !code.includes('share-chip') && !code.includes('categoryTags'));
   check('v4: 卡片不再有「看这次训练」引导行', !code.includes('share-go'));
   check('v4: 样式里也删掉了 chip / 引导行',
-    !wxss.includes('.share-chip') && !wxss.includes('.share-go'));
+    !cwxss.includes('.share-chip') && !cwxss.includes('.share-go'));
   check('v4: 新增了封面占位与 meta 文本样式',
-    wxss.includes('.share-cover-ph') && wxss.includes('.share-meta-tx') && wxss.includes('.share-row-meta-tx'));
+    cwxss.includes('.share-cover-ph') && cwxss.includes('.share-meta-tx') && cwxss.includes('.share-row-meta-tx'));
+  check('活动页不再残留 share-* 死样式(样式只在组件里)',
+    !/\.share-card\s*\{/.test(wxss) && !/\.share-row\s*\{/.test(wxss));
 
   // 三态
   check('分享模块有加载中态', wxml.includes('ACTIVITY_LOADING'));
   check('分享模块有失败重试态', wxml.includes('ACTIVITY_SHARE_FAILED') && wxml.includes('onRetryShare'));
   check('分享模块有空态', wxml.includes('ACTIVITY_SHARE_EMPTY'));
+}
+
+// ────────────────────────────────────────────────
+section('④-2 达人信息行排法(2026-12-13 用户改动: 时长·动作数紧挨平台徽标)');
+{
+  const cwxml = read(path.join(MP, 'components/pro-share-card/index.wxml')) || '';
+  const cwxss = read(path.join(MP, 'components/pro-share-card/index.wxss')) || '';
+  const shareWxml = read(path.join(MP, 'pages/pro/share/index.wxml')) || '';
+  const shareWxss = read(path.join(MP, 'pages/pro/share/index.wxss')) || '';
+
+  // ① 结构: 头像 + 名字 + 平台徽标 + 时长·动作数 —— **同一个容器里依次排列**
+  //    (旧排法是 .share-who 里装头像/名字/徽标, 时长·动作数另起一个"最右独立一列")
+  const metaBlock = (cwxml.match(/class="share-meta"[\s\S]*?<\/view>\s*<\/view>/) || [''])[0];
+  check('大卡的 meta 容器里依次是 头像→名字→平台徽标→时长·动作数',
+    /class="share-meta"[\s\S]*?share-avatar[\s\S]*?share-name[\s\S]*?share-plat[\s\S]*?share-meta-tx/.test(cwxml),
+    '时长·动作数必须紧挨在平台徽标后面');
+  check('时长·动作数不再是"最右侧独立一列"(不再有 .share-who 包裹层)',
+    !cwxml.includes('class="share-who"') && !cwxml.includes('class="share-row-who"'));
+  const rowMetaBlock = (cwxml.match(/class="share-row-meta"[\s\S]*?<\/view>\s*<\/view>/) || [''])[0];
+  check('行卡的 meta 容器里依次是 头像→名字→平台徽标→时长·动作数',
+    /class="share-row-meta"[\s\S]*?share-row-avatar[\s\S]*?share-row-name[\s\S]*?share-plat[\s\S]*?share-row-meta-tx/.test(cwxml));
+
+  // ② 样式: 整行不折行 / 时长完整可见 / 长名字自己截断
+  const metaRule = (cwxss.match(/\.share-meta,\s*\n?\.share-row-meta\s*\{([^}]*)\}/) || ['', ''])[1];
+  check('meta 行 flex-wrap: nowrap(整行不折行)', /flex-wrap:\s*nowrap/.test(metaRule), metaRule.replace(/\n/g, ' ').slice(0, 120));
+  check('meta 行不再用 space-between 把时长顶到最右', !/justify-content:\s*space-between/.test(metaRule));
+  const txRule = (cwxss.match(/\.share-meta-tx,\s*\n?\.share-row-meta-tx\s*\{([^}]*)\}/) || ['', ''])[1];
+  check('时长·动作数 flex-shrink: 0(始终完整可见, 不被挤没)', /flex-shrink:\s*0/.test(txRule));
+  check('时长·动作数 white-space: nowrap(不折行)', /white-space:\s*nowrap/.test(txRule));
+  const nameRule = (cwxss.match(/\.share-name,\s*\n?\.share-row-name\s*\{([^}]*)\}/) || ['', ''])[1];
+  check('名字过长按现有规则省略号截断', /text-overflow:\s*ellipsis/.test(nameRule));
+  check('名字可收缩但不撑破(min-width: 0 + flex: 0 1 auto)',
+    /min-width:\s*0/.test(nameRule) && /flex:\s*0\s+1\s+auto/.test(nameRule));
+  check('平台徽标不缩(flex-shrink: 0)', /\.share-plat\s*\{[^}]*flex-shrink:\s*0/.test(cwxss));
+  check('头像不缩(flex-shrink: 0)', /\.share-avatar\s*\{[^}]*flex-shrink:\s*0/.test(cwxss));
+
+  // ③ 详情页达人行(.sh-head): 时长同样紧挨平台徽标, 不再是独立一列
+  check('详情页达人行: 时长在平台徽标后面(同一容器里)',
+    /class="sh-plat"[\s\S]{0,200}?class="sh-dur"/.test(shareWxml),
+    'sh-dur 必须紧挨 sh-plat');
+  check('详情页达人行: 时长不再是 .sh-who 的最后一个独立子节点',
+    !/<\/view>\s*<text class="sh-dur"/.test(shareWxml), 'sh-dur 不该挂在 .sh-who 外层');
+  check('详情页达人行整行不折行', /\.sh-who\s*\{[^}]*flex-wrap:\s*nowrap/.test(shareWxss));
+  check('详情页达人名字仍按省略号截断', /\.sh-name\s*\{[^}]*text-overflow:\s*ellipsis/.test(shareWxss));
+  check('详情页时长不缩不折', /\.sh-dur\s*\{[^}]*flex-shrink:\s*0/.test(shareWxss) && /\.sh-dur\s*\{[^}]*white-space:\s*nowrap/.test(shareWxss));
+
+  // ④ 文案没被顺手改(仍是「时长 + 拆出 N 个动作」)
+  const zh = read(path.join(MP, 'locales/zh.js')) || '';
+  check('文案仍是「拆出」(未改措辞)', /"PRO_SHARE_PICKED"\s*:\s*"拆出"/.test(zh));
+  check('文案仍是「时长」(未改措辞)', /"PRO_SHARE_DURATION_PREFIX"\s*:\s*"时长"/.test(zh));
+}
+
+// ────────────────────────────────────────────────
+section('④-3 训练页(首页): 内嵌 3 条达人卡片 + 「去看看」可跳转');
+{
+  const js = read(path.join(MP, 'pages/index/index.js')) || '';
+  const wxml = read(path.join(MP, 'pages/index/index.wxml')) || '';
+  const json = read(path.join(MP, 'pages/index/index.json')) || '';
+  const actJs = read(path.join(MP, 'pages/activity/index.js')) || '';
+  const actWxml = read(path.join(MP, 'pages/activity/index.wxml')) || '';
+
+  // ── 数据同源(不另起一套数据层) ──
+  check('训练页走同一个数据层 utils/pro-shares.js',
+    js.includes("require('../../utils/pro-shares.js')") && js.includes('fetchShares'));
+  check('训练页不直接调 pro.shares(必须经过数据层)',
+    !/callCloud\('pro\.shares'/.test(js));
+  check('训练页一次取 3 条(pageSize=3)',
+    /PRO_SHARE_LIMIT\s*=\s*3/.test(js) && /pageSize:\s*PRO_SHARE_LIMIT/.test(js));
+
+  // ── 区块渲染 ──
+  check('训练页注册了共用组件 pro-share-card', json.includes('pro-share-card'));
+  check('训练页用**同一个**组件文件(与活动页一致)',
+    (json || '').includes('/components/pro-share-card/index')
+    && (read(path.join(MP, 'pages/activity/index.json')) || '').includes('/components/pro-share-card/index'));
+  check('训练页渲染头条大卡(与活动页同形态)', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(wxml));
+  check('训练页渲染行卡', /<pro-share-card[\s\S]{0,400}?variant="row"/.test(wxml));
+  check('训练页接住组件的 cardtap 事件', wxml.includes('bind:cardtap="onProShareTap"'));
+  check('训练页点卡片跳详情页', /onProShareTap[\s\S]{0,400}?\/pages\/pro\/share\/index\?id=/.test(js));
+  check('训练页不再有老的「入口卡」(已换成真卡片)', !wxml.includes('pro-entry-card'));
+
+  // ── 「去看看」必须有可用的跳转处理(2026-12-13 修的 bug) ──
+  const linkM = /<text[^>]*class="section-link"[^>]*>/.exec(wxml);
+  check('训练页有「去看看」链接', !!linkM);
+  check('「去看看」绑了事件(修复前是纯文字, 点不动)',
+    !!linkM && /bindtap="onProEntryGo"/.test(linkM[0]), linkM ? linkM[0] : '');
+  check('onProEntryGo 有真实跳转处理', /onProEntryGo[\s\S]{0,600}?wx\.reLaunch\(\{\s*url:\s*'\/pages\/activity\/index\?focus=pro'/.test(js));
+  check('「去看看」跳的是活动页', /onProEntryGo[\s\S]{0,600}?\/pages\/activity\/index/.test(js));
+  check('「去看看」带定位参数 focus=pro', /focus=pro/.test(js));
+
+  // ── 活动页接住这个定位 ──
+  check('活动页有达人推荐板块锚点', actWxml.includes('id="activity-pro-board"'));
+  check('活动页读 focus 参数', /options\s*&&\s*options\.focus/.test(actJs));
+  check('活动页会滚到锚点(pageScrollTo)', actJs.includes('pageScrollTo'));
+  check('活动页的锚点就在达人推荐板块里', /id="activity-pro-board"[\s\S]{0,600}?ACTIVITY_BOARD_PRO/.test(actWxml));
+
+  // ── i18n: 训练页区块文案走字典 ──
+  const zh = read(path.join(MP, 'locales/zh.js')) || '';
+  const en = read(path.join(MP, 'locales/en.js')) || '';
+  check('训练页区块三态走 i18n',
+    wxml.includes('PRO_HOME_LOADING') && wxml.includes('PRO_HOME_FAILED') && wxml.includes('PRO_HOME_EMPTY'));
+  for (const k of ['PRO_HOME_LOADING', 'PRO_HOME_FAILED', 'PRO_HOME_EMPTY']) {
+    check(`zh 有 ${k}`, new RegExp(`"${k}"\\s*:`).test(zh));
+    check(`en 有 ${k}`, new RegExp(`"${k}"\\s*:`).test(en));
+  }
+  check('训练页 wxml 没有硬写中文卡片文案', !/达人推荐的训练分享|看看直接记进训练/.test(wxml));
 }
 
 // ────────────────────────────────────────────────
@@ -472,7 +594,8 @@ section('⑤ 训练分享详情页(v4): 视频播放器 + 达人行');
   check('达人行有头像', wxml.includes('sh-avatar') && wxml.includes('curator.avatarUrl'));
   check('达人行有平台徽标', wxml.includes('sh-plat') && wxml.includes('platformLabel'));
   check('达人行有粉丝数', wxml.includes('sh-meta') && wxml.includes('followerText'));
-  check('达人行右侧有时长(靠右)', wxml.includes('sh-dur') && /\.sh-dur\s*\{[^}]*flex-shrink:\s*0/.test(wxss));
+  check('达人行有时长(紧挨平台徽标, 不再是独立一列)',
+    wxml.includes('sh-dur') && /\.sh-dur\s*\{[^}]*flex-shrink:\s*0/.test(wxss));
   check('详情页头部有主题', wxml.includes('sh-title') && wxml.includes('share.title'));
 
   // ── v4 删除项 ──

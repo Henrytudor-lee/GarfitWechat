@@ -301,13 +301,27 @@ section('⑧ 播放地址与代理口径');
 }
 
 // ────────────────────────────────────────────────
-section('⑨ 首页入口');
+section('⑨ 首页达人推荐区块(2026-12-13 改版: 直接内嵌 3 条卡片)');
 {
   const idxJs = read(path.join(MP, 'pages/index/index.js')) || '';
   const idxWxml = read(path.join(MP, 'pages/index/index.wxml')) || '';
-  check('首页有 onProEntryTap', idxJs.includes('onProEntryTap'));
-  check('首页 WXML 绑定了 onProEntryTap', idxWxml.includes('onProEntryTap'));
-  check('首页跳转到 pages/pro/index', idxJs.includes('/pages/pro/index'));
+  const idxJson = read(path.join(MP, 'pages/index/index.json')) || '';
+  // 改版前: 首页只有一个「入口卡」→ 跳 pages/pro/index(达人列表页)。
+  // 改版后(用户要求): 首页**直接展示活动页里的达人推荐分享卡片(取 3 条)**,
+  //   卡片抽成共用组件 pro-share-card(活动页同一个组件) → 视觉永远一致;
+  //   「去看看」跳活动页并定位到达人推荐板块。
+  check('首页注册了共用组件 pro-share-card', (idxJson || '').includes('pro-share-card'));
+  check('首页用共用组件渲染卡片(lead + row)',
+    /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
+    && /<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml));
+  check('首页取 3 条且与活动页同源',
+    /PRO_SHARE_LIMIT\s*=\s*3/.test(idxJs) && idxJs.includes("require('../../utils/pro-shares.js')"));
+  check('首页点卡片跳分享详情页', idxJs.includes('/pages/pro/share/index?id='));
+  check('「去看看」绑了事件(修复前是纯文字, 点不动)',
+    /<text[^>]*class="section-link"[^>]*bindtap="onProEntryGo"/.test(idxWxml));
+  check('「去看看」跳活动页并定位达人推荐',
+    /onProEntryGo[\s\S]{0,500}?\/pages\/activity\/index\?focus=pro/.test(idxJs));
+  check('首页不再有老的「入口卡」', !idxWxml.includes('pro-entry-card'));
 }
 
 console.log('\n' + '='.repeat(64));

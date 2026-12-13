@@ -17,7 +17,8 @@
  *      有 加载中 / 失败重试 / 空态 三态, tabbar 高亮 active="activity"
  *   ⑤ locales/zh.js 与 locales/en.js 的 ACTIVITY_* key 一一对应
  *      (数量一致、值非空、文件内无重复定义)
- *   ⑥ 首页「牛人推荐」入口卡保留(没被这次改动删掉)
+ *   ⑥ 首页「达人推荐」区块(2026-12-13 改版): 直接内嵌 **3 条**达人分享卡片
+ *      (共用组件 pro-share-card, 与活动页同一份) + 「去看看」有可用跳转处理
  *   ⑦ 本次提交没有碰到 edit-exercise-modal / exercise-history / check-edit-modal-history
  */
 
@@ -396,12 +397,35 @@ section('⑤ i18n: zh/en 的 ACTIVITY_* key 一一对应');
 }
 
 // ────────────────────────────────────────────────
-section('⑥ 首页「牛人推荐」入口卡保留');
+section('⑥ 首页「达人推荐」区块: 直接内嵌 3 条卡片 + 「去看看」可跳转');
 {
+  // 2026-12-13 用户要求: 训练页不再只放一个入口卡, 而是**直接展示活动页里的
+  // 达人推荐分享卡片(取 3 条)**; 卡片实现抽成共用组件 pro-share-card,
+  // 活动页与训练页共用同一份 → 视觉永远一致。
   const idxJs = read(path.join(MP, 'pages/index/index.js')) || '';
   const idxWxml = read(path.join(MP, 'pages/index/index.wxml')) || '';
-  check('首页还有 pro-entry-card', idxWxml.includes('pro-entry-card'), '首页入口卡被删了');
-  check('首页还有 onProEntryTap', idxJs.includes('onProEntryTap') && idxWxml.includes('onProEntryTap'), '首页入口跳转没了');
+  const idxJson = read(path.join(MP, 'pages/index/index.json')) || '';
+  const actWxml = read(path.join(MP, 'pages/activity/index.wxml')) || '';
+
+  check('首页注册了共用组件 pro-share-card',
+    (idxJson || '').includes('pro-share-card'), 'pages/index/index.json 没挂 pro-share-card');
+  check('首页用同一个共用组件(与活动页一致)',
+    (idxJson || '').includes('/components/pro-share-card/index')
+    && (read(path.join(MP, 'pages/activity/index.json')) || '').includes('/components/pro-share-card/index'));
+  check('首页渲染头条大卡 + 行卡', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
+    && /<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml));
+  check('首页取 3 条(数据与活动页同源)',
+    /PRO_SHARE_LIMIT\s*=\s*3/.test(idxJs) && idxJs.includes("require('../../utils/pro-shares.js')"));
+  check('首页不再有老的「入口卡」(已换成真卡片)', !idxWxml.includes('pro-entry-card'));
+
+  // 「去看看」: 修复前是纯文字没绑事件 → 点不动
+  const linkM = /<text[^>]*class="section-link"[^>]*>/.exec(idxWxml);
+  check('首页还有「去看看」链接', !!linkM, '找不到 section-link');
+  check('「去看看」绑了事件(修复前点不动)',
+    !!linkM && /bindtap="onProEntryGo"/.test(linkM[0]), linkM ? linkM[0] : '');
+  check('「去看看」跳活动页并定位达人推荐',
+    /onProEntryGo[\s\S]{0,500}?\/pages\/activity\/index\?focus=pro/.test(idxJs));
+  check('活动页有达人推荐板块锚点(接定位)', actWxml.includes('id="activity-pro-board"'));
 }
 
 // ────────────────────────────────────────────────

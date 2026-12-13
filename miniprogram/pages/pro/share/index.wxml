@@ -52,9 +52,11 @@
         <view class="sh-who-main">
           <text class="sh-name">{{share.curator.name}}</text>
           <text class="sh-plat" wx:if="{{share.curator.platformLabel}}">{{share.curator.platformLabel}}</text>
+          <!-- ⚠️ 2026-12-13 用户改动: 时长从「达人行最右侧独立一列」挪到
+               平台徽标右侧(与活动页达人卡片同一排法), 整行不折行 -->
+          <text class="sh-dur" wx:if="{{share.durationText}}">{{share.durationText}}</text>
           <text class="sh-meta" wx:if="{{followerText}}">· {{t.PRO_FOLLOWERS || '粉丝'}} {{followerText}}</text>
         </view>
-        <text class="sh-dur" wx:if="{{share.durationText}}">{{share.durationText}}</text>
       </view>
 
       <view class="sh-title">{{share.title}}</view>
