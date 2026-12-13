@@ -37,6 +37,18 @@
   bottom: 0;
   z-index: 1;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.60) 0%, rgba(0, 0, 0, 0.74) 100%);
+  opacity: 1;
+  /* 收起/展开之间用不透明度过渡 → 不闪 */
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+
+/*
+ * 收起统计时把蒙层淡出(用户 2026-12-13:「点击收起的时候, 那层不透明的蒙版就不需要了吧」)
+ * → 收起态 = 干净的背景视频, 没有压暗的底色; 展开态 = 有蒙层, 文字清晰。
+ */
+.timer-bg-mask.is-off {
+  opacity: 0;
 }
 
 .timer-content {

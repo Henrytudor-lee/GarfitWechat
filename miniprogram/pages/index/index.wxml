@@ -37,8 +37,10 @@
       show-play-btn="{{false}}"
       enable-progress-gesture="{{false}}"
     ></video>
-    <!-- 暗色蒙层: 文字要能压住视频 -->
-    <view wx:if="{{bgVideoUrl}}" class="timer-bg-mask"></view>
+    <!-- 暗色蒙层: 文字要能压住视频
+         展开态: 保留蒙层 → 时长/卡路里等文字清晰可读
+         收起态: 蒙层淡出(不透明度过渡, 不闪) → 露出干净的背景视频, 不留压暗的底色 -->
+    <view wx:if="{{bgVideoUrl}}" class="timer-bg-mask {{statsCollapsed ? 'is-off' : ''}}"></view>
 
     <!-- 收起统计(只在背景视频可播放时出现) -->
     <view wx:if="{{bgVideoUrl && !statsCollapsed}}" class="timer-stats-toggle" bindtap="onToggleStats">

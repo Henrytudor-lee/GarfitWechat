@@ -1323,9 +1323,20 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
     '恢复时真的调 videoContext.play()');
 
   // ③ 暗色蒙层 + 文字层级: 文字不能被视频吃掉
-  assert(/class="timer-bg-mask"/.test(homeWxml), '视频上面有一层暗色蒙层');
+  assert(/class="timer-bg-mask/.test(homeWxml), '视频上面有一层暗色蒙层');
   assert(/\.timer-bg-mask\s*\{[^}]*background:[^}]*rgba\(0,\s*0,\s*0/.test(homeWxss),
     '蒙层是深色(压暗视频)');
+  // 收起态: 蒙层淡出(用户 2026-12-13「点击收起的时候, 那层不透明的蒙版就不需要了吧」)
+  assert(/class="timer-bg-mask \{\{statsCollapsed \? 'is-off' : ''\}\}"/.test(homeWxml),
+    '收起时给蒙层加 is-off(收起态无蒙层)');
+  assert(/\.timer-bg-mask\.is-off\s*\{[^}]*opacity:\s*0/.test(homeWxss),
+    '收起态蒙层不透明度 = 0(露出干净的背景视频)');
+  assert(/\.timer-bg-mask\s*\{[^}]*opacity:\s*1/.test(homeWxss),
+    '展开态蒙层不透明度 = 1(文字仍然清晰)');
+  assert(/\.timer-bg-mask\s*\{[^}]*transition:\s*opacity/.test(homeWxss),
+    '蒙层用不透明度过渡(收起/展开之间不闪)');
+  assert(/\.timer-bg-mask\s*\{[^}]*pointer-events:\s*none/.test(homeWxss),
+    '蒙层不拦点击(收起/展开按钮仍可点)');
   assert(/\.timer-content\s*\{[^}]*z-index:\s*2/.test(homeWxss),
     '统计文字在蒙层之上(z-index 更高 → 清晰可读)');
   assert(/\.timer-bg-video\s*\{[^}]*position:\s*absolute/.test(homeWxss),
