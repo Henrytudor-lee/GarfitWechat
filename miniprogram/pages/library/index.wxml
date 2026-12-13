@@ -24,17 +24,17 @@
       bindinput="onSearchInput"
       bindconfirm="onSearch"
     />
-    <view class="filter-icons-wrap">
-      <text
-        class="filter-icon-btn {{filterFavor ? 'active' : ''}}"
+    <view class="filter-btns-wrap">
+      <view
+        class="filter-text-btn {{filterFavor ? 'active' : ''}}"
         bindtap="onFavorFilterTap"
         hover-class="tap-active"
-      >♥</text>
-      <text
-        class="filter-icon-btn filter-icon-btn-text {{filterPracticed ? 'active' : ''}}"
+      >{{t.FAVORITES}}</view>
+      <view
+        class="filter-text-btn {{filterPracticed ? 'active' : ''}}"
         bindtap="onPracticedFilterTap"
         hover-class="tap-active"
-      >☑</text>
+      >{{t.TRAINED}}</view>
     </view>
   </view>
 
@@ -116,7 +116,7 @@
         />
         <view wx:else class="card-img-placeholder">🏋️</view>
         <view class="card-gradient"></view>
-        <view wx:if="{{item.is_practiced}}" class="done-badge">{{t.DONE}}</view>
+        <view wx:if="{{item.is_practiced}}" class="done-badge">{{t.TRAINED}}</view>
         <view wx:if="{{item.is_favorite}}" class="fav-icon-wrap" catchtap="onFavoriteTap" data-id="{{item.id}}">
           <image src="{{imgPrefix}}/icons/heart_filled.png" mode="aspectFit" />
         </view>

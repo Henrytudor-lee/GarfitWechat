@@ -1,6 +1,8 @@
 <!--components/add-exercise-modal/index.wxml-->
 <view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen}}" bindtap="onMaskTap">
-  <view class="modal-sheet" catchtap="onSheetTap">
+  <!-- catchtouchstart: 点弹框内「肌群面板」以外的区域 → 立刻收起面板
+       (面板本身与肌群按钮都 catch 掉了这两个事件, 不会走到这里) -->
+  <view class="modal-sheet" catchtap="onSheetTap" catchtouchstart="onSheetTouchStart">
 
     <!-- Drag Handle -->
     <view class="drag-handle"></view>
@@ -8,11 +10,13 @@
     <!-- Header -->
     <view class="modal-header">
       <view class="header-left">
-        <view wx:if="{{step === 'pick' && selectedMuscleOpen}}" class="header-btn" bindtap="closeMuscleMenu">
+        <!-- 面板已展开时左上角是「收起」按钮 -->
+        <view wx:if="{{step === 'pick' && selectedMuscleOpen}}" class="header-btn" catchtap="closeMuscleMenu" catchtouchstart="stopTap">
           <image class="header-btn-icon" src="{{imgPrefix}}/icons/close_icon_{{theme === 'day' ? 'dark' : 'light'}}.png" mode="aspectFit" />
         </view>
         <block wx:elif="{{step === 'pick'}}">
-          <view class="header-btn" bindtap="toggleMuscleMenu">
+          <!-- 肌群按钮: catch 掉 touchstart/tap, 避免"刚展开就被外层收起" -->
+          <view class="header-btn" catchtap="toggleMuscleMenu" catchtouchstart="stopTap">
             <image class="header-btn-icon" src="{{muscleIcon || (imgPrefix + '/icons/all.png')}}" mode="aspectFit" />
             <text class="header-btn-text">{{muscleLabel}}</text>
           </view>
@@ -39,7 +43,8 @@
     </view>
 
     <!-- Muscle Sidebar -->
-    <view wx:if="{{selectedMuscleOpen && step === 'pick'}}" class="muscle-sidebar">
+    <!-- 肌群面板: 点面板本身不收起(事件在这里被 catch 掉, 不再冒泡到 modal-sheet) -->
+    <view wx:if="{{selectedMuscleOpen && step === 'pick'}}" class="muscle-sidebar" catchtap="stopTap" catchtouchstart="stopTap">
       <view class="muscle-item {{selectedMuscle === 0 ? 'active' : ''}}" bindtap="selectMuscle" data-id="0">{{t.ALL_MUSCLES}}</view>
       <view wx:for="{{muscleListWithName}}" wx:key="id" class="muscle-item {{selectedMuscle === item.id ? 'active' : ''}}" bindtap="selectMuscle" data-id="{{item.id}}">
         <image wx:if="{{item.icon}}" class="muscle-icon" src="{{imgPrefix}}/body-icons/{{item.icon}}" mode="aspectFit" />
@@ -56,9 +61,9 @@
         <!-- Search -->
         <view class="search-bar">
           <input class="search-input" placeholder="{{t.SEARCH_EXERCISES_MODAL}}" placeholder-class="search-placeholder" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="onSearch" />
-          <view class="filter-icons-wrap">
-            <text class="filter-icon-btn {{filterFavor ? 'active' : ''}}" bindtap="onFavorFilterTap">♥</text>
-            <text class="filter-icon-btn {{filterPracticed ? 'active' : ''}}" bindtap="onPracticedFilterTap">☑</text>
+          <view class="filter-btns-wrap">
+            <view class="filter-text-btn {{filterFavor ? 'active' : ''}}" bindtap="onFavorFilterTap" hover-class="tap-active">{{t.FAVORITES}}</view>
+            <view class="filter-text-btn {{filterPracticed ? 'active' : ''}}" bindtap="onPracticedFilterTap" hover-class="tap-active">{{t.TRAINED}}</view>
           </view>
         </view>
 
@@ -86,8 +91,8 @@
                 <image wx:if="{{item.image_name}}" class="card-img" src="{{imgPrefix}}/exer_images/{{item.image_name}}" mode="aspectFill" />
                 <view wx:else class="card-img-placeholder">🏋️</view>
                 <view class="card-gradient"></view>
-                <!-- Top-left: DONE badge if practiced -->
-                <view wx:if="{{item.is_practiced}}" class="done-badge">{{t.DONE}}</view>
+                <!-- Top-left: 练过 badge if practiced -->
+                <view wx:if="{{item.is_practiced}}" class="done-badge">{{t.TRAINED}}</view>
                 <!-- Bottom-left: heart/favorite icon (catchtap stops event bubbling) -->
                 <view class="fav-icon-wrap" catchtap="onFavoriteTap" data-id="{{item.id}}">
                   <image wx:if="{{item.is_favorite}}" src="{{imgPrefix}}/icons/heart_filled.png" mode="aspectFit" />

@@ -97,11 +97,8 @@
   color: #a1a1aa;
 }
 
-.page.theme-day .filter-icon-btn {
+.page.theme-day .filter-text-btn {
   background: rgba(0, 0, 0, 0.08);
-}
-
-.page.theme-day .filter-icon-btn-text {
   color: #1a1a1a;
 }
 
@@ -120,12 +117,9 @@
   color: #3f3f46;
 }
 
-.page.theme-night .filter-icon-btn {
+.page.theme-night .filter-text-btn {
   background: rgba(255, 255, 255, 0.08);
-}
-
-.page.theme-night .filter-icon-btn-text {
-  color: #fff;
+  color: #e5e5e5;
 }
 
 /* ========================
@@ -149,6 +143,8 @@
 
 .search-input {
   flex: 1;
+  /* 允许被压缩: 窄机型上优先压缩搜索框, 而不是把右侧筛选按钮挤出屏幕 */
+  min-width: 0;
   font-size: 22rpx;
   font-weight: 700;
   background: transparent;
@@ -163,30 +159,45 @@
   font-size: 22rpx;
 }
 
-.filter-icons-wrap {
+/* 搜索框右侧的两个筛选按钮(喜爱 / 练过)
+   ⚠️ 原来是 ♥ / ☑ 两个图标, 用户看不懂是干什么的 → 改成文字按钮。
+   尺寸: 固定高度 + 左右内边距 + 不换行 + 不压缩 → 文字放得下,
+   窄机型上也是"搜索框变窄"而不是"按钮被挤扁/溢出"。 */
+.filter-btns-wrap {
   display: flex;
-  gap: 8rpx;
+  gap: 10rpx;
   align-items: center;
   flex-shrink: 0;
 }
 
-.filter-icon-btn {
-  width: 44rpx;
-  height: 44rpx;
+.filter-text-btn {
+  flex-shrink: 0;
+  min-width: 88rpx;
+  height: 48rpx;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e5e5e5;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 48rpx;
+  white-space: nowrap;
+  text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10rpx;
-  transition: background 0.15s;
-  font-size: 28rpx;
-  line-height: 1;
+  transition: background 0.15s, color 0.15s;
 }
 
-.filter-icon-btn-text {}
-
-.filter-icon-btn.active {
+/* 选中态: 和原来图标按钮一致(高亮底色 + 主色文字), 只是形态从图标换成文字 */
+.filter-text-btn.active {
   background: rgba(204, 242, 0, 0.2);
-  color: var(--primary-text);
+  color: var(--primary-text) !important;
+  font-weight: 800;
+}
+
+.page.theme-day .filter-text-btn.active {
+  background: rgba(204, 242, 0, 0.4);
 }
 
 .tap-active {

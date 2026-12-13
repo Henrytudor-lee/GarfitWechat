@@ -309,8 +309,34 @@ Component({
       this.closeModal();
     },
 
+    // 点击弹框内「肌群面板」以外的区域 → 收起面板
+    //
+    // ⚠️ 为什么要在 modal-sheet 这一层兜:
+    //   modal-sheet 上挂的是 catchtap —— 它会拦住所有子元素的点击向上冒泡,
+    //   以前 catchtap 的处理函数是空的, 于是"面板展开了以后点外面没反应",
+    //   面板一直挂着, 用户不知道要点右上角才能关。
+    //   现在这里改成"收起肌群面板"(只改 selectedMuscleOpen, 不关弹框)。
+    //
+    // ⚠️ 触摸/点击都要接:
+    //   bindtap 只在抬手时触发; 加上 catchtouchstart 后, 手指一落下就收起, 手感更跟手。
+    //   两者都走同一个幂等方法 _collapseMuscleMenu(), 不会重复 setData。
+    //   面板本身(.muscle-sidebar)和「肌群」按钮都 catch 掉了这两个事件,
+    //   所以"点面板不收起""刚点开就被收掉"这两种情况都不会发生。
     onSheetTap() {
-      // Empty — catchtap on modal-sheet stops event bubbling so child taps don't reach mask
+      this._collapseMuscleMenu();
+    },
+
+    onSheetTouchStart() {
+      this._collapseMuscleMenu();
+    },
+
+    // 空实现: 只为 catch 住事件, 阻止继续冒泡到 modal-sheet 的"点外部收起"逻辑
+    stopTap() {},
+
+    _collapseMuscleMenu() {
+      // 只收起肌群面板: 不关弹框、不打断器械/搜索/列表等已有交互
+      if (!this.data.selectedMuscleOpen) return;
+      this.setData({ selectedMuscleOpen: false });
     },
 
     // 记录 step='pick' 时 exercise-grid 的滚动位置 (避免每次 setData 触发整页重渲染)
