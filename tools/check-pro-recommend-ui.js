@@ -1,23 +1,35 @@
 #!/usr/bin/env node
 /**
- * 「达人推荐」三层界面(活动页模块 → 训练分享详情页 → 动作弹框)—— 自检脚本
+ * 「达人推荐」界面(v4 设计稿)—— 自检脚本
  *
  * 跑法:
  *   node tools/check-pro-recommend-ui.js
  *
+ * 依据: docs/pro_recommend_ui_mock_20261212.html (v4 设计稿, 唯一视觉与结构依据)
+ *
+ * v4 相对上一版的三处结构变化(本脚本重点守着):
+ *   A. 活动页卡片 = 封面(带播放键) + 主题标题 + 一行「头像+达人名+平台徽标 | 时长·动作数」
+ *      · 类别标签 chip 整排删除
+ *      · 「看这次训练 ›」引导行删除
+ *   B. 详情页顶部 = 整支视频播放器(16:9, 带播放键与时长角标; 播不了降级成封面 + 「视频暂不可用」)
+ *      · 删「来源视频 / BV 号」块、删「1 支视频 · N 个动作 · M 个类别」概览 chip 行
+ *      · 删「这次训练的动作」小标题下的解释句(小标题保留)
+ *   C. 动作行 = 两行(第一行: 时间徽标 + 达人侧叫法 + 「开始训练」; 第二行: 「训练要点 ›」)
+ *      · 点动作行**就地展开**「达人的训练要点」, 不跳二级页、不弹浮层
+ *      · 展开区**不展示**我们动作库的动作信息(中文名/英文名/部位/器械/id)
+ *      · v4 已取消 components/pro-action-sheet —— 该浮层必须不存在
+ *
  * 校验的硬约束:
- *   ① 文件齐全 + app.json 注册 pages/pro/share/index(注册路径 = 文件路径, 扁平布局)
- *   ② 数据层独立成层: utils/pro-shares.js + mock 数据层, 标明来源文件与替换点
- *   ③ mock 数据的分享/类别/动作数与**真实源 JSON**一致(源文件在时交叉核对)
- *   ④ 活动页有「达人推荐」模块: 卡片含头像昵称/主题/时长/动作数/类别标签/封面, 整卡可点
- *   ⑤ 训练分享详情页: 头部概览 + 类别折叠面板, **默认只展开第一个**
- *   ⑥ 动作弹框三块: 达人视频 / 达人的训练要点 / 我们动作库的动作卡 + 开始训练
- *      · 未匹配 → 「暂无匹配动作」, 「开始训练」置灰(不隐藏整块)
- *      · 达人视频**只在线播放**(无下载入口)
- *   ⑦ 界面**一律不出现置信度**(内部数据); 未匹配用弱化普通文字, 不是胶囊/徽标
- *   ⑧ 弹框避让右上角胶囊: 顶边 = 胶囊底边 + 8px, 逐机型几何核对
- *   ⑨ i18n zh/en 的 PRO_SHARE_* / ACTIVITY_* key 一一对应
- *   ⑩ pages/pro/** 零下载调用
+ *   ① 文件齐全 + app.json 注册 + v4 已删浮层不得残留
+ *   ② 数据层独立成层: 走真接口(pro.shares / pro.shareDetail), mock 数据层已停用
+ *   ③ 真实接口契约 + 空值容错 + **分享级播放地址容错取值**(分享级优先 → 条目级 → 空)
+ *   ④ 活动页卡片 = v4 三块, 无类别 chip、无引导行, 整卡可点
+ *   ⑤ 详情页 = 播放器 + 达人行(头像/名字/徽标/粉丝/时长), 无 BV 号、无概览 chip、无说明句
+ *   ⑥ 动作行两行 + 就地展开训练要点 + 无库内动作卡 + 未匹配置灰(仍显示)
+ *   ⑦ 界面一律不出现置信度; 未匹配用弱化普通文字, 不是胶囊/徽标
+ *   ⑧ 详情页自身无 position:fixed 浮层; 胶囊审计清单与文档同步
+ *   ⑨ i18n zh/en 的 PRO_SHARE_* / ACTIVITY_* key 一一对应(v4 删的词条不许残留)
+ *   ⑩ pages/pro/** 零下载调用(达人视频只在线播放)
  */
 
 const fs = require('fs');
@@ -26,7 +38,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const MP = path.join(ROOT, 'miniprogram');
 const BACKEND = '/Volumes/world/program/gfit-backend';
-const DATASET = path.join(BACKEND, 'docs', 'pro_tan_chengyi_back_import_20261212.json');
 
 let pass = 0;
 let fail = 0;
@@ -69,24 +80,32 @@ function cssProp(rule, name) {
   return m ? m[1].trim() : '';
 }
 
-console.log('「达人推荐」三层界面 —— 自检');
+/** 递归列目录里的文件 */
+function walk(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const name of fs.readdirSync(dir)) {
+    if (name.startsWith('._')) continue;
+    const p = path.join(dir, name);
+    if (fs.statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+
+console.log('「达人推荐」界面(v4) —— 自检');
 console.log('='.repeat(64));
 
 // 整个脚本跑在一个 async 里 —— 第三节要用「真实返回样例」驱动数据层(有 await)
 (async () => {
 
 // ────────────────────────────────────────────────
-section('① 页面 / 组件文件齐全 + app.json 注册');
+section('① 页面文件齐全 + app.json 注册 + v4 已删浮层不得残留');
 {
   const need = [
     'pages/pro/share/index.js',
     'pages/pro/share/index.wxml',
     'pages/pro/share/index.wxss',
     'pages/pro/share/index.json',
-    'components/pro-action-sheet/index.js',
-    'components/pro-action-sheet/index.wxml',
-    'components/pro-action-sheet/index.wxss',
-    'components/pro-action-sheet/index.json',
     'utils/pro-shares.js',
     'utils/pro-shares-mock.js',
   ];
@@ -121,13 +140,25 @@ section('① 页面 / 组件文件齐全 + app.json 注册');
   }
   check('详情页至少有一处 require', n > 0);
 
-  // 组件 json 声明 component
-  const cj = read(path.join(MP, 'components/pro-action-sheet/index.json')) || '';
-  check('pro-action-sheet 是自定义组件', /"component"\s*:\s*true/.test(cj));
-  // 页面 json 里挂了组件
+  // ── v4 已取消的浮层: 必须彻底不存在 ──
+  check('v4: components/pro-action-sheet 目录已删除',
+    !fs.existsSync(path.join(MP, 'components/pro-action-sheet')));
+  for (const ext of ['js', 'wxml', 'wxss', 'json']) {
+    check(`v4: components/pro-action-sheet/index.${ext} 不存在`,
+      !fs.existsSync(path.join(MP, `components/pro-action-sheet/index.${ext}`)));
+  }
+  // 全仓(小程序源码 + 工具 + 文档)不得再引用它
+  const refs = [];
+  for (const f of walk(MP)) {
+    if (!/\.(js|wxml|wxss|json)$/.test(f)) continue;
+    if (read(f) && read(f).includes('pro-action-sheet')) refs.push(path.relative(ROOT, f));
+  }
+  check('v4: 小程序源码里没有 pro-action-sheet 引用', refs.length === 0, refs.join(', '));
+
+  // 页面 json: 只挂 add-exercise-modal
   const pj = read(path.join(MP, `${p}.json`)) || '';
-  check('详情页挂了 pro-action-sheet', pj.includes('pro-action-sheet'));
   check('详情页挂了 add-exercise-modal(开始训练复用)', pj.includes('add-exercise-modal'));
+  check('v4: 详情页不再挂 pro-action-sheet', !pj.includes('pro-action-sheet'));
 }
 
 // ────────────────────────────────────────────────
@@ -168,7 +199,7 @@ section('② 数据层: 独立成层 + 已切真接口 + mock 停用');
 }
 
 // ────────────────────────────────────────────────
-section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)');
+section('③ 真实接口契约 + 空值容错 + 分享级播放地址容错取值');
 {
   // 真实返回样例(取自后端服务层实际输出, 线上 build 2d4aa5b)
   const SHARE_SAMPLE = {
@@ -290,7 +321,8 @@ section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)')
 
   try {
     // 列表
-    const list = await layer.fetchShares({ page: 1, pageSize: 20 });    check('fetchShares 返回 {list,total,page,pageSize}',
+    const list = await layer.fetchShares({ page: 1, pageSize: 20 });
+    check('fetchShares 返回 {list,total,page,pageSize}',
       Array.isArray(list.list) && list.total === 1 && list.page === 1 && list.pageSize === 20);
     check('fetchShares 调的是 pro.shares', calls[0] && calls[0].action === 'pro.shares',
       calls[0] ? calls[0].action : '(没调用)');
@@ -299,7 +331,6 @@ section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)')
     check('分享封面', s.coverUrl === SHARE_SAMPLE.coverUrl);
     check('分享时长(秒→文本)', s.durationText === '17:02', s.durationText);
     check('分享动作数', s.itemCount === 4);
-    check('分享类别标签', JSON.stringify(s.categoryTags) === JSON.stringify(['热身', '背部动作']));
     check('达人平台(bilibili→B站)', s.curator.platformLabel === 'B站', s.curator.platformLabel);
     check('达人粉丝数', s.curator.subscriberCount === 311932);
     check('分享 sourceVideoId 是纯 BV 号', /^BV[0-9A-Za-z]{10}$/.test(s.sourceVideoId));
@@ -318,8 +349,8 @@ section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)')
     // 已匹配
     check('已匹配 → matched=true', matched.matched === true);
     check('已匹配 → 带库内动作 id', matched.matchedExerciseId === 4178);
-    check('已匹配 → 中文名', matched.nameZh === '俯卧单臂三角肌后束提升');
-    check('已匹配 → 英文名', matched.name === 'Prone Single Arm Trap Raise');
+    check('已匹配 → 中文名(数据层保留, 界面不渲染)', matched.nameZh === '俯卧单臂三角肌后束提升');
+    check('已匹配 → 英文名(数据层保留, 界面不渲染)', matched.name === 'Prone Single Arm Trap Raise');
     check('已匹配 → 主攻部位/器械字段带下来了', matched.bodyPartId === '4' && matched.equipmentId === '2');
     check('已匹配 → 播放地址带下来了', /^https:\/\/gfit\.l2ee\.top\/api\/pro\/stream\//.test(matched.playUrl));
 
@@ -344,41 +375,71 @@ section('③ 真实接口契约 + 空值容错(用后端真实返回样例跑)')
     check('归一化结果里没有 matchMethod', !keys.some((k) => /matchmethod/i.test(k)), keys.join(','));
     check('原始样例里确实带 matchConfidence(后端内部数据)', ITEM_MATCHED.matchConfidence === '0.600');
 
-    // 页面降级处理
-    const shareWxml = read(path.join(MP, 'pages/pro/share/index.wxml')) || '';
-    const sheetWxml = read(path.join(MP, 'components/pro-action-sheet/index.wxml')) || '';
-    check('详情页: 时间点缺失时徽标不显示', /wx:if="\{\{it\.sourceTimeText\}\}"/.test(shareWxml));
-    check('弹框: 没有播放地址时走封面占位(不报错)', /wx:else class="video-cover"/.test(sheetWxml));
-    check('弹框: 播放地址存在时才挂 <video>', /wx:if="\{\{playUrl && !videoError\}\}"/.test(sheetWxml));
-    check('弹框: 未匹配 → 「暂无匹配动作」', sheetWxml.includes('PRO_SHARE_NO_MATCH'));
-    check('弹框: 未匹配 → 「开始训练」置灰', sheetWxml.includes('is-disabled'));
+    // ── 分享级播放地址: 多候选字段名 + 逐级容错 ──
+    const layerSrc = read(path.join(MP, 'utils/pro-shares.js')) || '';
+    check('数据层导出 pickSharePlayUrl', /pickSharePlayUrl,/.test(layerSrc));
+    check('数据层 pickSharePlayUrl 是可用函数', typeof layer.pickSharePlayUrl === 'function');
+    check('分享级 playUrl 优先', layer.pickSharePlayUrl({ playUrl: 'S1' }, [{ items: [{ playUrl: 'I1' }] }]) === 'S1');
+    check('分享级候选字段名 sharePlayUrl 也认', layer.pickSharePlayUrl({ sharePlayUrl: 'S2' }, []) === 'S2');
+    check('分享级候选字段名 videoPlayUrl 也认', layer.pickSharePlayUrl({ videoPlayUrl: 'S3' }, []) === 'S3');
+    check('分享级候选字段名 source_play_url 也认', layer.pickSharePlayUrl({ source_play_url: 'S4' }, []) === 'S4');
+    check('没有分享级地址 → 退回条目级地址', layer.pickSharePlayUrl({}, [{ items: [{ playUrl: 'I1' }] }]) === 'I1');
+    check('分享级与条目级都没有 → 返回空串(走「视频暂不可用」)', layer.pickSharePlayUrl({}, [{ items: [{ playUrl: '' }] }]) === '');
+    check('没有分享级地址时 normalizeShare.playUrl 为空串', layer.normalizeShare(SHARE_SAMPLE).playUrl === '');
+    check('normalizeShare 能接住分享级 playUrl',
+      layer.normalizeShare({ ...SHARE_SAMPLE, playUrl: 'https://x/y.mp4' }).playUrl === 'https://x/y.mp4');
+
+    // 页面用容错取值函数, 不自己猜字段名
+    const shareJs = read(path.join(MP, 'pages/pro/share/index.js')) || '';
+    check('详情页用 pickSharePlayUrl 取播放地址', /pickSharePlayUrl/.test(shareJs));
+    check('详情页播放地址来自分享级容错取值', /playUrl:\s*pickSharePlayUrl\(/.test(shareJs));
   } catch (e) {
     check('真实接口契约自检跑通', false, e.message);
   }
 }
 
 // ────────────────────────────────────────────────
-section('④ 活动页: 「达人推荐」模块');
+section('④ 活动页: 「达人推荐」卡片(v4 三块, 无 chip / 无引导行)');
 {
   const js = read(path.join(MP, 'pages/activity/index.js')) || '';
   const wxml = read(path.join(MP, 'pages/activity/index.wxml')) || '';
   const wxss = read(path.join(MP, 'pages/activity/index.wxss')) || '';
+  const code = stripComments(wxml);
 
   check('活动页引入了数据层 fetchShares', js.includes('fetchShares') && js.includes("require('../../utils/pro-shares.js')"));
   check('活动页有「达人推荐」板块(标题走 i18n)', wxml.includes('ACTIVITY_BOARD_PRO'));
   check('板块副标题走 i18n', wxml.includes('ACTIVITY_BOARD_PRO_SUB'));
+
+  // ① 封面(带播放键)
   check('卡片含缩略封面', wxml.includes('share-cover') && wxml.includes('coverUrl'));
-  check('卡片含达人头像', wxml.includes('share-avatar') && wxml.includes('curator.avatarUrl'));
-  check('卡片含达人昵称', wxml.includes('share-name') && wxml.includes('curator.name'));
+  check('封面缺失时有占位(不显示空白破图)', wxml.includes('share-cover-ph'));
+  check('封面带播放键', wxml.includes('share-play'));
+  // ② 主题标题
   check('卡片含主题(视频标题)', wxml.includes('share-title') && wxml.includes('shareLead.title'));
-  check('卡片含时长', wxml.includes('durationText'));
-  check('卡片含该视频拆出的动作数', wxml.includes('itemCount'));
-  check('卡片含类别标签', wxml.includes('share-chip') && wxml.includes('categories'));
+  // ③ 一行「达人 | 时长·动作数」
+  check('卡片含一行 meta', wxml.includes('share-meta'));
+  check('meta 行左侧是达人(头像+名字+平台徽标)',
+    wxml.includes('share-who') && wxml.includes('share-avatar') && wxml.includes('share-name') && wxml.includes('share-plat'));
+  check('meta 行右侧是时长·动作数(靠右)', wxml.includes('share-meta-tx')
+    && wxml.includes('durationText') && wxml.includes('itemCount'));
+  check('动作数文案走 i18n(拆出 / picks)', wxml.includes('PRO_SHARE_PICKED'));
+  check('行卡同样是 v4 结构(标题 + 一行 meta)', wxml.includes('share-row-title') && wxml.includes('share-row-meta')
+    && wxml.includes('share-row-meta-tx'));
+
+  // 整卡可点
   check('整卡可点(卡片上直接绑 onShareTap)', /class="share-card"[^>]*bindtap="onShareTap"/.test(wxml));
   check('行卡也可点', /class="share-row"[\s\S]*?bindtap="onShareTap"/.test(wxml));
   check('点卡片跳训练分享详情页', js.includes('/pages/pro/share/index'));
   check('详情页带 share id 参数', /pages\/pro\/share\/index\?id=/.test(js));
-  check('活动页样式里有分享卡片', wxss.includes('.share-card') && wxss.includes('.share-row'));
+
+  // v4 删除项: 类别 chip 整排 / 「看这次训练 ›」引导行
+  check('v4: 卡片不再有类别标签 chip', !code.includes('share-chip') && !code.includes('categoryTags'));
+  check('v4: 卡片不再有「看这次训练」引导行', !code.includes('share-go'));
+  check('v4: 样式里也删掉了 chip / 引导行',
+    !wxss.includes('.share-chip') && !wxss.includes('.share-go'));
+  check('v4: 新增了封面占位与 meta 文本样式',
+    wxss.includes('.share-cover-ph') && wxss.includes('.share-meta-tx') && wxss.includes('.share-row-meta-tx'));
+
   // 三态
   check('分享模块有加载中态', wxml.includes('ACTIVITY_LOADING'));
   check('分享模块有失败重试态', wxml.includes('ACTIVITY_SHARE_FAILED') && wxml.includes('onRetryShare'));
@@ -386,72 +447,110 @@ section('④ 活动页: 「达人推荐」模块');
 }
 
 // ────────────────────────────────────────────────
-section('⑤ 训练分享详情页: 头部概览 + 类别折叠面板');
+section('⑤ 训练分享详情页(v4): 视频播放器 + 达人行');
 {
   const js = read(path.join(MP, 'pages/pro/share/index.js')) || '';
   const wxml = read(path.join(MP, 'pages/pro/share/index.wxml')) || '';
   const wxss = read(path.join(MP, 'pages/pro/share/index.wxss')) || '';
+  const code = stripComments(wxml);
 
-  check('详情页走数据层 fetchShareDetail', js.includes('fetchShareDetail'));
+  // ── 顶部播放器 ──
+  check('详情页顶部是视频播放器', wxml.includes('sh-player') && wxml.includes('<video'));
+  check('播放器用播放地址 + 封面兜底', wxml.includes('src="{{playUrl}}"') && wxml.includes('poster="{{share.coverUrl}}"'));
+  check('播放器 16:9', /aspect-ratio:\s*16\s*\/\s*9/.test(wxss));
+  check('播放器带播放键(封面占位上的 ▶)', wxml.includes('sp-play'));
+  check('播放器有时长角标', wxml.includes('sp-dur') && wxml.includes('share.durationText'));
+  check('时长角标放左上(真机 video 底部控制条会盖住右下)', /\.sp-dur\s*\{[^}]*left:\s*16rpx/.test(wxss));
+  // 降级
+  check('播不了 → 降级成封面占位', /wx:else class="sh-player-cover"/.test(wxml));
+  check('播不了 → 显示「视频暂不可用」', wxml.includes('PRO_SHARE_VIDEO_UNAVAILABLE') && wxml.includes('sp-dead'));
+  check('播不了 → 有 onVideoError 兜底', js.includes('onVideoError') && wxml.includes('binderror="onVideoError"'));
+  check('播不了 → 不整页报错(其余内容照常)', wxml.includes('sh-head') && wxml.includes('acc-panel'));
+
+  // ── 达人行 ──
   check('详情页头部有达人信息', wxml.includes('sh-who') && wxml.includes('curator.name'));
-  check('详情页头部有主题', wxml.includes('sh-title'));
-  check('详情页头部有概览(动作数/类别数/时长)', wxml.includes('sh-stat') && wxml.includes('itemCount') && wxml.includes('groups.length'));
+  check('达人行有头像', wxml.includes('sh-avatar') && wxml.includes('curator.avatarUrl'));
+  check('达人行有平台徽标', wxml.includes('sh-plat') && wxml.includes('platformLabel'));
+  check('达人行有粉丝数', wxml.includes('sh-meta') && wxml.includes('followerText'));
+  check('达人行右侧有时长(靠右)', wxml.includes('sh-dur') && /\.sh-dur\s*\{[^}]*flex-shrink:\s*0/.test(wxss));
+  check('详情页头部有主题', wxml.includes('sh-title') && wxml.includes('share.title'));
+
+  // ── v4 删除项 ──
+  check('v4: 删掉了「来源视频 / BV 号」块', !code.includes('sourceVideoId') && !code.includes('PRO_SHARE_SOURCE_VIDEO'));
+  check('v4: 删掉了「N 支视频 · N 个动作 · N 个类别」概览 chip 行',
+    !code.includes('sh-stat') && !code.includes('PRO_SHARE_GROUP_UNIT'));
+  check('v4: 删掉了小标题下的解释句', !code.includes('PRO_SHARE_ACTIONS_SUB') && !code.includes('section-sub'));
+  check('小标题本身保留', wxml.includes('section-title') && wxml.includes('PRO_SHARE_ACTIONS_TITLE'));
+
+  // ── 类别折叠面板 ──
   check('详情页有类别面板', wxml.includes('acc-panel') && wxml.includes('acc-head'));
   check('面板头显示类别名', wxml.includes('acc-name') && wxml.includes('item.title'));
   check('面板头显示动作数量', wxml.includes('acc-n') && wxml.includes('item.itemCount'));
   check('面板头有展开箭头', wxml.includes('acc-caret'));
   check('面板可收起/展开(点面板头 toggle)', js.includes('onGroupTap') && wxml.includes('bindtap="onGroupTap"'));
   check('**默认只展开第一个**面板', /open:\s*idx\s*===\s*0/.test(js), js.match(/open:\s*[^,\n]*/) ? js.match(/open:\s*[^,\n]*/)[0] : '没找到');
-  check('面板展开状态由 open 字段驱动', wxml.includes('item.open') && wxml.includes("wx:if=\"{{item.open}}\""));
-  check('面板头有 aria 语义(is-open 状态类)', wxml.includes("is-open") && wxss.includes('.acc-panel.is-open'));
-
-  // 动作行
-  check('动作行显示时间点', wxml.includes('ar-time') && wxml.includes('sourceTimeText'));
-  check('动作行显示达人侧叫法', wxml.includes('ar-title'));
-  check('已匹配 → 显示库内动作名', wxml.includes('ar-lib') && wxml.includes('it.nameZh'));
-  check('点动作开弹框', js.includes('onItemTap') && wxml.includes('bindtap="onItemTap"'));
-  check('弹框收到选中的动作', js.includes('sheetItem'));
+  check('面板展开状态由 open 字段驱动', wxml.includes('item.open') && wxml.includes('wx:if="{{item.open}}"'));
 }
 
 // ────────────────────────────────────────────────
-section('⑥ 动作弹框: 三块内容 + 开始训练');
+section('⑥ 动作行(v4): 两行 + 就地展开训练要点 + 无库内动作卡');
 {
-  const js = read(path.join(MP, 'components/pro-action-sheet/index.js')) || '';
-  const wxml = read(path.join(MP, 'components/pro-action-sheet/index.wxml')) || '';
-  const wxss = read(path.join(MP, 'components/pro-action-sheet/index.wxss')) || '';
+  const js = read(path.join(MP, 'pages/pro/share/index.js')) || '';
+  const wxml = read(path.join(MP, 'pages/pro/share/index.wxml')) || '';
+  const wxss = read(path.join(MP, 'pages/pro/share/index.wxss')) || '';
+  const code = stripComments(wxml);
 
-  // ① 达人视频
-  check('① 达人视频播放位', wxml.includes('mod-video') && wxml.includes('<video'));
-  check('视频用后端下发的 playUrl', wxml.includes('playUrl') && js.includes('playUrl'));
-  check('视频有封面兜底(没播放地址时显示来源封面)', wxml.includes('video-cover') && wxml.includes('thumbUrl'));
-  // ② 训练要点
-  check('② 达人的训练要点区块', wxml.includes('mod-block') && wxml.includes('PRO_SHARE_GUIDE_TITLE'));
-  check('训练要点取 item.reason', js.includes('it.reason'));
-  check('没有要点时显示「暂无指导」', wxml.includes('PRO_SHARE_NO_GUIDE') && wxml.includes('is-empty'));
-  // ③ 库内动作卡
-  check('③ 我们动作库的动作卡', wxml.includes('lib-card') && wxml.includes('PRO_SHARE_LIB_TITLE'));
-  check('动作卡显示中文名', wxml.includes('nameZh'));
-  check('动作卡显示英文名', wxml.includes('nameEn'));
-  check('动作卡显示主攻部位', wxml.includes('bodyPartText') && js.includes('BODY_PART_MAP_ZH'));
-  check('动作卡显示器械', wxml.includes('equipText') && js.includes('EQUIP_MAP_ZH'));
-  check('有「开始训练」按钮', wxml.includes('PRO_SHARE_START') && wxml.includes('onStartTraining'));
-  check('「开始训练」用库内动作 id(matchedExerciseId)', js.includes('matchedExerciseId'));
-  check('弹框发出 starttraining 事件给页面', js.includes("triggerEvent('starttraining'"));
-  check('页面接住 starttraining → 打开「添加动作」弹层',
-    /onStartTraining[\s\S]*?_openAddModal/.test(read(path.join(MP, 'pages/pro/share/index.js')) || ''));
-  check('「添加动作」弹层传的是 preselectedExercise 契约',
-    (read(path.join(MP, 'pages/pro/share/index.js')) || '').includes('preselectedExercise'));
+  // 第一行: 时间徽标 + 达人侧叫法 + 开始训练
+  check('动作行第一行结构 .ar-l1', wxml.includes('ar-l1'));
+  check('第一行有时间徽标', wxml.includes('ar-time') && wxml.includes('sourceTimeText'));
+  check('时间点缺失时不显示徽标', wxml.includes('wx:if="{{it.sourceTimeText}}"'));
+  check('第一行有达人侧叫法', wxml.includes('ar-title') && wxml.includes('it.title'));
+  check('第一行右侧有「开始训练」', wxml.includes('ar-cta') && wxml.includes('PRO_SHARE_START'));
 
-  // 未匹配 → 置灰, 不隐藏整块
-  check('未匹配时显示「暂无匹配动作」', wxml.includes('PRO_SHARE_NO_MATCH'));
-  check('未匹配时「开始训练」置灰', wxml.includes('is-disabled') && wxss.includes('.pa-btn.is-disabled'));
-  check('未匹配时整块照样显示(没藏 lib-card)', /lib-card \{\{hasMatch \? '' : 'is-none'\}\}/.test(wxml));
+  // 第二行: 训练要点入口 / 未匹配提示
+  check('动作行第二行结构 .ar-l2', wxml.includes('ar-l2'));
+  check('第二行有「训练要点 ›」入口', wxml.includes('ar-more') && wxml.includes('PRO_SHARE_GUIDE_ENTRY'));
+  check('第二行有展开箭头', wxml.includes('ar-caret'));
+  check('未匹配 → 第二行左侧写「暂无匹配动作」',
+    wxml.includes('ar-lib') && wxml.includes('PRO_SHARE_NO_MATCH') && wxml.includes('wx:if="{{!it.matched}}"'));
 
-  // 达人视频只在线播放
-  const banned = [/wx\.downloadFile/, /wx\.saveVideoToPhotosAlbum/, /video-download-btn/, /video-save\.js/];
-  for (const re of banned) {
-    check(`弹框没有 ${re.source}`, !re.test(stripComments(js + wxml)));
+  // 就地展开
+  check('点动作行就地展开(不跳页、不弹浮层)', js.includes('onItemTap') && wxml.includes('bindtap="onItemTap"'));
+  check('展开区由 item.open 驱动', wxml.includes('wx:if="{{it.open}}"') && wxml.includes('ar-expand'));
+  check('展开区只有「达人的训练要点」一块', wxml.includes('ax-block') && wxml.includes('PRO_SHARE_GUIDE_TITLE'));
+  check('要点取 item.reason 原文', wxml.includes('{{it.reason}}'));
+  check('没有要点时显示「暂无训练要点」', wxml.includes('PRO_SHARE_NO_GUIDE') && wxml.includes('is-empty'));
+  check('v4: 页面里没有弹浮层状态(sheetOpen / onSheetClose)', !js.includes('sheetOpen') && !js.includes('onSheetClose'));
+
+  // v4: 展开区(及整页)不展示我们动作库的动作信息
+  const libLeak = [
+    ['中文名(nameZh)', /nameZh/],
+    ['英文名(nameEn)', /nameEn/],
+    ['库内动作卡(lib-card)', /lib-card/],
+    ['主攻部位(bodyPartText)', /bodyPartText/],
+    ['器械(equipText)', /equipText/],
+    ['库内动作 id(matchedExerciseId)', /matchedExerciseId/],
+    ['库内动作卡文案词条(PRO_SHARE_LIB_TITLE)', /PRO_SHARE_LIB_TITLE/],
+  ];
+  for (const [label, re] of libLeak) {
+    check(`v4: 详情页界面不展示${label}`, !re.test(code));
   }
+  check('v4: 数据层仍保留库内字段(供「开始训练」构造 preselectedExercise)',
+    js.includes('matchedExerciseId') && js.includes('nameZh') && js.includes('exerciseType'));
+
+  // 未匹配: 「开始训练」置灰但仍显示
+  check('未匹配 → 「开始训练」仍显示', wxml.includes('ar-btn'));
+  check('未匹配 → 「开始训练」置灰', wxml.includes('is-disabled') && wxss.includes('.ar-btn.is-disabled'));
+  check('未匹配 → 点击提示「暂无匹配动作」', js.includes('PRO_SHARE_NO_MATCH') && js.includes('showToast'));
+
+  // 开始训练 → 现有「添加动作」弹层(不新做页面)
+  check('「开始训练」走 onStartTraining', js.includes('onStartTraining') && wxml.includes('catchtap="onStartTraining"'));
+  check('「开始训练」用库内动作 id(matchedExerciseId)', js.includes('matchedExerciseId'));
+  check('「开始训练」→ _openAddModal → ensureRunningSession',
+    /onStartTraining[\s\S]*?_openAddModal/.test(js) && js.includes('ensureRunningSession'));
+  check('「添加动作」弹层传的是 preselectedExercise 契约', js.includes('preselectedExercise'));
+  check('弹层契约字段齐(id/name/name_zh/image_name/video_name/exercise_type)',
+    ['id:', 'name:', 'name_zh:', 'image_name:', 'video_name:', 'exercise_type:'].every((k) => js.includes(k)));
 }
 
 // ────────────────────────────────────────────────
@@ -461,9 +560,6 @@ section('⑦ 文案: 无置信度 + 「暂无匹配动作」是弱化普通文�
     'pages/pro/share/index.wxml',
     'pages/pro/share/index.wxss',
     'pages/pro/share/index.js',
-    'components/pro-action-sheet/index.wxml',
-    'components/pro-action-sheet/index.wxss',
-    'components/pro-action-sheet/index.js',
     'pages/activity/index.wxml',
     'pages/activity/index.wxss',
     'utils/pro-shares.js',
@@ -490,70 +586,30 @@ section('⑦ 文案: 无置信度 + 「暂无匹配动作」是弱化普通文�
 }
 
 // ────────────────────────────────────────────────
-section('⑧ 弹框避让右上角胶囊(逐机型几何核对)');
+section('⑧ 详情页自身无 fixed 浮层 + 胶囊审计清单同步');
 {
-  const metrics = require(path.join(MP, 'utils', 'window-metrics.js'));
-  const js = read(path.join(MP, 'components/pro-action-sheet/index.js')) || '';
+  const wxss = read(path.join(MP, 'pages/pro/share/index.wxss')) || '';
+  check('详情页样式里没有 position: fixed(不新造需要避让胶囊的浮层)',
+    !/position\s*:\s*fixed/.test(stripComments(wxss)));
 
-  check('弹框用了公共封装 window-metrics.js',
-    /require\(['"]\.\.\/\.\.\/utils\/window-metrics\.js['"]\)/.test(js));
-  check('弹框用 getCapsuleRect 取胶囊矩形', /getCapsuleRect\(\)/.test(js));
-  check('胶囊取不到时走 getCapsuleTopInset 兜底', /getCapsuleTopInset\(\)/.test(js));
-  check('兜底不是写死的 0(走公共封装的 statusBar 兜底)', !/topInset\s*=\s*0/.test(js));
-
-  // 从组件源码里取真实常数, 免得脚本和实现各写一份
-  const gap = parseInt((/SHEET_TOP_GAP\s*=\s*(\d+)/.exec(js) || [0, 0])[1], 10);
-  const ratio = parseFloat((/SHEET_MAX_RATIO\s*=\s*([\d.]+)/.exec(js) || [0, 0])[1]);
-  check('弹层顶边间隙是 8px(设计稿口径)', gap === 8, `gap=${gap}`);
-  check('弹层最大高度比例是 0.86', ratio === 0.86, `ratio=${ratio}`);
-
-  const DEVICES = [
-    { name: 'iPhone SE(375×667)', w: 375, h: 667, status: 20 },
-    { name: 'iPhone 14(390×844)', w: 390, h: 844, status: 47 },
-    { name: 'iPhone 14 Pro Max(430×932)', w: 430, h: 932, status: 59 },
-    { name: '小屏 Android(360×640)', w: 360, h: 640, status: 24 },
-  ];
-  const capsuleOf = (dev) => {
-    const top = dev.status + 4;
-    const height = 32;
-    const width = 87;
-    const right = dev.w - 7;
-    return { top, bottom: top + height, left: right - width, right, width, height };
-  };
-
-  for (const dev of DEVICES) {
-    global.wx = {
-      getWindowInfo: () => ({
-        windowWidth: dev.w, windowHeight: dev.h,
-        statusBarHeight: dev.status, windowTop: 0, pixelRatio: 2,
-      }),
-      getMenuButtonBoundingClientRect: () => capsuleOf(dev),
-    };
-    const cap = capsuleOf(dev);
-    const sheetTop = cap.bottom + gap;
-    // 组件里的公式: maxHeight = min(0.86h, h - sheetTop) → 实际顶边 = h - maxHeight
-    const maxHeight = Math.min(dev.h * ratio, dev.h - sheetTop);
-    const realTop = dev.h - maxHeight;
-
-    check(`${dev.name}: 弹层顶边 ≥ 胶囊底边 + ${gap}px`, realTop >= sheetTop,
-      `实际顶边=${realTop.toFixed(1)} 下限=${sheetTop}`);
-    check(`${dev.name}: 弹层顶边在胶囊下方`, realTop > cap.bottom,
-      `顶边=${realTop.toFixed(1)} 胶囊底=${cap.bottom}`);
-
-    // 关闭按钮(在弹层右上角)与胶囊矩形不相交
-    const btn = { left: dev.w - 28 - 44, right: dev.w - 28, top: realTop, bottom: realTop + 44 };
-    check(`${dev.name}: 关闭按钮与胶囊矩形不相交`, !metrics.rectsIntersect(cap, btn),
-      `胶囊=[${cap.left},${cap.top}]-[${cap.right},${cap.bottom}] 按钮顶=${btn.top.toFixed(1)}`);
+  // 本轮改动的详情页目录不得有 fixed 浮层
+  // (pages/pro/board 的 .sheet-mask 是**既有**浮层, 已在胶囊审计清单登记, 不在此断言范围内)
+  const fixedHits = [];
+  for (const f of walk(path.join(MP, 'pages/pro/share'))) {
+    if (!/\.(wxss|wxml|js)$/.test(f)) continue;
+    const src = stripComments(read(f) || '');
+    if (/position\s*:\s*fixed/.test(src)) fixedHits.push(path.relative(MP, f));
   }
+  check('pages/pro/share/** 没有 position:fixed 浮层', fixedHits.length === 0, fixedHits.join(', '));
 
-  // 胶囊取不到 → 兜底不为 0
-  global.wx = {
-    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667, statusBarHeight: 20, windowTop: 0 }),
-    getMenuButtonBoundingClientRect: () => { throw new Error('not supported'); },
-  };
-  const fallbackTop = metrics.getCapsuleTopInset() + gap;
-  check('胶囊取不到时兜底顶边 > 0', fallbackTop > 0, `${fallbackTop}px`);
-  delete global.wx;
+  // 胶囊审计: v4 删掉的浮层必须同步从清单与文档里移除
+  const auditScript = read(path.join(ROOT, 'tools/check-capsule-safe.js')) || '';
+  check('胶囊审计脚本里没有 pro-action-sheet 条目', !auditScript.includes('pro-action-sheet'));
+  const auditDoc = read(path.join(ROOT, 'docs/capsule-overlay-audit-20261212.md')) || '';
+  check('胶囊审计文档里没有「达人推荐动作弹框」条目',
+    !auditDoc.includes('达人推荐动作弹框') && !auditDoc.includes('pro-action-sheet'));
+  check('胶囊审计文档与脚本行数一致(由 check-capsule-safe 保证, 这里做提示性断言)',
+    (auditDoc.match(/^\|.*\|$/gm) || []).length > 0);
 }
 
 // ────────────────────────────────────────────────
@@ -586,6 +642,22 @@ section('⑨ i18n: zh/en 的 PRO_SHARE_* / ACTIVITY_* key 一一对应');
   for (const k of pick(zk, 'PRO_SHARE_')) {
     check(`${k} 中英都有非空值`, !!valOf(zh, k) && !!valOf(en, k), `zh=${valOf(zh, k)} en=${valOf(en, k)}`);
   }
+  // v4 新词条
+  check('v4: PRO_SHARE_VIDEO_UNAVAILABLE = 视频暂不可用', valOf(zh, 'PRO_SHARE_VIDEO_UNAVAILABLE') === '视频暂不可用', String(valOf(zh, 'PRO_SHARE_VIDEO_UNAVAILABLE')));
+  check('v4: PRO_SHARE_VIDEO_UNAVAILABLE = Video unavailable', valOf(en, 'PRO_SHARE_VIDEO_UNAVAILABLE') === 'Video unavailable', String(valOf(en, 'PRO_SHARE_VIDEO_UNAVAILABLE')));
+  check('v4: PRO_SHARE_NO_GUIDE = 暂无训练要点', valOf(zh, 'PRO_SHARE_NO_GUIDE') === '暂无训练要点', String(valOf(zh, 'PRO_SHARE_NO_GUIDE')));
+  check('v4: PRO_SHARE_NO_GUIDE = No training notes yet', valOf(en, 'PRO_SHARE_NO_GUIDE') === 'No training notes yet', String(valOf(en, 'PRO_SHARE_NO_GUIDE')));
+  check('v4: PRO_SHARE_GUIDE_ENTRY = 训练要点', valOf(zh, 'PRO_SHARE_GUIDE_ENTRY') === '训练要点', String(valOf(zh, 'PRO_SHARE_GUIDE_ENTRY')));
+  check('v4: PRO_SHARE_PICKED = 拆出', valOf(zh, 'PRO_SHARE_PICKED') === '拆出', String(valOf(zh, 'PRO_SHARE_PICKED')));
+  // v4 删掉的词条不许残留
+  const removed = [
+    'PRO_SHARE_GO', 'PRO_SHARE_GROUP_UNIT', 'PRO_SHARE_DURATION_UNIT', 'PRO_SHARE_SOURCE_VIDEO',
+    'PRO_SHARE_ACTIONS_SUB', 'PRO_SHARE_NO_MATCH_HINT', 'PRO_SHARE_NO_MATCH_TIP',
+    'PRO_SHARE_LIB_TITLE', 'PRO_SHARE_LIB_TIP', 'PRO_SHARE_VIDEO_COVER',
+  ];
+  for (const k of removed) {
+    check(`v4: 词条 ${k} 已删除(zh/en 都没有)`, !zk.has(k) && !ek.has(k));
+  }
   // 术语统一: 不再出现「牛人推荐」
   check('zh 里没有「牛人推荐」', !zh.includes('牛人推荐'));
   check('PRO_TITLE 已是「达人推荐」', valOf(zh, 'PRO_TITLE') === '达人推荐', String(valOf(zh, 'PRO_TITLE')));
@@ -595,17 +667,7 @@ section('⑨ i18n: zh/en 的 PRO_SHARE_* / ACTIVITY_* key 一一对应');
 // ────────────────────────────────────────────────
 section('⑩ pages/pro/** 零下载调用(达人视频只在线播放)');
 {
-  const dir = path.join(MP, 'pages/pro');
-  const walk = (d, out = []) => {
-    for (const name of fs.readdirSync(d)) {
-      if (name.startsWith('._')) continue;
-      const p = path.join(d, name);
-      if (fs.statSync(p).isDirectory()) walk(p, out);
-      else out.push(p);
-    }
-    return out;
-  };
-  const files = walk(dir).filter((f) => /\.(js|wxml|json|wxss)$/.test(f));
+  const files = walk(path.join(MP, 'pages/pro')).filter((f) => /\.(js|wxml|json|wxss)$/.test(f));
   const banned = [
     { re: /wx\.downloadFile/, label: 'wx.downloadFile' },
     { re: /wx\.saveVideoToPhotosAlbum/, label: 'wx.saveVideoToPhotosAlbum' },

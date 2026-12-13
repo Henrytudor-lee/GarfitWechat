@@ -46,7 +46,6 @@
 | 18 | 海报离屏画布 | `components/workout-summary-modal` / `pages/share` `.poster-canvas` | 固定离屏(`left:-9999px`) | 不在可视区 | 否 | 否 | 不动 |
 | 19 | 分享页底栏 | `pages/share` `.foot` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
 | 20 | 视频下载按钮 / 动作详情组件 / 计时器 | `components/video-download-btn` / `components/exercise-detail` / `components/set-timer` | 内嵌元素(非浮层) | 不在顶部 | 否 | 否 | 不动 |
-| 21 | 达人推荐动作弹框 | `components/pro-action-sheet` | 底部抽屉(≤86vh) | 抽屉头右上 ✕ | 否 | 否 | 新增: 弹层顶边 = **胶囊底边 + 8px**(由 `utils/window-metrics.js` 实时算, 胶囊取不到用 `statusBarHeight` 兜底, 绝不为 0), 抽屉顶边在 14vh 处, ✕ 离胶囊很远 |
 
 仓库里**没有**图片预览浮层(`wx.previewImage` 未被调用), 也没有原生视频全屏(走内置 `<video>` 组件, 关闭键由系统管)。
 

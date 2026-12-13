@@ -105,6 +105,41 @@ function normalizeCurator(raw) {
   };
 }
 
+/**
+ * 分享级播放地址(整支视频一份地址)
+ *
+ * ⚠️ 后端**正在并行补**这个字段(设计稿 v4: share.playUrl 或
+ *    GET /api/pro/stream/share/:shareId?t=), 字段名以后端最终给的说法为准。
+ *    所以这里把可能的几种字段名都认一遍, 后端下发任意一种都能直接用。
+ *
+ * 取不到时**退回条目级地址**(现有实现 /api/pro/stream/:itemId?t=) →
+ * 详情页照样能播, 不会白屏; 都没有 → '' → 页面走「视频暂不可用」降级形态。
+ *
+ * @param {object} share      分享(归一化后)
+ * @param {Array}  [groups]   类别分组(用于取条目级地址)
+ * @returns {string} 播放地址(可能为空串)
+ */
+function pickSharePlayUrl(share, groups) {
+  const s = share || {};
+  const direct = s.playUrl
+    || s.sharePlayUrl
+    || s.share_playUrl
+    || s.videoPlayUrl
+    || s.video_play_url
+    || s.sourcePlayUrl
+    || s.source_play_url;
+  if (direct) return direct;
+
+  // 退回条目级地址
+  const list = groups || [];
+  for (const g of list) {
+    for (const it of (g.items || [])) {
+      if (it && it.playUrl) return it.playUrl;
+    }
+  }
+  return '';
+}
+
 function normalizeShare(raw) {
   const s = raw || {};
   const categories = (s.categories || []).map((c) => ({
@@ -130,6 +165,8 @@ function normalizeShare(raw) {
     categories,
     categoryTags: (s.categoryTags || categories.map((c) => c.title)).filter(Boolean),
     curator: normalizeCurator(s.curator),
+    // 分享级播放地址(后端正在补; 候选字段名都认一遍, 取不到由 pickSharePlayUrl 兜底)
+    playUrl: s.playUrl || s.sharePlayUrl || s.share_playUrl || s.videoPlayUrl || '',
   };
 }
 
@@ -272,6 +309,7 @@ module.exports = {
   formatDuration,
   formatCount,
   platformLabel,
+  pickSharePlayUrl,
   normalizeShare,
   normalizeItem,
   normalizeGroup,

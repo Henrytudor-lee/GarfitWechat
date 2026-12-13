@@ -39,34 +39,30 @@
     </view>
 
     <block wx:else>
-      <!-- 头条: 大卡 -->
+      <!-- 头条: 大卡(v4: 封面 + 主题 + 一行「达人 | 时长·动作数」; 无类别标签、无引导行) -->
       <view class="share-card" bindtap="onShareTap" data-id="{{shareLead.id}}">
         <view class="share-cover">
           <image wx:if="{{shareLead.coverUrl}}" src="{{shareLead.coverUrl}}" mode="aspectFill" />
-          <view class="share-dur" wx:if="{{shareLead.durationText}}">{{shareLead.durationText}}</view>
+          <!-- 封面缺失 → 占位(不报错, 不显示空白破图) -->
+          <view class="share-cover-ph" wx:else>▶</view>
           <view class="share-play">▶</view>
         </view>
         <view class="share-body">
-          <view class="share-who">
-            <view class="share-avatar">
-              <image wx:if="{{shareLead.curator.avatarUrl}}" src="{{shareLead.curator.avatarUrl}}" mode="aspectFill" />
-              <text wx:else>🙋</text>
-            </view>
-            <text class="share-name">{{shareLead.curator.name}}</text>
-            <text class="share-plat" wx:if="{{shareLead.curator.platformLabel}}">{{shareLead.curator.platformLabel}}</text>
-          </view>
           <view class="share-title">{{shareLead.title}}</view>
           <view class="share-meta">
-            <text wx:if="{{shareLead.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{shareLead.durationText}}</text>
-            <text wx:if="{{shareLead.durationText}}" class="dot">·</text>
-            <text>{{shareLead.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</text>
-          </view>
-          <view class="share-chips">
-            <text class="share-chip" wx:for="{{shareLead.categories}}" wx:for-item="c" wx:key="key">
-              {{c.title}} <text class="share-chip-n">{{c.itemCount}}</text>
+            <view class="share-who">
+              <view class="share-avatar">
+                <image wx:if="{{shareLead.curator.avatarUrl}}" src="{{shareLead.curator.avatarUrl}}" mode="aspectFill" />
+                <text wx:else>🙋</text>
+              </view>
+              <text class="share-name">{{shareLead.curator.name}}</text>
+              <text class="share-plat" wx:if="{{shareLead.curator.platformLabel}}">{{shareLead.curator.platformLabel}}</text>
+            </view>
+            <text class="share-meta-tx">
+              <text wx:if="{{shareLead.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{shareLead.durationText}} · </text>
+              {{t.PRO_SHARE_PICKED || '拆出'}} {{shareLead.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}
             </text>
           </view>
-          <view class="share-go">{{t.PRO_SHARE_GO || '看这次训练'}} <text class="share-arrow">›</text></view>
         </view>
       </view>
 
@@ -82,26 +78,21 @@
           <image wx:if="{{item.coverUrl}}" src="{{item.coverUrl}}" mode="aspectFill" />
           <!-- 封面缺失 → 占位(不报错, 不显示空白破图) -->
           <view class="share-row-cover-ph" wx:else>▶</view>
-          <view class="share-row-dur" wx:if="{{item.durationText}}">{{item.durationText}}</view>
         </view>
         <view class="share-row-main">
-          <view class="share-row-who">
-            <view class="share-row-avatar">
-              <image wx:if="{{item.curator.avatarUrl}}" src="{{item.curator.avatarUrl}}" mode="aspectFill" />
-              <text wx:else>🙋</text>
-            </view>
-            <text class="share-row-name">{{item.curator.name}}</text>
-            <text class="share-plat" wx:if="{{item.curator.platformLabel}}">{{item.curator.platformLabel}}</text>
-          </view>
           <view class="share-row-title">{{item.title}}</view>
           <view class="share-row-meta">
-            <text wx:if="{{item.durationText}}">{{t.PRO_SHARE_DURATION_PREFIX || '时长'}} {{item.durationText}}</text>
-            <text wx:if="{{item.durationText}}" class="dot">·</text>
-            <text>{{item.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}</text>
-          </view>
-          <view class="share-chips">
-            <text class="share-chip" wx:for="{{item.categories}}" wx:for-item="c" wx:key="key">
-              {{c.title}} <text class="share-chip-n">{{c.itemCount}}</text>
+            <view class="share-row-who">
+              <view class="share-row-avatar">
+                <image wx:if="{{item.curator.avatarUrl}}" src="{{item.curator.avatarUrl}}" mode="aspectFill" />
+                <text wx:else>🙋</text>
+              </view>
+              <text class="share-row-name">{{item.curator.name}}</text>
+              <text class="share-plat" wx:if="{{item.curator.platformLabel}}">{{item.curator.platformLabel}}</text>
+            </view>
+            <text class="share-row-meta-tx">
+              <text wx:if="{{item.durationText}}">{{item.durationText}} · </text>
+              {{item.itemCount}} {{t.PRO_SHARE_ITEM_UNIT || '个动作'}}
             </text>
           </view>
         </view>

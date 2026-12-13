@@ -1,5 +1,5 @@
-/* pages/pro/share/index.wxss — 训练分享详情页
- * 头部概览 + 类别折叠面板 + 动作行
+/* pages/pro/share/index.wxss — 训练分享详情页(v4)
+ * 顶部视频播放器 + 达人行 + 类别折叠面板 + 两行动作行(就地展开训练要点)
  * 配色沿用小程序主题变量(--bg / --text-primary / --primary-text …) */
 
 /* ========================
@@ -8,7 +8,7 @@
 .page {
   min-height: 100vh;
   background: var(--bg);
-  padding: 24rpx 28rpx 140rpx;
+  padding: 0 0 140rpx;
   box-sizing: border-box;
 }
 
@@ -41,60 +41,91 @@
 }
 
 /* ========================
-   头部概览
+   顶部视频播放器(整支视频一份地址)
    ======================== */
-.sh-head {
-  padding: 0 4rpx;
-}
-
-.sh-cover {
+.sh-player {
   position: relative;
-  border-radius: 20rpx;
-  overflow: hidden;
+  width: 100%;
   aspect-ratio: 16 / 9;
   background: var(--surface-high);
+  overflow: hidden;
 }
 
-.sh-cover image {
+.sh-video {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.sh-dur {
-  position: absolute;
-  right: 12rpx;
-  bottom: 12rpx;
-  background: rgba(0, 0, 0, 0.68);
-  color: #fff;
-  font-size: 20rpx;
-  font-weight: 700;
-  padding: 3rpx 10rpx;
-  border-radius: 8rpx;
+.sh-player-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 
-.sh-play {
+.sh-player-cover image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sp-play {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 68rpx;
-  height: 68rpx;
+  width: 92rpx;
+  height: 92rpx;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.42);
   border: 1rpx solid rgba(255, 255, 255, 0.35);
   color: #fff;
-  font-size: 24rpx;
+  font-size: 30rpx;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 播放失败 → 封面 + 「视频暂不可用」(其余内容照常, 不整页报错) */
+.sh-player.is-dead .sp-play { display: none; }
+
+.sp-dead {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.52);
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+}
+
+/* 时长角标(放左上: 真机 video 自带底部控制条, 右下角会被盖住) */
+.sp-dur {
+  position: absolute;
+  left: 16rpx;
+  top: 16rpx;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 21rpx;
+  font-weight: 700;
+  padding: 4rpx 10rpx;
+  border-radius: 8rpx;
+}
+
+/* ========================
+   头部: 达人行 + 主题
+   ======================== */
+.sh-head {
+  padding: 22rpx 28rpx 0;
 }
 
 .sh-who {
   display: flex;
   align-items: center;
   gap: 18rpx;
-  margin-top: 22rpx;
 }
 
 .sh-avatar {
@@ -112,21 +143,52 @@
 
 .sh-avatar image { width: 100%; height: 100%; }
 
-.sh-who-main { flex: 1; min-width: 0; }
+.sh-who-main {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: 1;
+  min-width: 0;
+}
 
 .sh-name {
   font-size: 28rpx;
   font-weight: 900;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.sh-plat {
+  font-size: 20rpx;
+  font-weight: 800;
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+  background: var(--primary-bg-soft);
+  color: var(--primary-text);
+  flex-shrink: 0;
 }
 
 .sh-meta {
-  margin-top: 4rpx;
   font-size: 22rpx;
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.sh-meta .dot { margin: 0 10rpx; color: var(--text-muted); }
+/* 时长: 达人行右侧 */
+.sh-dur {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  font-weight: 900;
+  color: var(--text-secondary);
+  background: var(--card-bg);
+  border-radius: 12rpx;
+  padding: 6rpx 16rpx;
+}
 
 .sh-title {
   font-size: 38rpx;
@@ -143,55 +205,12 @@
   margin-top: 6rpx;
 }
 
-.sh-stat {
-  display: flex;
-  gap: 14rpx;
-  margin-top: 20rpx;
-  flex-wrap: wrap;
-}
-
-.shs {
-  font-size: 21rpx;
-  background: var(--card-bg);
-  border: 1rpx solid var(--card-border);
-  border-radius: 12rpx;
-  padding: 8rpx 16rpx;
-  color: var(--text-secondary);
-}
-
-.shs-b {
-  font-size: 26rpx;
-  font-weight: 900;
-  color: var(--text-primary);
-  margin-right: 4rpx;
-}
-
-.sh-src {
-  margin-top: 18rpx;
-  padding: 14rpx 16rpx;
-  background: var(--card-bg);
-  border-radius: 14rpx;
-}
-
-.sh-src-t {
-  font-size: 20rpx;
-  color: var(--text-muted);
-  font-weight: 800;
-  margin-bottom: 8rpx;
-}
-
-.sh-vid {
-  font-size: 21rpx;
-  color: var(--text-secondary);
-  line-height: 1.7;
-  font-family: Menlo, Consolas, monospace;
-}
-
 /* ========================
    Section
    ======================== */
 .section {
-  margin-top: 36rpx;
+  margin-top: 32rpx;
+  padding: 0 28rpx;
 }
 
 .section-header {
@@ -203,12 +222,6 @@
   font-size: 30rpx;
   font-weight: 800;
   color: var(--text-primary);
-}
-
-.section-sub {
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: var(--text-muted);
 }
 
 /* ========================
@@ -267,20 +280,24 @@
 }
 
 /* ========================
-   动作行
+   动作行(两行)
    ======================== */
-.act-row {
-  display: flex;
-  gap: 16rpx;
-  align-items: center;
-  padding: 20rpx 0;
+.act-item {
   border-bottom: 1rpx solid var(--divider);
 }
 
-.act-row:last-child { border-bottom: none; }
+.act-item:last-child { border-bottom: none; }
+
+.act-row { padding: 20rpx 0; }
+
+.ar-l1 {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
 
 .ar-time {
-  flex: none;
+  flex-shrink: 0;
   width: 80rpx;
   text-align: center;
   font-size: 21rpx;
@@ -291,43 +308,126 @@
   padding: 6rpx 0;
 }
 
-.ar-main {
+.ar-title {
   flex: 1;
   min-width: 0;
-}
-
-.ar-title {
   font-size: 25rpx;
   font-weight: 800;
   color: var(--text-primary);
   line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.ar-librow { margin-top: 8rpx; }
+.ar-cta { flex-shrink: 0; }
 
-.ar-lib {
-  font-size: 21rpx;
-  color: var(--primary-text);
-  background: var(--primary-bg-soft);
-  border-radius: 10rpx;
-  padding: 4rpx 14rpx;
-  display: inline-block;
-  font-weight: 700;
+/* 「开始训练」按钮 */
+.ar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary);
+  color: #000;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 12rpx 24rpx;
 }
 
-/* 没匹配到 → **弱化的普通文字**(不是胶囊/徽标, 整块也不隐藏) */
-.ar-lib.is-none {
+/* 没匹配到库内动作 → 置灰(仍显示, 让人看得出为什么点不了) */
+.ar-btn.is-disabled {
+  background: var(--surface-high);
   color: var(--text-muted);
-  background: none;
-  border-radius: 0;
-  padding: 0;
+  letter-spacing: 0;
+}
+
+.ar-l2 {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  padding-left: 96rpx;
+  flex-wrap: wrap;
+}
+
+/* 「暂无匹配动作」: 弱化普通文字(不是胶囊/徽标) */
+.ar-lib.is-none {
+  font-size: 21rpx;
+  color: var(--text-muted);
   font-weight: 600;
 }
 
-.ar-chev {
+/* 「训练要点 ›」入口 */
+.ar-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--primary-text);
+  background: var(--primary-bg-soft);
+  border-radius: 10rpx;
+  padding: 6rpx 14rpx;
+}
+
+.act-item.is-open .ar-more {
+  background: var(--primary);
+  color: #000;
+}
+
+.ar-caret {
+  font-size: 24rpx;
+  line-height: 1;
+  display: inline-block;
+  transition: transform 0.18s;
+}
+
+.act-item.is-open .ar-caret { transform: rotate(90deg); }
+
+/* ========================
+   就地展开区(只有「达人的训练要点」)
+   ======================== */
+.ar-expand {
+  display: none;
+  padding: 4rpx 0 24rpx;
+}
+
+.act-item.is-open .ar-expand { display: block; }
+
+.ax-t {
+  font-size: 23rpx;
+  font-weight: 900;
+  color: var(--text-primary);
+  margin-bottom: 12rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.ax-t::before {
+  content: '';
+  width: 6rpx;
+  height: 22rpx;
+  border-radius: 4rpx;
+  background: var(--primary);
+  display: inline-block;
+}
+
+.ax-text {
+  font-size: 23rpx;
+  color: var(--text-secondary);
+  line-height: 1.72;
+  background: var(--card-bg);
+  border-radius: 18rpx;
+  padding: 18rpx 20rpx;
+}
+
+.ax-text.is-empty {
   color: var(--text-muted);
-  font-size: 30rpx;
-  flex: none;
+  font-style: italic;
 }
 
 /* ========================

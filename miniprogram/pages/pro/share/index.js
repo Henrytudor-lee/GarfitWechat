@@ -1,15 +1,17 @@
-// pages/pro/share/index.js — 训练分享详情页(达人推荐)
+// pages/pro/share/index.js — 训练分享详情页(达人推荐 · v4)
 //
 // 数据: utils/pro-shares.js 的 fetchShareDetail({ id | sourceVideoId })
 //   → { share, groups:[{ key, title, itemCount, items[] }] }
 //   · groups 已经按**功能类别**分好组(后端聚合, 小程序端不做分组)
 //   · 默认**只展开第一个面板**, 点面板头收起/展开
-//   · 点动作 → 弹框(达人视频 + 训练要点 + 库内动作卡 + 开始训练)
+//   · 点动作行 → **就地展开**「达人的训练要点」(v4: 不跳二级页、不弹浮层)
 //
 // ⚠️ 达人视频只在线播放, 本页**没有任何下载入口**
 // ⚠️ 界面**不出现置信度**(match_level / match_confidence 是内部数据)
+// ⚠️ v4 起**不展示我们动作库的动作信息**(中文名/英文名/部位/器械/id) ——
+//    用户点「开始训练」进现成的「添加动作」配置弹层就能看到
 const app = getApp();
-const { fetchShareDetail, formatCount } = require('../../../utils/pro-shares.js');
+const { fetchShareDetail, formatCount, pickSharePlayUrl } = require('../../../utils/pro-shares.js');
 
 Page({
   data: {
@@ -18,9 +20,9 @@ Page({
     share: null,
     groups: [],
     followerText: '0',
-    // ── 动作弹框 ──
-    sheetOpen: false,
-    sheetItem: null,
+    // ── 顶部播放器 ──
+    playUrl: '',
+    videoDead: false,
     // ── 记录训练: 复用现有的"添加动作"弹层(它负责填重量/次数 + exercise.add) ──
     showAddModal: false,
     sessionId: null,
@@ -65,12 +67,20 @@ Page({
         id: this.shareId,
         sourceVideoId: this.sourceVideoId,
       });
+      const list = groups || [];
       this.setData({
         loading: false,
         share,
-        // 默认只展开第一个面板
-        groups: (groups || []).map((g, idx) => ({ ...g, open: idx === 0 })),
+        // 默认只展开第一个面板; 动作行默认都不展开
+        groups: list.map((g, idx) => ({
+          ...g,
+          open: idx === 0,
+          items: (g.items || []).map((it) => ({ ...it, open: false })),
+        })),
         followerText: formatCount(share && share.curator ? share.curator.subscriberCount : 0),
+        // 播放地址: 分享级优先(后端正在补), 取不到退回条目级地址 → 不白屏
+        playUrl: pickSharePlayUrl(share, list),
+        videoDead: false,
       });
       if (share && share.title) {
         // 导航栏标题取分享主题(太长就截断, 免得挤爆导航栏)
@@ -91,24 +101,36 @@ Page({
     });
   },
 
-  /** 点动作 → 打开弹框 */
+  /** 点动作行 → 就地展开 / 收起「达人的训练要点」(v4: 不跳页、不弹框) */
   onItemTap(e) {
+    const gIdx = Number(e.currentTarget.dataset.groupIndex);
+    const iIdx = Number(e.currentTarget.dataset.itemIndex);
+    const group = this.data.groups[gIdx];
+    if (!group) return;
+    this.setData({
+      groups: this.data.groups.map((g, gi) => (
+        gi !== gIdx ? g : {
+          ...g,
+          items: g.items.map((it, ii) => (ii === iIdx ? { ...it, open: !it.open } : it)),
+        }
+      )),
+    });
+  },
+
+  /** 视频播不了 → 降级成封面 + 「视频暂不可用」(其余内容照常) */
+  onVideoError() {
+    this.setData({ videoDead: true });
+  },
+
+  /** 动作行右侧「开始训练」→ 打开现成的"添加动作"弹层 */
+  async onStartTraining(e) {
     const gIdx = Number(e.currentTarget.dataset.groupIndex);
     const iIdx = Number(e.currentTarget.dataset.itemIndex);
     const group = this.data.groups[gIdx];
     const item = group && group.items ? group.items[iIdx] : null;
     if (!item) return;
-    this.setData({ sheetOpen: true, sheetItem: item });
-  },
-
-  onSheetClose() {
-    this.setData({ sheetOpen: false, sheetItem: null });
-  },
-
-  /** 弹框里的「开始训练」 → 打开现有的"添加动作"弹层 */
-  async onStartTraining(e) {
-    const item = (e && e.detail && e.detail.item) || this.data.sheetItem;
-    if (!item || !item.matchedExerciseId) {
+    if (!item.matched || !item.matchedExerciseId) {
+      // 没匹配到库内动作 → 没有可预选的目标动作, 提示一下
       wx.showToast({ title: this._t('PRO_SHARE_NO_MATCH', '暂无匹配动作'), icon: 'none' });
       return;
     }
@@ -130,8 +152,6 @@ Page({
         return;
       }
       this.setData({
-        sheetOpen: false,
-        sheetItem: null,
         showAddModal: true,
         sessionId: session.id,
         preselectedExercise: preselected,

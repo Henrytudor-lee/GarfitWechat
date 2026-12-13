@@ -3,7 +3,6 @@
   "navigationBarBackgroundColor": "#000000",
   "navigationBarTextStyle": "white",
   "usingComponents": {
-    "pro-action-sheet": "/components/pro-action-sheet/index",
     "add-exercise-modal": "/components/add-exercise-modal/index"
   }
 }
