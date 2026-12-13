@@ -1302,11 +1302,34 @@ section('Q. 时间统计卡片背景演示视频 / 收起统计');
   const homeJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
   const homeWxss = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxss'), 'utf8');
 
-  // ① 三个条件: 正在训练 + 有且仅有一个动作 + 该动作有演示视频
-  assert(/!this\.data\.runningSession\s*\|\|\s*groups\.length\s*!==\s*1/.test(homeJs),
-    '条件 ①②: 正在训练 且 有且仅有一个动作, 否则不开视频');
-  assert(/video_name/.test(homeJs) && /_clearBgVideo\(\)/.test(homeJs),
-    '条件 ③: 动作没有演示视频 → 静默回退(纯色背景)');
+  // ① 三个条件: 正在训练 + 当前在练的动作存在 + 该动作有演示视频
+  //    ⚠️ 2026-12-13 真机反馈: 原来写死「有且仅有一个动作」→ 加到第 2 个动作
+  //       背景直接变纯色, 且换了当前动作也不跟着换。现在跟随**当前动作**。
+  const syncBody = (homeJs.match(/async _syncBgVideo\(\)\s*\{[\s\S]*?\n {2}\},/) || [])[0] || '';
+  const setBody = (homeJs.match(/_setBgVideo\(url\)\s*\{[\s\S]*?\n {2}\},/) || [])[0] || '';
+  assert(!!syncBody, '找到背景视频同步逻辑 _syncBgVideo');
+  assert(/!this\.data\.runningSession\s*\|\|\s*!groups\.length/.test(syncBody),
+    '条件 ①②: 正在训练 且 当前有动作, 否则不开视频(动作数不再参与判断)');
+  assert(!/groups\.length\s*!==\s*1/.test(syncBody) && !/groups\.length\s*===\s*1/.test(syncBody),
+    '⚠️ 防回归: 背景视频逻辑里不再出现「动作数 != 1 / == 1」的写法');
+  assert(!/groups\[0\]/.test(syncBody),
+    '⚠️ 防回归: 不再固定取 groups[0](当前动作变了不会跟着换)');
+  assert(/_currentExerciseGroup\(groups\)/.test(syncBody),
+    '背景视频跟随「当前在练的动作」(用 _currentExerciseGroup 判定)');
+  assert(/_currentExerciseGroup\s*\(groups\)\s*\{[\s\S]{0,600}?latestTime/.test(homeJs),
+    '当前动作的判定沿用页面已有口径(latestTime 最大的一组)');
+  assert(/_updateRestTimer\(latestSetTime\)/.test(homeJs)
+      && /Math\.max\(m, g\.latestTime \|\| 0\)/.test(homeJs),
+    '页面里"最近在练的一组"就是 max(latestTime)(与 _updateRestTimer 同源, 不另造一套)');
+  assert(/video_name/.test(syncBody) && /_clearBgVideo\(\)/.test(syncBody),
+    '条件 ③: 当前动作没有演示视频 → 静默回退(纯色背景)');
+  // 换动作 → 换视频; 旧的先停掉(不叠加播、不残留)
+  assert(/_setBgVideo\(url\)/.test(syncBody) && /createVideoContext\('bgVideo'[\s\S]{0,120}?\.stop\(\)/.test(setBody),
+    '换当前动作时: 旧视频先 stop() 再换 src(不会两个同时播)');
+  assert(/this\._bgVideoCache/.test(syncBody),
+    '按动作缓存视频地址(切回旧动作不重复请求)');
+  assert(/seq\s*!==\s*this\._bgVideoSeq/.test(syncBody),
+    '保留过期回包守卫(并发解析时旧回包丢弃)');
 
   // ② video 组件: 静音 + 自动播放 + 循环, 且只在有地址时才渲染
   const videoTag = (homeWxml.match(/<video[\s\S]*?<\/video>/) || [])[0] || '';

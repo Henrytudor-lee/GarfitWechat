@@ -1092,11 +1092,16 @@ Page({
   //   「当用户开始训练, 并且有一个动作, 并且这个动作的视频是可播放的,
   //     则顶部的这个时间统计模块的背景自动播放这个动作的演示视频」
   //
-  // 三个条件全满足才播:
-  //   ① 正在训练            (this.data.runningSession)
-  //   ② 有且仅有一个动作    (exerciseGroups.length === 1)
-  //   ③ 该动作有演示视频    (group.video_name)
-  // 任一不满足 → 静默回退成现在的纯色背景(不报错、不影响计时与其它统计)。
+  // ⚠️ 2026-12-13 真机反馈修正(原实现把条件写死成"有且仅有一个动作" +
+  //    固定取 groups[0] → 加到第 2 个动作后背景直接变成纯色, 且换了当前
+  //    动作也不跟着换):
+  //   现在背景视频**跟随当前在练的那个动作**, 动作数不再参与判断。
+  //
+  // 现在的三个条件:
+  //   ① 正在训练                    (this.data.runningSession)
+  //   ② 当前在练的动作存在          (_currentExerciseGroup → groups 非空)
+  //   ③ 当前动作有演示视频          (group.video_name)
+  // 任一不满足 → 静默回退成纯色背景(不报错、不留空框、不影响计时与其它统计)。
   //
   // 视频地址沿用既有口径(和 exercise-detail / add-exercise-modal 完全一致):
   //   ${app.globalData.videoPrefix}/exer_videos/${video_name}
@@ -1108,23 +1113,54 @@ Page({
   // 只在线播放, 不提供下载到相册(沿用既有约束)。
   // ══════════════════════════════════════════════════════════════════
 
+  /**
+   * 取「当前在练的动作」(训练动作组)
+   *
+   * ⚠️ 判定依据 —— 沿用页面**已有**的口径, 不另造一套:
+   *   页面里没有 currentExerciseId / 当前 step 这类显式的"当前动作"字段;
+   *   唯一能表示"此刻在练哪个动作"的是每个动作组的 **latestTime**
+   *   (该组最后一条 set 的 create_time):
+   *     · _updateRestTimer(latestSetTime) 用的就是 max(g.latestTime)
+   *       —— 休息计时也是跟着"最近在练的那一组"走的, 两者口径必须一致;
+   *     · 页面高亮的 isLatestAdded(最近加入的那组)同样指向它
+   *       (排序后 groups[0] 就是 latestTime 最大的那组)。
+   *   → 所以"当前动作" = latestTime 最大的那一组; 都没有时间戳时退回 groups[0]。
+   *
+   * @param {Array} groups  this.data.exerciseGroups
+   * @returns {object|null} 当前动作组
+   */
+  _currentExerciseGroup(groups) {
+    const list = groups || [];
+    if (!list.length) return null;
+    let best = null;
+    list.forEach((g) => {
+      const t = Number(g && g.latestTime) || 0;
+      if (!best || t > (Number(best.latestTime) || 0)) best = g;
+    });
+    return best || list[0];
+  },
+
   /** 同步背景视频(条件变化时调用; 内部自带去重与过期回包守卫) */
   async _syncBgVideo() {
     const groups = this.data.exerciseGroups || [];
-    // 条件 ① ②
-    if (!this.data.runningSession || groups.length !== 1) {
+    // 条件 ①: 正在训练
+    if (!this.data.runningSession || !groups.length) {
       this._clearBgVideo();
       return;
     }
-    const g = groups[0] || {};
-    const exId = g.exercise_id;
+    // 条件 ②: 当前在练的那个动作(动作数不再参与判断)
+    const g = this._currentExerciseGroup(groups);
+    const exId = g && g.exercise_id;
     if (!exId) {
       this._clearBgVideo();
       return;
     }
-    // 同一个动作已经解析过 → 直接用缓存(不重复请求)
-    if (this._bgVideoExId === exId && this._bgVideoUrl) {
-      this._setBgVideo(this._bgVideoUrl);
+    // 这个动作解析过了 → 直接用缓存(零重复请求)
+    const cache = this._bgVideoCache || {};
+    if (cache[exId] !== undefined) {
+      this._bgVideoExId = exId;
+      if (cache[exId]) this._setBgVideo(cache[exId]);
+      else this._clearBgVideo();          // 这个动作没有演示视频 → 纯色背景
       return;
     }
     const seq = (this._bgVideoSeq || 0) + 1;
@@ -1146,19 +1182,31 @@ Page({
     if (seq !== this._bgVideoSeq) return;              // 过期回包 → 丢弃
     const prefix = app.globalData.videoPrefix || '';
     if (!videoName || !prefix) {
-      this._clearBgVideo();                            // 条件 ③ 不满足 → 纯色背景
+      // 条件 ③ 不满足 → 静默回退纯色背景(不留空框、不报错)
+      //   记进缓存 → 这个动作不再重复请求
+      this._bgVideoCache = Object.assign({}, cache, { [exId]: '' });
+      this._bgVideoExId = exId;
+      this._clearBgVideo();
       return;
     }
+    const url = `${prefix}/exer_videos/${videoName}`;
+    this._bgVideoCache = Object.assign({}, cache, { [exId]: url });
     this._bgVideoExId = exId;
-    this._setBgVideo(`${prefix}/exer_videos/${videoName}`);
+    this._setBgVideo(url);
   },
 
   /** 设背景视频(同一个地址不重复 setData) */
   _setBgVideo(url) {
-    if (this.data.bgVideoUrl === url) return;
+    if (!url || this.data.bgVideoUrl === url) return;
     this._bgVideoUrl = url;
-    // 换视频 → 统计文字恢复显示(收起状态是跟着这一次播放的)
-    this.setData({ bgVideoUrl: url, statsCollapsed: false });
+    // 换视频前先把旧的停掉 → 不会出现两个同时播 / 旧画面残留
+    try {
+      if (typeof wx.createVideoContext === 'function') {
+        wx.createVideoContext('bgVideo', this).stop();
+      }
+    } catch (e) { /* 视频还没渲染出来时忽略 */ }
+    // 收起状态是用户的显示偏好 → 换视频不重置(统计该藏还是藏)
+    this.setData({ bgVideoUrl: url });
   },
 
   /** 清背景视频: 停播 + 销毁(video 用 wx:if 渲染, 地址置空即销毁) */
