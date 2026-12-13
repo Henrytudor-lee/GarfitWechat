@@ -282,7 +282,6 @@ module.exports = {
   "RECOMMEND_ALL_TITLE": "全部推荐",
   "RECOMMEND_ALL_SUBTITLE": "按你的训练习惯排的, 划走或直接加入",
   "RECOMMEND_ACTION": "推荐动作",
-  "RECOMMEND_BACK": "返回",
   "RECOMMEND_STRATEGY_CURATED": "新手起步",
   "RECOMMEND_STRATEGY_MIXED": "为你调整中",
   "RECOMMEND_STRATEGY_PERSONALIZED": "为你推荐",

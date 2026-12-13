@@ -1,5 +1,5 @@
 <!--components/recommend-card/index.wxml-->
-<view class="rcard rcard-{{variant}} rcard-{{theme}}" bindtap="onCardTap">
+<view class="rcard rcard-{{variant}} rcard-{{theme}} {{variant === 'list' ? '' : 'rcard-fixed'}}" bindtap="onCardTap">
 
   <view class="rcard-media">
     <image wx:if="{{item.imageUrl}}" class="rcard-img" src="{{item.imageUrl}}" mode="aspectFill" />

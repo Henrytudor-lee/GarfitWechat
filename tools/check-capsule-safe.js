@@ -417,9 +417,9 @@ const AUDIT = [
   { name: '视频下载按钮 / 动作详情组件 / 计时器', conflict: '否', fixedNow: '否', kind: 'none',
     covers: [] },
   // ── 2026-12-13 全部推荐弹框(首页「查看全部推荐」/「推荐动作」按钮) ──
-  //   底部抽屉, 顶边在 14vh → 天然在胶囊下方;
-  //   运行时还用 utils/window-metrics.js 实时算胶囊底边, 必要时把抽屉往下压
-  { name: '全部推荐弹框', conflict: '否', fixedNow: '否', kind: 'sheet', maxVh: 86, offsetRpx: 24,
+  //   几乎全屏: 顶边 = 胶囊底边 + 4px(utils/window-metrics.js 实时算,
+  //   取不到用 statusBarHeight 兜底, 绝不为 0) → 顶部只留胶囊区那一段
+  { name: '全部推荐弹框', conflict: '否', fixedNow: '否', kind: 'fullscreen', offsetRpx: 24,
     covers: ['components/recommend-sheet/index.wxss:.rsheet-mask'] },
 ];
 

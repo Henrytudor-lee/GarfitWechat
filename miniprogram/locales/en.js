@@ -282,7 +282,6 @@ module.exports = {
   "RECOMMEND_ALL_TITLE": "All recommendations",
   "RECOMMEND_ALL_SUBTITLE": "Ordered by your training habits — swipe or add",
   "RECOMMEND_ACTION": "Suggested",
-  "RECOMMEND_BACK": "Back",
   "RECOMMEND_STRATEGY_CURATED": "Starter picks",
   "RECOMMEND_STRATEGY_MIXED": "Tuning to you",
   "RECOMMEND_STRATEGY_PERSONALIZED": "Recommended for you",

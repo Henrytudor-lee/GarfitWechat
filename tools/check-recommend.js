@@ -812,8 +812,13 @@ section('K. 训练页(首页)达人推荐区块 + 「去看看」跳转处理');
     '训练页一次取前 3 条(pageSize=3)');
   assert(!!idxJson.usingComponents['pro-share-card'],
     '训练页注册了共用组件 pro-share-card');
-  assert(/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml),
-    '训练页渲染头条大卡(与活动页同形态)');
+  // ── 2026-12-13 用户真机反馈: 训练页三条卡片结构尺寸统一 ──
+  assert(!/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml),
+    '训练页不再混排头条大卡(三条统一行卡)');
+  assert(/<pro-share-card[\s\S]{0,300}?variant="row"/.test(idxWxml),
+    '训练页三条统一用行卡 variant="row"');
+  assert(/wx:for="\{\{proShareList\}\}"/.test(idxWxml) && /proShareList:\s*\[\]/.test(idxJs),
+    '训练页三条走同一个数组(结构尺寸一致)');
   assert(/<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml),
     '训练页渲染行卡');
   assert(idxWxml.includes('bind:cardtap="onProShareTap"'), '训练页接住卡片点击事件');
@@ -989,39 +994,49 @@ section('M. 卡片等高(固定图片区 / 同行 chip / 固定行数 / 按钮�
   const cardWxss = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.wxss'), 'utf8');
   const stripWxss = fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-strip/index.wxss'), 'utf8');
 
-  // ① 卡片总高固定
-  const cardH = (cardWxss.match(/\.rcard-strip\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1];
-  assert(!!cardH, 'recommend-card 的 strip 形态有固定高度', cardH ? `${cardH}rpx` : '没找到');
+  // ① 卡片总高固定(strip 与 grid 共用 .rcard-fixed 这一套规则)
+  const cardH = (cardWxss.match(/\.rcard-fixed\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1];
+  assert(!!cardH, 'recommend-card 的固定高度形态(.rcard-fixed)有固定高度', cardH ? `${cardH}rpx` : '没找到');
 
   // ② 宿主节点高度必须跟卡片一致(否则横滑里卡片不齐)
   const hostH = (stripWxss.match(/\.rstrip-card\s*\{[^}]*height:\s*(\d+)rpx/) || [])[1];
   assert(!!hostH && hostH === cardH,
-    '宿主节点(.rstrip-card)高度与卡片(.rcard-strip)一致',
+    '宿主节点(.rstrip-card)高度与卡片(.rcard-fixed)一致',
     `宿主 ${hostH}rpx / 卡片 ${cardH}rpx`);
 
   // ③ 图片区固定高度
-  assert(/\.rcard-strip\s+\.rcard-img\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-img\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
     '图片区高度固定(不靠内容撑)');
-  assert(/\.rcard-strip\s+\.rcard-media\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-media\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
     '图片容器高度固定');
 
   // ④ 部位 + 器械固定同一行
-  assert(/\.rcard-strip\s+\.rcard-tags\s*\{[^}]*flex-wrap:\s*nowrap/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-tags\s*\{[^}]*flex-wrap:\s*nowrap/.test(cardWxss),
     '部位/器械 chip 固定同一行(不换行)');
-  assert(/\.rcard-strip\s+\.rcard-tags\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-tags\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
     'chip 行高度固定');
+  assert(/\.rcard-fixed\s+\.rcard-chip\s*\{[^}]*max-width:\s*\d+%/.test(cardWxss),
+    'chip 宽度按百分比封顶(两列窄卡里不会把另一个 chip 挤出去)');
 
   // ⑤ 理由文案行数固定
-  assert(/\.rcard-strip\s+\.rcard-reason\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-reason\s*\{[^}]*height:\s*(\d+)rpx/.test(cardWxss),
     '理由文案行高固定(1 行/2 行都不撑高卡片)');
   assert(/-webkit-line-clamp:\s*2/.test(cardWxss),
     '理由文案最多 2 行(line-clamp)');
 
   // ⑥ 按钮区固定在底部
-  assert(/\.rcard-strip\s+\.rcard-actions\s*\{[^}]*flex-shrink:\s*0/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-actions\s*\{[^}]*flex-shrink:\s*0/.test(cardWxss),
     '按钮区不参与压缩 → 永远贴在卡片底部(同一横滑里按钮齐平)');
-  assert(/\.rcard-strip\s+\.rcard-body\s*\{[^}]*flex:\s*1/.test(cardWxss),
+  assert(/\.rcard-fixed\s+\.rcard-body\s*\{[^}]*flex:\s*1/.test(cardWxss),
     '正文区 flex:1 → 卡片高度由固定总高决定');
+
+  // ⑦ 两种形态只差宽度, 高度规则只有一份(不会走偏)
+  assert(/\.rcard-strip\s*\{[^}]*width:\s*\d+rpx/.test(cardWxss),
+    'strip 形态保持固定宽度(横滑轮播需要固定卡片宽度)');
+  assert(/\.rcard-grid\s*\{[^}]*width:\s*100%/.test(cardWxss),
+    'grid 形态宽度自适应(弹框两列用弹性宽度)');
+  assert((cardWxss.match(/\.rcard-fixed\s*\{/g) || []).length === 1,
+    '固定高度规则只有一份(strip 与 grid 共用)');
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -1187,7 +1202,7 @@ section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
   assert(/\.start-row\s*\{[^}]*display:\s*flex/.test(homeWxss),
     '.start-row 是 flex 容器 → 两个按钮同一行');
 
-  // ⑤ 弹框必须避开胶囊
+  // ⑤ 弹框必须避开胶囊 + 高度占满除胶囊区以外的全部空间
   assert(/window-metrics/.test(sheetJs),
     '弹框用 utils/window-metrics.js 算胶囊位置');
   assert(/getCapsuleTopInset/.test(sheetJs),
@@ -1195,21 +1210,74 @@ section('P. 全部推荐弹框(不跳页) / 推荐动作按钮 / 胶囊避让');
   const sheetWxss = fs.readFileSync(path.join(sheetDir, 'index.wxss'), 'utf8');
   assert(/\.rsheet-mask\s*\{[^}]*position:\s*fixed/.test(sheetWxss),
     '弹框是 fixed 浮层');
-  assert(/\.rsheet\s*\{[^}]*top:\s*14vh/.test(sheetWxss),
-    '抽屉顶边在 14vh(远低于胶囊)');
+  // 高度: 顶边 = 胶囊底边 + 间隙; 高度 = 视口 - 顶边 → 几乎全屏
+  assert(/sheetStyle:\s*`top:\s*\$\{inset\}px;\s*height:\s*calc\(100vh\s*-\s*\$\{inset\}px\);`/.test(sheetJs),
+    '弹框几何: top = 胶囊让位高度, height = 视口高度 - top(几乎全屏, 只留胶囊区)');
+  assert(!/\btop:\s*\d+vh/.test(sheetWxss) && !/max-height:\s*\d+vh/.test(sheetWxss),
+    '弹框样式里没有写死的胶囊/高度常数(几何由运行时算)',
+    (sheetWxss.match(/\d+vh/g) || []).join(','));
+  assert(!/max-height:\s*\d+vh/.test(sheetWxss),
+    '弹框不再用 max-height 限高(那样会留一大块空白)');
   assert(/rsheet-close/.test(sheetWxml),
-    '弹框有独立的关闭按钮(在抽屉头部右侧)');
+    '弹框有独立的关闭按钮(在弹框头部右侧)');
   // 审计清单里要登记这个浮层
   const capCheck = fs.readFileSync(path.join(ROOT, 'tools/check-capsule-safe.js'), 'utf8');
   assert(/recommend-sheet\/index\.wxss:\.rsheet-mask/.test(capCheck),
     '新弹框已登记进胶囊审计清单(check-capsule-safe.js)');
+  assert(/name:\s*'全部推荐弹框'[\s\S]{0,200}?kind:\s*'fullscreen'/.test(capCheck),
+    '审计清单里「全部推荐弹框」按全屏形态核对(顶边 = 胶囊让位高度)');
 
-  // ⑥ 「加入训练」要能真正开始训练(弹框先关)
+  // ⑥ 卡片两列 + 宽度弹性(不写死固定 rpx 宽度)
+  assert(/\.rsheet-grid\s*\{[^}]*flex-wrap:\s*wrap/.test(sheetWxss),
+    '弹框卡片容器用 flex-wrap(放不下自动换行)');
+  assert(/\.rsheet-grid\s*\{[^}]*gap:/.test(sheetWxss),
+    '弹框卡片容器有 gap(两列间距)');
+  assert(/\.rsheet-card\s*\{[^}]*flex:\s*1 1 0/.test(sheetWxss),
+    '弹框卡片宽度弹性(flex: 1 1 0 → 一行两张等宽)');
+  assert(/\.rsheet-card\s*\{[^}]*min-width:\s*0/.test(sheetWxss),
+    '弹框卡片允许收缩(min-width: 0 → 文字不会撑破卡片)');
+  assert(/\.rsheet-card\s*\{[^}]*max-width:\s*calc\(50%/.test(sheetWxss),
+    '弹框卡片最宽 50% - gap/2(换行后落单的那张也不会被拉成整行)');
+  assert(!/\.rsheet-card\s*\{[^}]*width:\s*\d+rpx/.test(sheetWxss),
+    '弹框卡片没有写死 rpx 宽度');
+  assert(/variant="grid"/.test(sheetWxml),
+    '弹框用 recommend-card 的 grid 形态(宽度弹性)');
+  assert(/\.rcard-grid\s*\{[^}]*width:\s*100%/.test(
+    fs.readFileSync(path.join(MINIPROGRAM, 'components/recommend-card/index.wxss'), 'utf8')),
+    'card 的 grid 形态宽度自适应');
+
+  // ⑦ 点卡片 → 直接开**动作配置弹框**(不是"看演示视频"的详情页)
+  assert(/onCardOpen\s*\(e\)\s*\{[\s\S]{0,300}?triggerEvent\('addexercise'/.test(sheetJs),
+    '弹框里点卡片 → 抛 addexercise(开动作配置弹框)');
+  assert(!/exercise-detail/.test(sheetWxml) && !/exercise-detail/.test(sheetJson.usingComponents
+    ? JSON.stringify(sheetJson.usingComponents) : ''),
+    '弹框里不再有演示视频详情(exercise-detail)那条路');
+  assert(!/detailItem/.test(sheetWxml),
+    '弹框 wxml 里没有详情项状态');
+  assert(/onAdd\s*\(e\)\s*\{[\s\S]{0,300}?triggerEvent\('addexercise'/.test(sheetJs),
+    '「加入训练」按钮与点卡片走同一条路(都开动作配置弹框)');
+  // 页面侧: ensureRunningSession → preselectedExercise → add-exercise-modal
+  assert(/ensureRunningSession/.test(homeJs),
+    '页面侧走 ensureRunningSession(没训练会话就先开一个)');
+  assert(/preselectedExercise:\s*item\.exercise/.test(homeJs),
+    '页面把动作塞进 preselectedExercise(add-exercise-modal 的预填入口)');
+  assert(/add-exercise-modal/.test(homeWxml),
+    '首页挂了 add-exercise-modal(动作配置弹框)');
+
+  // ⑧ 「加入训练」要能真正开始训练(弹框先关)
   assert(/showRecommendSheet:\s*false/.test(homeJs),
     '加动作前先把弹框关掉(别盖住加动作弹层)');
 
-  // ⑦ 新词条中英齐全
-  ['RECOMMEND_ALL_TITLE', 'RECOMMEND_ALL_SUBTITLE', 'RECOMMEND_ACTION', 'RECOMMEND_BACK'].forEach((k) => {
+  // ⑨ 「推荐动作」是次级按钮: 宽度明显窄于「结束训练」
+  assert(/\.start-btn-recommend\s*\{[^}]*flex:\s*0 0 auto/.test(homeWxss),
+    '「推荐动作」按钮宽度按内容自适应(flex: 0 0 auto, 不跟主按钮等宽)');
+  assert(/\.start-btn-recommend\s*\{[^}]*white-space:\s*nowrap/.test(homeWxss),
+    '「推荐动作」按钮文字不折行(小屏上不换行)');
+  assert(/\.start-row\s+\.start-btn\s*\{[^}]*flex:\s*1 1 auto/.test(homeWxss),
+    '「结束训练」占满剩余空间(主按钮)');
+
+  // ⑩ 新词条中英齐全
+  ['RECOMMEND_ALL_TITLE', 'RECOMMEND_ALL_SUBTITLE', 'RECOMMEND_ACTION'].forEach((k) => {
     assert(!!zhDict[k] && !!enDict[k], `新词条 ${k} 中英都齐全`);
   });
 }

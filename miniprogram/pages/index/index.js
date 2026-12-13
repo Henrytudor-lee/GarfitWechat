@@ -99,8 +99,10 @@ Page({
     // ── 达人推荐(2026-12-13: 训练页直接内嵌活动页的达人分享卡片, 取 3 条) ──
     proSharesLoading: false,
     proSharesError: false,
-    proShareLead: null,     // 第一条 → 头条大卡(与活动页同一种形态)
-    proShareRest: [],       // 其余 → 行卡
+    // ⚠️ 2026-12-13 用户真机反馈: 「第一条是大图大卡、后两条是小卡, 三条结构尺寸不统一」
+    // → 训练页统一成**同一种行卡**, 三条一样大一样高
+    //   (活动页的头条大卡是它自己的版式, 这次不动)
+    proShareList: [],
 
     // End confirm modal
     showEndConfirm: false,
@@ -1029,9 +1031,8 @@ Page({
       this.setData({
         proSharesLoading: false,
         proSharesError: false,
-        // 第一条做头条大卡, 其余做行卡 —— 与活动页的排版完全一致
-        proShareLead: list[0] || null,
-        proShareRest: list.slice(1),
+        // ⚠️ 三条**统一用行卡**(2026-12-13 用户: 三条结构尺寸要一样, 不要大卡+小卡混排)
+        proShareList: list,
       });
     } catch (err) {
       console.warn('[index] pro shares load failed:', err);

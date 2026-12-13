@@ -535,8 +535,15 @@ section('④-3 训练页(首页): 内嵌 3 条达人卡片 + 「去看看」可�
   check('训练页用**同一个**组件文件(与活动页一致)',
     (json || '').includes('/components/pro-share-card/index')
     && (read(path.join(MP, 'pages/activity/index.json')) || '').includes('/components/pro-share-card/index'));
-  check('训练页渲染头条大卡(与活动页同形态)', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(wxml));
-  check('训练页渲染行卡', /<pro-share-card[\s\S]{0,400}?variant="row"/.test(wxml));
+  // ── 2026-12-13 用户真机反馈: 训练页三条卡片结构尺寸要统一 ──
+  //   原来第一条是「头条大卡」+ 后面两条行卡 → 视觉突兀
+  //   现在训练页三条**统一用行卡**; 活动页自己的头条大卡版式不动
+  check('训练页不再混排头条大卡(三条统一行卡)', !/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(wxml));
+  check('训练页三条统一用行卡 variant="row"', /<pro-share-card[\s\S]{0,300}?variant="row"/.test(wxml));
+  check('训练页三条走同一个数组(结构尺寸一致)', /wx:for="\{\{proShareList\}\}"/.test(wxml) && /proShareList:\s*\[\]/.test(js));
+  check('训练页不再有 proShareLead/proShareRest(大小卡混排的旧结构)',
+    !/proShareLead/.test(wxml) && !/proShareRest/.test(wxml) && !/proShareLead/.test(js) && !/proShareRest/.test(js));
+  check('活动页的头条大卡版式保持原样(这次不动)', /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(read(path.join(MP, 'pages/activity/index.wxml')) || ''));
   check('训练页接住组件的 cardtap 事件', wxml.includes('bind:cardtap="onProShareTap"'));
   check('训练页点卡片跳详情页', /onProShareTap[\s\S]{0,400}?\/pages\/pro\/share\/index\?id=/.test(js));
   check('训练页不再有老的「入口卡」(已换成真卡片)', !wxml.includes('pro-entry-card'));

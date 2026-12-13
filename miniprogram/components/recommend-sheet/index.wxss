@@ -2,10 +2,13 @@
  *
  * ⚠️ 胶囊避让(2026-12-12 用户约定):
  *   页面是 navigationStyle: custom, 右上角胶囊浮在内容之上。
- *   本弹框是**底部抽屉**: 顶边在 14vh(= 100vh - 86vh) → 天然在胶囊下方;
- *   运行时若胶囊位置异常靠下, index.js 会用 utils/window-metrics.js
- *   实时算胶囊底边, 把抽屉整体往下压(内联 style 覆盖这里的 top/max-height)。
- *   关闭按钮在抽屉头部的右侧, 距抽屉顶边 24rpx → 始终在胶囊下方。
+ *   本弹框**几乎全屏**: 顶部只留「胶囊避让」那一段(胶囊底边 + 间隙),
+ *   其余高度全部给内容。
+ *   · top / height 由 index.js 用 utils/window-metrics.js **实时算**
+ *     (getMenuButtonBoundingClientRect 取胶囊矩形; 取不到用 statusBarHeight
+ *      兜底, 绝不为 0)→ 通过内联 style 覆盖这里的 top/height。
+ *   · 这里**不写死任何胶囊相关常数**。
+ *   · 关闭按钮在弹框头部右侧(弹框顶边 + 24rpx)→ 始终在胶囊下方。
  */
 
 /* ── 遮罩 ── */
@@ -25,12 +28,12 @@
   display: flex;
 }
 
-/* ── 抽屉 ── */
+/* ── 弹框本体(几何由内联 style 给: top = 胶囊底边+间隙, height = 视口 - top) ── */
 .rsheet {
   position: relative;
   width: 100%;
-  top: 14vh;
-  max-height: 86vh;
+  top: 0;
+  height: 100vh;
   background: var(--surface, #1c1c1c);
   border-radius: 28rpx 28rpx 0 0;
   display: flex;
@@ -106,82 +109,24 @@
 .rsheet-scroll {
   flex: 1;
   min-height: 0;
-  max-height: 72vh;
 }
 
-/* 两列网格: 卡片与首页「为你推荐」区同款(recommend-card 的 strip 形态) */
+/*
+ * 两列弹性网格(2026-12-13 用户要求:「不要写死固定宽度, 弹性设计, 一行显示两个」)
+ * · flex-wrap + gap        → 放不下就换行
+ * · flex: 1 1 0            → 一行两张时两列**等宽**(宽度弹性, 不写死 rpx)
+ * · max-width: 50% - gap/2 → 换行后落单的那张不会被拉成整行宽(不错位)
+ * · min-width: 0           → 允许卡片内部文字收缩(配合省略号, 不溢出)
+ */
 .rsheet-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 20rpx;
-  padding: 4rpx 28rpx 28rpx;
+  padding: 4rpx 24rpx 28rpx;
 }
 
-/*
- * 宿主节点宽度 —— 必须与 recommend-card/index.wxss 里 .rcard-strip 的
- * width(300rpx)一致, 否则两列网格会算错换行。
- * (卡片**样式**没有复制第二套: 卡片本体还是那个 recommend-card 组件)
- */
 .rsheet-card {
-  width: 300rpx;
-}
-
-/* ── 动作详情 ── */
-.rsheet-detail {
-  flex: 1;
-  min-height: 0;
-  max-height: 72vh;
-  padding: 0 28rpx 24rpx;
-}
-
-.rsheet-back {
-  display: inline-block;
-  margin: 8rpx 0 12rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 22rpx;
-  font-weight: 700;
-  color: var(--text-secondary, #a1a1aa);
-}
-
-.rsheet-why {
-  padding: 16rpx 0 8rpx;
-}
-
-.rsheet-why-title {
-  font-size: 24rpx;
-  font-weight: 800;
-  color: var(--text-primary, #fff);
-  margin-bottom: 8rpx;
-}
-
-.rsheet-why-line {
-  font-size: 24rpx;
-  line-height: 1.5;
-  color: var(--text-secondary, #a1a1aa);
-}
-
-.rsheet-why-line-2 {
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: var(--text-muted, #71717a);
-}
-
-.rsheet-detail-actions {
-  padding: 12rpx 0 8rpx;
-}
-
-.rsheet-btn {
-  flex: 1;
-  text-align: center;
-  font-size: 26rpx;
-  font-weight: 800;
-  padding: 20rpx 0;
-  border-radius: 999rpx;
-}
-
-.rsheet-btn-primary {
-  background: var(--primary, #ccf200);
-  color: #10110a;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: calc(50% - 10rpx);
 }

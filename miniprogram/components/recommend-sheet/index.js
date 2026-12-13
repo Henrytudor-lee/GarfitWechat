@@ -1,25 +1,27 @@
 // components/recommend-sheet/index.js — 「全部推荐」弹框
 //
-// 2026-12-13 用户要求:
+// 2026-12-13 用户要求(第 1 轮):
 //   「查看全部推荐点击后不应该是跳新页面, 而是一个弹框页面」
 //   「当用户开始训练后, 在结束训练右侧新增一个推荐动作按钮, 点击显示全部推荐弹框」
 //
+// 2026-12-13 用户要求(第 2 轮, 真机验过之后):
+//   ① 高度增大一些, 只需要保留顶部的关闭小程序高度(胶囊避让) → 几乎全屏
+//   ② 里面的动作模块宽度不要写死, 弹性设计, 一行显示两个
+//   ③ 点动作模块不要跳"看演示视频"的详情页 → 直接开**动作配置弹框**
+//      (add-exercise-modal: 填重量/次数那一步, 走 ensureRunningSession →
+//       preselectedExercise → exercise.add, 与达人推荐详情页同一套流程)
+//
 // 设计要点:
-//   · 卡片外观与首页「为你推荐」区**完全一致** —— 复用同一个 recommend-card
-//     组件(strip 形态), 不复制第二套卡片样式
-//   · 胶囊避让: 底部抽屉, 顶边默认在 14vh; 运行时用 utils/window-metrics.js
-//     实时算胶囊底边, 必要时把抽屉往下压(绝不让关闭按钮落到胶囊底下)
-//   · 「加入训练」把动作抛给页面(首页) → 页面开 add-exercise-modal;
-//     抛事件前先把弹框关掉, 避免弹框盖住加动作弹层
-//   · 上一轮去掉的 ✕(不感兴趣)不在这里加回来
+//   · 卡片复用 recommend-card(variant="grid", 弹性两列), 与首页「为你推荐」
+//     同一套卡片组件与固定高度规则, 不复制第二套样式
+//   · 胶囊避让: utils/window-metrics.js 实时算胶囊底边 → 弹框顶边落在它下面,
+//     取不到时用 statusBarHeight 兜底(绝不为 0), **不写死常数**
+//   · 点卡片 = 点「加入训练」= 开动作配置弹框; 详情/演示视频那条路在这里不再出现
 //   · 弹框里**没有**「查看全部推荐」入口(会自指 → 循环/空操作)
 
 const app = getApp();
 const { fetchRecommend, buildList, dict, isZhLocale } = require('../../utils/recommend.js');
 const metrics = require('../../utils/window-metrics.js');
-
-/** 抽屉默认最大高度(占屏高) —— 与 tools/check-capsule-safe.js 的审计表一致 */
-const SHEET_MAX_VH = 86;
 
 Component({
   properties: {
@@ -37,11 +39,10 @@ Component({
     loading: true,
     failed: false,
     t: {},
+    // 弹框几何(运行时按胶囊位置算, 不写死常数)
     sheetStyle: '',
     imgPrefix: '',
     vidPrefix: '',
-    // 动作详情(点卡片进来)
-    detailItem: null,
   },
 
   observers: {
@@ -51,7 +52,6 @@ Component({
           t: dict(this.data.locale),
           imgPrefix: app.globalData.imagePrefix || '',
           vidPrefix: app.globalData.videoPrefix || '',
-          detailItem: null,
         });
         this._applySheetStyle();
         this.load();
@@ -79,23 +79,19 @@ Component({
     noop() {},
 
     /**
-     * 抽屉的顶部让位: 胶囊底边之下。
-     * 胶囊取不到时用 statusBarHeight 兜底(utils/window-metrics.js 保证不为 0)。
+     * 弹框几何: **几乎全屏**, 顶部只留「胶囊避让」那一段。
+     *
+     * · top    = 胶囊底边 + 间隙(getMenuButtonBoundingClientRect 实时取)
+     * · height = 视口高度 - top → 正好铺满胶囊区以下的所有空间
+     *
+     * ⚠️ 胶囊取不到时用 statusBarHeight + 胶囊带兜底(utils/window-metrics.js
+     *   保证**绝不为 0**)—— 这里不写死任何常数。
      */
     _applySheetStyle() {
-      const info = metrics.getWindowMetrics();
-      const h = (info && info.windowHeight) || 0;
       const inset = metrics.getCapsuleTopInset();
-      let style = '';
-      if (h > 0) {
-        const defaultTop = h * (1 - SHEET_MAX_VH / 100);
-        const safeTop = Math.max(defaultTop, inset + 8);
-        if (safeTop > defaultTop + 0.5) {
-          const maxVh = Math.max(40, Math.round(((h - safeTop) / h) * 1000) / 10);
-          style = `top: ${Math.round(safeTop)}px; max-height: ${maxVh}vh;`;
-        }
-      }
-      this.setData({ sheetStyle: style });
+      this.setData({
+        sheetStyle: `top: ${inset}px; height: calc(100vh - ${inset}px);`,
+      });
     },
 
     async load(excludeIds) {
@@ -142,22 +138,26 @@ Component({
       this.triggerEvent('close', {});
     },
 
-    /** 点卡片 → 看动作详情(同一套 exercise-detail 组件) */
+    /**
+     * 点卡片 → 直接开**动作配置弹框**(add-exercise-modal)
+     *
+     * ⚠️ 2026-12-13 用户原话:
+     *   「点击动作模块显示的是个什么玩意儿, 显示不完全, 而且除了看个视频其他啥也干不了?
+     *     你还不如直接显示动作配置弹框界面」
+     * → 详情/演示视频那条路在弹框场景里取消, 卡片与「加入训练」走同一条路:
+     *   抛 addexercise → 页面 ensureRunningSession → preselectedExercise →
+     *   add-exercise-modal(填重量/次数)→ exercise.add
+     */
     onCardOpen(e) {
       const item = e.detail && e.detail.item;
       if (!item) return;
-      this.setData({ detailItem: item });
+      this.triggerEvent('addexercise', { item: item });
     },
 
-    onDetailBack() {
-      this.setData({ detailItem: null });
-    },
-
-    /** 加入训练: 先关弹框, 再把动作交给页面 */
+    /** 「加入训练」按钮: 与点卡片完全一致 */
     onAdd(e) {
-      const item = (e.detail && e.detail.item) || this.data.detailItem;
+      const item = e.detail && e.detail.item;
       if (!item) return;
-      this.setData({ detailItem: null });
       this.triggerEvent('addexercise', { item: item });
     },
   },

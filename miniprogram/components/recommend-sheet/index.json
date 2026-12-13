@@ -1,7 +1,6 @@
 {
   "component": true,
   "usingComponents": {
-    "recommend-card": "../recommend-card/index",
-    "exercise-detail": "/components/exercise-detail/index"
+    "recommend-card": "../recommend-card/index"
   }
 }

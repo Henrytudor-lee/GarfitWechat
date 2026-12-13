@@ -23,7 +23,8 @@ Component({
     item: { type: Object, value: null },
     locale: { type: String, value: 'zh' },
     theme: { type: String, value: 'night' },
-    // strip = 首页横向卡片(窄) / list = 推荐页列表(宽, 带次级文案)
+    // strip = 首页横向卡片(窄, 固定宽度) / grid = 「全部推荐」弹框里的两列卡片(宽度弹性)
+    // / list = 推荐页列表(宽, 带次级文案, 高度自适应)
     variant: { type: String, value: 'strip' },
     showActions: { type: Boolean, value: true },
   },

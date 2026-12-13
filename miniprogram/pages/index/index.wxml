@@ -136,7 +136,9 @@
   </view>
   <!-- 达人推荐(2026-12-13: 直接内嵌活动页的达人分享卡片, 取 3 条)
        卡片用**共用组件** pro-share-card(活动页也用它) → 两处视觉永远一致
-       数据同源: utils/pro-shares.js → 真接口 pro.shares -->
+       数据同源: utils/pro-shares.js → 真接口 pro.shares
+       ⚠️ 2026-12-13 用户真机反馈「三条结构尺寸不统一」→ 训练页三条**统一用行卡**
+          (活动页自己的头条大卡版式不动) -->
   <view class="section">
     <view class="section-header">
       <text class="section-title">{{t.PRO_TITLE}}</text>
@@ -145,40 +147,30 @@
     </view>
 
     <!-- 加载中 -->
-    <view class="pro-state" wx:if="{{proSharesLoading && !proShareLead && proShareRest.length === 0}}">
+    <view class="pro-state" wx:if="{{proSharesLoading && proShareList.length === 0}}">
       <text class="pro-state-text">{{t.PRO_HOME_LOADING || '加载中…'}}</text>
     </view>
 
     <!-- 加载失败(点一下重试) -->
-    <view class="pro-state is-error" wx:elif="{{proSharesError && !proShareLead && proShareRest.length === 0}}" bindtap="_loadProShares">
+    <view class="pro-state is-error" wx:elif="{{proSharesError && proShareList.length === 0}}" bindtap="_loadProShares">
       <text class="pro-state-text">{{t.PRO_HOME_FAILED || '达人推荐加载失败，点这里重试'}}</text>
     </view>
 
     <!-- 空态 -->
-    <view class="pro-state" wx:elif="{{!proShareLead && proShareRest.length === 0}}">
+    <view class="pro-state" wx:elif="{{proShareList.length === 0}}">
       <text class="pro-state-text">{{t.PRO_HOME_EMPTY || '暂时还没有达人推荐'}}</text>
     </view>
 
-    <block wx:else>
-      <!-- 头条: 大卡(与活动页同一种形态) -->
-      <pro-share-card
-        variant="lead"
-        share="{{proShareLead}}"
-        theme="{{theme}}"
-        locale="{{locale}}"
-        bind:cardtap="onProShareTap"
-      />
-      <!-- 其余: 行卡 -->
-      <pro-share-card
-        wx:for="{{proShareRest}}"
-        wx:key="id"
-        variant="row"
-        share="{{item}}"
-        theme="{{theme}}"
-        locale="{{locale}}"
-        bind:cardtap="onProShareTap"
-      />
-    </block>
+    <!-- 三条统一行卡: 结构/尺寸完全一致 -->
+    <pro-share-card
+      wx:for="{{proShareList}}"
+      wx:key="id"
+      variant="row"
+      share="{{item}}"
+      theme="{{theme}}"
+      locale="{{locale}}"
+      bind:cardtap="onProShareTap"
+    />
   </view>
 
   <view class="section">

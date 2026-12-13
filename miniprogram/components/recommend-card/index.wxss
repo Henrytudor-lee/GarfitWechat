@@ -116,7 +116,7 @@
 }
 
 /* ════════════════════════════════════════════
-   strip —— 首页横向卡片(窄)
+   固定高度形态 —— strip(首页横滑) 与 grid(弹框两列) 共用同一套规则
    ────────────────────────────────────────────
    2026-12-13 用户反馈「模块之间的高度统一一下」:
    同一个横滑里有的卡片部位/器械 chip 挤成两行、有的理由文案两行,
@@ -124,26 +124,28 @@
    → 改成**固定高度**布局(不是靠内容撑开):
      图片区固定高 / 标题 1 行 / 部位与器械固定 1 行 / 理由固定 2 行,
      按钮永远贴在卡片底部 → 同一横滑里所有卡片一样高、按钮齐平。
+   · strip 与 grid 只差**宽度**: strip 固定宽(横滑轮播要固定宽度),
+     grid 宽度弹性(弹框里 flex:1 两列等宽)。
+   · 高度规则只有这一份, 两个形态不会走偏。
    ⚠️ 高度值必须与 recommend-strip/index.wxss 的 .rstrip-card 宿主高度一致
       (宿主节点撑出同样的高度, 卡片才齐平) —— tools/check-recommend.js 有断言。
    ════════════════════════════════════════════ */
-.rcard-strip {
-  width: 300rpx;
+.rcard-fixed {
   height: 430rpx;
   flex-shrink: 0;
 }
 
-.rcard-strip .rcard-img {
+.rcard-fixed .rcard-img {
   height: 180rpx;
 }
 
-.rcard-strip .rcard-media {
+.rcard-fixed .rcard-media {
   height: 180rpx;
   flex-shrink: 0;
   overflow: hidden;
 }
 
-.rcard-strip .rcard-body {
+.rcard-fixed .rcard-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -151,33 +153,34 @@
   gap: 6rpx;
 }
 
-.rcard-strip .rcard-title {
+.rcard-fixed .rcard-title {
   height: 40rpx;
   line-height: 40rpx;
 }
 
 /* 部位 + 器械: 固定同一行, 不换行 */
-.rcard-strip .rcard-tags {
+.rcard-fixed .rcard-tags {
   flex-wrap: nowrap;
   height: 32rpx;
   align-items: center;
   overflow: hidden;
 }
 
-.rcard-strip .rcard-chip {
-  max-width: 150rpx;
+/* chip 最宽不超过半行 → 两列窄卡里也不会把另一个 chip 挤出可视区 */
+.rcard-fixed .rcard-chip {
+  max-width: 46%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* 理由文案: 固定 2 行(1 行也不撑高, 2 行也不溢出) */
-.rcard-strip .rcard-reason {
+.rcard-fixed .rcard-reason {
   height: 62rpx;
   overflow: hidden;
 }
 
-.rcard-strip .rcard-reason-text {
+.rcard-fixed .rcard-reason-text {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -185,9 +188,25 @@
 }
 
 /* 操作区: 固定贴在底部, 不参与压缩 */
-.rcard-strip .rcard-actions {
+.rcard-fixed .rcard-actions {
   flex-shrink: 0;
   height: 84rpx;
+}
+
+/* ════════════════════════════════════════════
+   strip —— 首页横向卡片(窄, 固定宽度)
+   横滑轮播要固定宽度, 否则卡片会被拉伸成整屏宽
+   ════════════════════════════════════════════ */
+.rcard-strip {
+  width: 300rpx;
+}
+
+/* ════════════════════════════════════════════
+   grid —— 「全部推荐」弹框里的两列卡片(宽度弹性)
+   宽度由父容器的 flex 决定(每张 flex: 1 1 0, 最宽 50% - gap/2)
+   ════════════════════════════════════════════ */
+.rcard-grid {
+  width: 100%;
 }
 
 /* ════════════════════════════════════════════

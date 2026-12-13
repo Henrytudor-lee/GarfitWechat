@@ -311,9 +311,14 @@ section('⑨ 首页达人推荐区块(2026-12-13 改版: 直接内嵌 3 条卡�
   //   卡片抽成共用组件 pro-share-card(活动页同一个组件) → 视觉永远一致;
   //   「去看看」跳活动页并定位到达人推荐板块。
   check('首页注册了共用组件 pro-share-card', (idxJson || '').includes('pro-share-card'));
-  check('首页用共用组件渲染卡片(lead + row)',
-    /<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
-    && /<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml));
+  // ── 2026-12-13 用户真机反馈: 训练页三条卡片结构尺寸统一 ──
+  //   原来「第一条 lead 大卡 + 后两条 row 行卡」→ 视觉突兀
+  //   现在训练页三条统一 row 行卡; 活动页自己的 lead 版式不动
+  check('首页三条统一用行卡(不再 lead + row 混排)',
+    !/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml)
+    && /<pro-share-card[\s\S]{0,300}?variant="row"/.test(idxWxml));
+  check('首页三条走同一个数组(结构尺寸一致)',
+    /wx:for="\{\{proShareList\}\}"/.test(idxWxml) && /proShareList:\s*\[\]/.test(idxJs));
   check('首页取 3 条且与活动页同源',
     /PRO_SHARE_LIMIT\s*=\s*3/.test(idxJs) && idxJs.includes("require('../../utils/pro-shares.js')"));
   check('首页点卡片跳分享详情页', idxJs.includes('/pages/pro/share/index?id='));
