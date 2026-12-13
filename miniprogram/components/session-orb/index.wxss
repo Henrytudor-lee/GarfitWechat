@@ -64,16 +64,46 @@
   pointer-events: none;
 }
 
-.orb-logo {
+/* logo + 闪电闪光包一层: 闪光要能溢出 logo 一圈, 又不能挡住下面的计时 */
+.orb-logo-wrap {
+  position: relative;
   width: 50rpx;
   height: 50rpx;
   margin-bottom: 2rpx;
 }
 
-/* 仅 active 态的 logo 呼吸缩放 (圆球本身不缩放) */
+.orb-logo {
+  width: 50rpx;
+  height: 50rpx;
+  display: block;
+}
+
+/* logo 不再是"放大缩小循环", 而是 蓄能(微收紧) → 闪电瞬间弹出 */
 .session-orb.active .orb-logo {
-  animation: orb-breath 1.6s ease-in-out infinite;
+  animation: orb-charge 3.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
   transform-origin: center center;
+  will-change: transform;
+}
+
+/* 闪电: 只在放电瞬间亮, 平时 opacity 0 (不占视觉, 也不挡点击) */
+.orb-logo-flash {
+  position: absolute;
+  top: -34%;
+  left: -34%;
+  right: -34%;
+  bottom: -34%;
+  border-radius: 50%;
+  /* 白心压到 0.72 + 收窄到 22%: 闪电要有"一闪"的冲击, 但不能把 logo 冲成一片白 */
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(204, 242, 0, 0.62) 22%,
+    rgba(204, 242, 0, 0) 62%
+  );
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  animation: orb-strike 3.2s linear infinite;
 }
 
 .orb-time {
@@ -85,7 +115,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* === 旋转光圈 (loading 轨迹) === */
+/* === 旋转光圈 (loading 轨迹) ===
+   外圈这一道**沿用原样**(2026-11 之前就是这个效果):
+   清脆的单道 90° 弧 + 1.5s 匀速。球内的动效另起一套, 不影响它。 */
 .orb-aura {
   position: absolute;
   top: -6rpx;
@@ -107,12 +139,105 @@
   opacity: 0.95;
 }
 
-/* === 呼吸缩放 (active 态 logo) === */
-@keyframes orb-breath {
-  0%, 100% { transform: scale(1.0); }
-  50% { transform: scale(1.08); }
+/* ════════════════════════════════════════════════════════════
+   球内「电弧充能」动效 (仅 running 态)
+   ════════════════════════════════════════════════════════════
+   配色说明: 渐变里的半透明停靠点用 rgba(204,242,0,α) 而不是 transparent。
+   transparent = rgba(0,0,0,0), 从它渐变到青柠色中间会掺一层灰黑, 光晕发脏;
+   同色相的透明起点才能得到干净的亮度衰减。 */
+
+/* ── 冲击波: 闪电之后向外扩散 ──
+   起始就是圆球尺寸, 向外放大 1.48 倍后淡出。第二道延迟 0.28s → 双波。 */
+.orb-ripple {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 50%;
+  border: 2rpx solid rgba(204, 242, 0, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: orb-ripple 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+.orb-ripple-2 {
+  border-width: 1rpx;
+  animation-delay: 0.28s;
+}
+
+/* ── 球内辉光 ──
+   必须被圆裁切(.orb-clip), 否则光会溢出圆球边界变成方块。
+   中心偏上 42% → 对准 logo 而不是圆球正中, logo 的深绿底会挡住中心,
+   露出来的是环绕 logo 的那一圈 → 读作"logo 在发光"。 */
+.orb-clip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.orb-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* 亮度峰值放在 logo 外面一圈(约 29rpx 处), 而不是球心 ——
+     球心被 logo 的深绿底挡住了, 峰值放那儿等于白做。 */
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(204, 242, 0, 0.1) 0%,
+    rgba(204, 242, 0, 0.52) 34%,
+    rgba(204, 242, 0, 0.28) 52%,
+    rgba(204, 242, 0, 0) 78%
+  );
+  will-change: transform, opacity;
+  animation: orb-glow 3.2s ease-in-out infinite;
+}
+
+/* ════ 关键帧 ════
+   3.2s 一个循环, 所有图层共用同一个周期, 保证"蓄能 → 闪电 → 冲击波"对得上拍。 */
+
+/* 蓄能: 辉光渐强 → 闪电瞬间拉满 → 回落 */
+@keyframes orb-glow {
+  0% { opacity: 0.22; transform: scale(0.86); }
+  72% { opacity: 0.78; transform: scale(1.02); }
+  78% { opacity: 1; transform: scale(1.2); }
+  87% { opacity: 0.42; transform: scale(1.04); }
+  100% { opacity: 0.22; transform: scale(0.86); }
+}
+
+/* 闪电: 球心一闪 (只在 72%~90% 之间亮) */
+@keyframes orb-strike {
+  0%, 72%, 90%, 100% { opacity: 0; }
+  77% { opacity: 0.92; }
+  82% { opacity: 0.3; }
+}
+
+/* 冲击波: 78% 起向外扩散 */
+@keyframes orb-ripple {
+  0%, 76% { transform: scale(1); opacity: 0; }
+  80% { transform: scale(1.03); opacity: 0.72; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+
+/* logo: 蓄能时微收紧, 闪电瞬间弹出 */
+@keyframes orb-charge {
+  0% { transform: scale(0.96); }
+  72% { transform: scale(0.98); }
+  78% { transform: scale(1.12); }
+  88% { transform: scale(1); }
+  100% { transform: scale(0.96); }
+}
+
+/* 外圈旋转光弧 (沿用原来的) */
 @keyframes orb-rotate {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }

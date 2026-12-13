@@ -6,13 +6,35 @@
       catchtouchend="onTouchEnd"
       catchtouchcancel="onTouchEnd"
       hover-class="orb-tap">
-  <!-- 旋转光圈 (loading 效果, 仅 running 时显示) -->
-  <view wx:if="{{hasSession}}" class="orb-aura"></view>
+  <!-- ═══ 仅 running 态的动效层 ═══
+       外圈旋转光弧 = 沿用原来的 orb-aura(清脆单弧, 1.5s), 不动;
+       球内 = 主题「电弧充能」(呼应 logo 里的闪电), 时间轴 3.2s 一个循环:
+         0%  → 74%  蓄能: 辉光渐强, logo 微收紧
+         74% → 82%  闪电: 球心一闪, logo 弹出
+         78% → 100% 冲击波: 两道环向外扩散后消失
+       所有图层都是 transform / opacity 动画, 不触发重排, 拖拽时不掉帧。 -->
+  <block wx:if="{{hasSession}}">
+    <!-- 旋转光圈 (loading 效果, 仅 running 时显示) -->
+    <view class="orb-aura"></view>
+
+    <!-- 冲击波: 第二道延迟 0.28s, 形成双波 -->
+    <view class="orb-ripple"></view>
+    <view class="orb-ripple orb-ripple-2"></view>
+
+    <!-- 球内辉光: 被圆裁切, 藏在 logo 后面 -->
+    <view class="orb-clip">
+      <view class="orb-glow"></view>
+    </view>
+  </block>
 
   <!-- 内容 -->
   <block wx:if="{{hasSession}}">
     <view class="orb-content">
-      <image class="orb-logo" src="/images/logo.png" mode="aspectFit" />
+      <view class="orb-logo-wrap">
+        <image class="orb-logo" src="/images/logo.png" mode="aspectFit" />
+        <!-- 闪电: 只在放电瞬间亮, 平时 opacity 0 -->
+        <view class="orb-logo-flash"></view>
+      </view>
       <text class="orb-time">{{durationDisplay}}</text>
     </view>
   </block>
