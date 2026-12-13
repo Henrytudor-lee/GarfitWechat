@@ -8,46 +8,75 @@
       <view class="rstrip-sub" wx:if="{{subtitle}}">{{subtitle}}</view>
     </view>
     <view class="rstrip-more" wx:if="{{!loading && !failed}}" bindtap="onMore">
-      <text>{{t.RECOMMEND_MORE || '换一批'}}</text>
+      <text>{{t.RECOMMEND_MORE}}</text>
     </view>
   </view>
 
   <!-- 加载中 -->
   <view class="rstrip-state" wx:if="{{loading}}">
-    <text class="rstrip-state-text">{{t.RECOMMEND_LOADING || '加载中…'}}</text>
+    <text class="rstrip-state-text">{{t.RECOMMEND_LOADING}}</text>
   </view>
 
   <!-- 失败: 给一个重试入口, 绝不白屏 -->
   <view class="rstrip-state rstrip-state-fail" wx:elif="{{failed}}" bindtap="onRetry">
-    <text class="rstrip-state-text">{{t.RECOMMEND_FAILED || '加载失败, 点这里重试'}}</text>
+    <text class="rstrip-state-text">{{t.RECOMMEND_FAILED}}</text>
   </view>
 
   <!-- 一条都没有: 也不能是空白 -->
   <view class="rstrip-state" wx:elif="{{list.length === 0}}" bindtap="onRetry">
-    <text class="rstrip-state-text">{{t.RECOMMEND_EMPTY || '暂时没有更多推荐了'}}</text>
+    <text class="rstrip-state-text">{{t.RECOMMEND_EMPTY}}</text>
   </view>
 
-  <!-- 横向滚动卡片 -->
-  <scroll-view class="rstrip-scroll" wx:else scroll-x enhanced show-scrollbar="{{false}}">
+  <!--
+    横向滚动卡片
+    · 渲染两份一样的列表 → 到一份的宽度回绕时画面不变 → 无缝循环
+    · scroll-left 只由自动滚动改(一个数字), 用户手势滑动时接管
+  -->
+  <scroll-view
+    class="rstrip-scroll"
+    wx:else
+    scroll-x
+    enhanced
+    show-scrollbar="{{false}}"
+    scroll-left="{{autoLeft}}"
+    bindscroll="onScroll"
+    bindtouchstart="onTouchStart"
+    bindtouchend="onTouchEnd"
+    bindtouchcancel="onTouchEnd"
+  >
     <view class="rstrip-track">
-      <recommend-card
-        wx:for="{{list}}"
-        wx:key="id"
-        class="rstrip-card"
-        item="{{item}}"
-        locale="{{locale}}"
-        theme="{{theme}}"
-        variant="strip"
-        bind:open="onCardOpen"
-        bind:add="onAdd"
-        bind:dismiss="onDismiss"
-      />
+      <view class="rstrip-copy">
+        <recommend-card
+          wx:for="{{list}}"
+          wx:key="uid"
+          class="rstrip-card"
+          item="{{item}}"
+          locale="{{locale}}"
+          theme="{{theme}}"
+          variant="strip"
+          bind:open="onCardOpen"
+          bind:add="onAdd"
+        />
+      </view>
+      <view class="rstrip-copy">
+        <recommend-card
+          wx:for="{{listCopy}}"
+          wx:key="uid"
+          class="rstrip-card"
+          item="{{item}}"
+          locale="{{locale}}"
+          theme="{{theme}}"
+          variant="strip"
+          bind:open="onCardOpen"
+          bind:add="onAdd"
+        />
+      </view>
     </view>
   </scroll-view>
 
   <!-- 全部推荐入口 -->
   <view class="rstrip-foot" wx:if="{{list.length}}" bindtap="onOpenPage">
-    <text class="rstrip-foot-text">{{t.RECOMMEND_OPEN_PAGE || '查看全部'}}</text>
+    <text class="rstrip-foot-text">{{t.RECOMMEND_OPEN_PAGE}}</text>
   </view>
 
   <!-- 动作详情弹层(演示 + 为什么推荐它) -->
@@ -70,15 +99,20 @@
 
         <!-- 为什么推荐这个 -->
         <view class="rstrip-why" wx:if="{{detailItem.reasonText}}">
-          <view class="rstrip-why-title">{{t.RECOMMEND_WHY || '为什么推荐这个'}}</view>
+          <view class="rstrip-why-title">{{t.RECOMMEND_WHY}}</view>
           <view class="rstrip-why-line">💡 {{detailItem.reasonText}}</view>
           <view class="rstrip-why-line rstrip-why-line-2" wx:if="{{detailItem.reasonSecondaryText}}">{{detailItem.reasonSecondaryText}}</view>
         </view>
       </scroll-view>
 
+      <!--
+        底部只留「加入训练」。
+        ⚠️ 2026-12-13 用户要求去掉「不感兴趣」入口(卡片上的 ✕ 也一并去掉):
+           用户原话「这里的 X 毫无意义啊……用户直接划走不就完了吗」
+           显式反馈能力仍保留在推荐页(查看全部推荐)与数据层, 这里不再暴露。
+      -->
       <view class="rstrip-sheet-actions">
-        <view class="rstrip-btn rstrip-btn-ghost" bindtap="onDismiss">{{t.RECOMMEND_DISMISS || '不感兴趣'}}</view>
-        <view class="rstrip-btn rstrip-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD || '加入训练'}}</view>
+        <view class="rstrip-btn rstrip-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD}}</view>
       </view>
     </view>
   </view>

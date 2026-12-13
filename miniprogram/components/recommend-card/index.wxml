@@ -25,9 +25,14 @@
     </view>
   </view>
 
+  <!--
+    操作区: 只留「加入训练」。
+    ⚠️ 2026-12-13 用户要求去掉 ✕(不感兴趣):
+       「这里的 X 毫无意义啊, 点击就不推荐, 用户直接划走不就完了吗」
+       显式反馈仍在推荐页(查看全部推荐)与数据层可用, 卡片上不再暴露入口。
+  -->
   <view class="rcard-actions" wx:if="{{showActions}}">
-    <view class="rcard-add" catchtap="onAddTap">{{t.RECOMMEND_ADD || '加入训练'}}</view>
-    <view class="rcard-dismiss" catchtap="onDismissTap">✕</view>
+    <view class="rcard-add" catchtap="onAddTap">{{t.RECOMMEND_ADD}}</view>
   </view>
 
 </view>

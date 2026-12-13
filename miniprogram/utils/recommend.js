@@ -32,6 +32,31 @@ const PART_EN = Object.assign({}, BODY_PART_MAP, {
   '15': 'Yoga Pose', '16': 'Yoga / Static', '21': 'Other',
 });
 
+/**
+ * 部位/器械的「反向字典」: 英文标签 → 中文标签
+ *
+ * ⚠️ 为什么需要:
+ *   库里 equipment_id / body_part_id 有两种形态 ——
+ *   绝大多数是 id('3' / '4'), 但也有一批直接存了英文名('Cable' / 'Back')。
+ *   正向字典查不到时, 用反向字典把英文标签翻成中文,
+ *   免得卡片上冒出 "Cable" 这种中英混写。
+ */
+const PART_EN_TO_ZH = {};
+const PART_ZH_TO_EN = {};
+Object.keys(PART_ZH).forEach((id) => {
+  PART_EN_TO_ZH[PART_EN[id]] = PART_ZH[id];
+  PART_ZH_TO_EN[PART_ZH[id]] = PART_EN[id];
+});
+const EQUIP_EN_TO_ZH = {};
+const EQUIP_ZH_TO_EN = {};
+Object.keys(EQUIP_MAP).forEach((id) => {
+  const en = EQUIP_MAP[id];
+  const zh = EQUIP_MAP_ZH[id];
+  if (!en || !zh) return;
+  EQUIP_EN_TO_ZH[en] = zh;
+  EQUIP_ZH_TO_EN[zh] = en;
+});
+
 /** 部位 id → 名称(认不出来就退回 id, 不显示空白) */
 function partName(partId, isZh) {
   const id = String(partId == null ? '' : partId).trim();
@@ -40,12 +65,50 @@ function partName(partId, isZh) {
   return map[id] || id;
 }
 
+/**
+ * 部位标签本地化(后端偶尔直接给英文标签而不是 id)
+ *
+ * @param {string} label  原始标签
+ * @param {boolean} isZh
+ */
+function localizePartLabel(label, isZh) {
+  const s = String(label || '').trim();
+  if (!s) return '';
+  if (isZh) return PART_EN_TO_ZH[s] || s;
+  return PART_ZH_TO_EN[s] || s;
+}
+
+/**
+ * 取条目的部位名。
+ *
+ * 口径(按优先级):
+ *   1. 本地字典(全 21 个 id, 与后端 primary-part.ts 的字典一致)
+ *   2. 后端已经本地化好的 part_name / part_name_en
+ *   3. 原始 id(宁可显示 id, 也不留空白)
+ *
+ * @param {object} item  后端推荐条目
+ * @param {boolean} isZh
+ */
+function resolvePartLabel(item, isZh) {
+  const it = item || {};
+  const partId = String(it.primary_part_id == null ? '' : it.primary_part_id).trim();
+  const map = isZh ? PART_ZH : PART_EN;
+  if (partId && map[partId]) return map[partId];
+  const backendLabel = isZh ? (it.part_name || '') : (it.part_name_en || '');
+  if (backendLabel) return localizePartLabel(backendLabel, isZh);
+  if (partId) return partId;
+  return '';
+}
+
 /** 器械 id → 名称(取第一个原子; 库里 12 条是逗号串) */
 function equipmentName(equipmentId, isZh) {
   const first = String(equipmentId || '').split(',')[0].trim();
   if (!first) return '';
   const map = isZh ? EQUIP_MAP_ZH : EQUIP_MAP;
-  return map[first] || first;
+  if (map[first]) return map[first];
+  // 库里存的是英文标签('Cable')而不是 id('3') → 反查中文
+  const rev = isZh ? EQUIP_EN_TO_ZH : EQUIP_ZH_TO_EN;
+  return rev[first] || first;
 }
 
 /** 模板插值(与 utils/exercise-history.js 的 fillTemplate 同口径) */
@@ -83,7 +146,9 @@ function reasonText(reason, t, isZh) {
   const localeKey = REASON_LOCALE_KEY[reason.key] || 'RECOMMEND_REASON_FALLBACK';
   const tpl = (t && t[localeKey]) || localeKey;
   const params = Object.assign({}, reason.params || {});
+  // {part} 必须是**当前语言**的部位名 —— 否则会出现「上次练Back是 6 天前」这种中英混写
   if (params.partId !== undefined) params.part = partName(params.partId, isZh);
+  else if (params.part) params.part = localizePartLabel(params.part, isZh);
   if (params.unit === undefined) params.unit = '';
   if (params.w === undefined) params.w = '';
   if (params.note === undefined) params.note = '';
@@ -142,50 +207,60 @@ function blockPart(partId, block) {
 /**
  * 后端 item → 前端视图模型
  *
+ * ⚠️ 语言口径(2026-12-13 用户反馈「名称/部位/器械跟主题语言不一致」后定稿):
+ *   · 动作名  → `name_zh`(中文库, 候选池 6054 条 100% 有值; 缺值时退回英文名, 不编造)
+ *   · 部位    → 本地部位字典(全 21 个 id) → 后端 `part_name` → 原始 id
+ *   · 器械    → 本地器械字典(全 28 个 id) → 英文标签反查 → 原始值
+ *   三者必须跟 isZh 同源, 否则就是「中文文案 + 英文动作名」的混写。
+ *
  * @param {object} item    后端返回的推荐条目
  * @param {object} t       i18n 字典
  * @param {boolean} isZh
  */
 function buildItem(item, t, isZh) {
-  const partId = item.primary_part_id || '';
-  const partLabel = partName(partId, isZh);
-  const equipLabel = equipmentName(item.equipment_id, isZh);
-  const title = isZh ? (item.name_zh || item.name || '') : (item.name || item.name_zh || '');
+  const it = item || {};
+  const partId = it.primary_part_id || '';
+  const partLabel = resolvePartLabel(it, isZh);
+  const equipLabel = equipmentName(it.equipment_id, isZh);
+  const title = isZh ? (it.name_zh || it.name || '') : (it.name || it.name_zh || '');
 
   const tags = [];
   if (partLabel) tags.push({ key: 'part', text: partLabel, kind: 'accent' });
   if (equipLabel) tags.push({ key: 'equip', text: equipLabel, kind: 'neutral' });
 
   return {
-    id: item.id,
+    id: it.id,
+    // wx:key 用它: 无缝滚动要渲染两份一样的列表, 两份的 key 必须不同
+    uid: 'u' + it.id,
     title: title,
-    enName: item.name || '',
-    imageName: item.image_name || '',
-    videoName: item.video_name || '',
-    imageUrl: item.image_name ? `${api.BASE_URL}/exer_images/${item.image_name}` : '',
+    enName: it.name || '',
+    zhName: it.name_zh || '',
+    imageName: it.image_name || '',
+    videoName: it.video_name || '',
+    imageUrl: it.image_name ? `${api.BASE_URL}/exer_images/${it.image_name}` : '',
     partId: partId,
     partLabel: partLabel,
-    equipmentId: item.equipment_id || '',
-    bodyPartId: item.body_part_id || '',
-    exerciseType: item.exercise_type || '',
+    equipmentId: it.equipment_id || '',
+    bodyPartId: it.body_part_id || '',
+    exerciseType: it.exercise_type || '',
     tags: tags,
-    score: item.score,
-    factors: item.factors || {},
-    reason: item.reason || null,
-    reasonText: reasonText(item.reason, t, isZh),
-    reasonSecondary: item.reason_secondary || null,
-    reasonSecondaryText: reasonText(item.reason_secondary, t, isZh),
-    seedNote: item.seed && item.seed.note ? item.seed.note : '',
+    score: it.score,
+    factors: it.factors || {},
+    reason: it.reason || null,
+    reasonText: reasonText(it.reason, t, isZh),
+    reasonSecondary: it.reason_secondary || null,
+    reasonSecondaryText: reasonText(it.reason_secondary, t, isZh),
+    seedNote: it.seed && it.seed.note ? it.seed.note : '',
     // 给 add-exercise-modal 的 preselectedExercise 用的原始动作数据
     exercise: {
-      id: item.id,
-      name: item.name || '',
-      name_zh: item.name_zh || '',
-      image_name: item.image_name || '',
-      video_name: item.video_name || '',
-      equipment_id: item.equipment_id || '',
-      body_part_id: item.body_part_id || '',
-      exercise_type: item.exercise_type || '',
+      id: it.id,
+      name: it.name || '',
+      name_zh: it.name_zh || '',
+      image_name: it.image_name || '',
+      video_name: it.video_name || '',
+      equipment_id: it.equipment_id || '',
+      body_part_id: it.body_part_id || '',
+      exercise_type: it.exercise_type || '',
     },
   };
 }
@@ -213,8 +288,31 @@ function factorLabel(key, t, isZh) {
   return (t && t[localeKey]) || localeKey;
 }
 
+/**
+ * 取与 locale 配套的 i18n 字典。
+ *
+ * ⚠️ 为什么不用 app.globalData.t:
+ *   全局字典是 onLaunch 时的快照, 和页面/组件手上的 locale 可能不同步
+ *   (组件 attach 时拿到的 locale 还是旧值) → 就会出现
+ *   「文案是中文、动作名是英文」的混写。
+ *   这里按 locale **现取**字典, 文案和数据永远同一套语言。
+ *
+ * @param {string} locale  'zh' | 'en'
+ */
+function dict(locale) {
+  const lang = locale === 'en' ? 'en' : 'zh';
+  return Object.assign({}, i18n.getTranslations(lang));
+}
+
+/** locale → 是否中文 */
+function isZhLocale(locale) {
+  return (locale || 'zh') !== 'en';
+}
+
 module.exports = {
   partName,
+  localizePartLabel,
+  resolvePartLabel,
   equipmentName,
   fillTemplate,
   reasonText,
@@ -225,7 +323,11 @@ module.exports = {
   buildItem,
   buildList,
   factorLabel,
+  dict,
+  isZhLocale,
   REASON_LOCALE_KEY,
   PART_ZH,
   PART_EN,
+  PART_EN_TO_ZH,
+  EQUIP_EN_TO_ZH,
 };

@@ -13,8 +13,8 @@
 
   <!-- 操作条 -->
   <view class="rpage-actions">
-    <view class="rpage-btn" bindtap="onMore">{{t.RECOMMEND_MORE || '换一批'}}</view>
-    <view class="rpage-btn" bindtap="onReload">{{t.RETRY || '重试'}}</view>
+    <view class="rpage-btn" bindtap="onMore">{{t.RECOMMEND_MORE}}</view>
+    <view class="rpage-btn" bindtap="onReload">{{t.RETRY}}</view>
   </view>
 
   <!-- 屏蔽部位(§A8) -->
@@ -33,13 +33,13 @@
 
   <!-- 状态 -->
   <view class="rpage-state" wx:if="{{loading}}">
-    <text class="rpage-state-text">{{t.RECOMMEND_LOADING || '加载中…'}}</text>
+    <text class="rpage-state-text">{{t.RECOMMEND_LOADING}}</text>
   </view>
   <view class="rpage-state rpage-state-fail" wx:elif="{{failed}}" bindtap="onReload">
-    <text class="rpage-state-text">{{t.RECOMMEND_FAILED || '加载失败, 点这里重试'}}</text>
+    <text class="rpage-state-text">{{t.RECOMMEND_FAILED}}</text>
   </view>
   <view class="rpage-state" wx:elif="{{list.length === 0}}" bindtap="onReload">
-    <text class="rpage-state-text">{{t.RECOMMEND_EMPTY || '暂时没有更多推荐了'}}</text>
+    <text class="rpage-state-text">{{t.RECOMMEND_EMPTY}}</text>
   </view>
 
   <!-- 推荐列表 -->
@@ -52,11 +52,10 @@
         variant="list"
         bind:open="onOpenDetail"
         bind:add="onAdd"
-        bind:dismiss="onDismiss"
       />
 
       <view class="rpage-why-toggle" data-id="{{item.id}}" bindtap="onToggleWhy">
-        <text>{{expandedId === item.id ? (t.RECOMMEND_HIDE_WHY || '收起') : (t.RECOMMEND_WHY || '为什么推荐这个')}}</text>
+        <text>{{expandedId === item.id ? t.RECOMMEND_HIDE_WHY : t.RECOMMEND_WHY}}</text>
       </view>
 
       <!-- 因子分解明细 -->
@@ -91,14 +90,14 @@
           vidPrefix="{{vidPrefix}}"
         />
         <view class="rpage-why" wx:if="{{detailItem.reasonText}}">
-          <view class="rpage-why-title">{{t.RECOMMEND_WHY || '为什么推荐这个'}}</view>
+          <view class="rpage-why-title">{{t.RECOMMEND_WHY}}</view>
           <view class="rpage-why-reason">💡 {{detailItem.reasonText}}</view>
           <view class="rpage-why-reason rpage-why-reason-2" wx:if="{{detailItem.reasonSecondaryText}}">{{detailItem.reasonSecondaryText}}</view>
         </view>
       </scroll-view>
       <view class="rpage-sheet-actions">
-        <view class="rpage-btn-ghost" bindtap="onDismiss">{{t.RECOMMEND_DISMISS || '不感兴趣'}}</view>
-        <view class="rpage-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD || '加入训练'}}</view>
+        <view class="rpage-btn-ghost" bindtap="onDismiss">{{t.RECOMMEND_DISMISS}}</view>
+        <view class="rpage-btn-primary" bindtap="onAdd">{{t.RECOMMEND_ADD}}</view>
       </view>
     </view>
   </view>
