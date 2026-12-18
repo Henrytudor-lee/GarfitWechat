@@ -311,7 +311,7 @@ console.log('\n════ 4) 训练完成弹框(居中卡片): 卡片顶边 �
 
 // ───────────────────────── 5) 动作编辑全屏层(上一轮已修, 只核对) ─────────────────────────
 
-console.log('\n════ 5) 动作编辑全屏层: 仍符合新标准, 且本次没动它 ════');
+console.log('\n════ 5) 动作编辑全屏层: 弹层顶边 = 胶囊底边(整层下移 + 变矮) ════');
 {
   const metrics = require(metricsPath);
   const dir = path.join(MP, 'components/edit-exercise-modal');
@@ -320,11 +320,21 @@ console.log('\n════ 5) 动作编辑全屏层: 仍符合新标准, 且本
   const wxss = read(path.join(dir, 'index.wxss'));
   const rules = rulesOf(wxss);
 
-  ck('头部用内联 style 让位',
-    /class="modal-header"[^>]*style="\{\{headerStyle\}\}"/.test(wxml));
-  ck('按胶囊底边让位(cap.bottom + 4)', /cap\.bottom/.test(js) && /\+ 4/.test(js));
-  ck('胶囊取不到有兜底(状态栏 + 40), 绝不写 0',
-    /\+ 40/.test(js) && /topInset\s*=\s*40/.test(js));
+  ck('弹层用内联 style 让位(style="{{sheetStyle}}")',
+    /class="modal-sheet"[^>]*style="\{\{sheetStyle\}\}"/.test(wxml));
+  ck('让位高度走公共封装 utils/window-metrics.js(口径只有一份)',
+    /require\('\.\.\/\.\.\/utils\/window-metrics\.js'\)/.test(js));
+  ck('让位高度按胶囊实时位置算(getCapsuleTopInset)',
+    /getCapsuleTopInset/.test(js));
+  ck('让位高度绝不为 0(公共封装返回 0 时再兜一层)',
+    /CAPSULE_BAND/.test(js) && /FALLBACK_STATUS_BAR/.test(js));
+  ck('组件里不再留私有的胶囊公式(旧实现已删)',
+    !/function getCapsuleRect/.test(js) && !/function computeHeaderStyle/.test(js)
+    && !/wx\.getMenuButtonBoundingClientRect/.test(js));
+  ck('整层变矮: 顶边 = 让位高度, 高 = 视口 - 让位高度',
+    /top: \$\{inset\}px; height: calc\(100vh - \$\{inset\}px\)/.test(js));
+  ck('头部不再自带 padding 让位(让位由弹层顶边承担)',
+    !/class="modal-header"[^>]*style=/.test(wxml));
   const closeRule = rules.get('.action-btn-close') || {};
   ck('✕ 热区 ≥ 44px',
     parseFloat(closeRule.height || '0') >= 88 && parseFloat(closeRule['min-height'] || '0') >= 44,
@@ -348,10 +358,10 @@ console.log('\n════ 5) 动作编辑全屏层: 仍符合新标准, 且本
   ck('引入公共封装的那次提交没有顺手改 edit-exercise-modal(上一轮已修好, 不许回退)',
     touched.length === 0, touched.join(', '));
 
-  // 口径一致性: edit-exercise-modal 里那份公式与公共封装必须是同一套
-  ck('edit-exercise-modal 的让位口径与公共封装一致(胶囊底边+4 / 状态栏+40 / 绝不写0)',
+  // 口径一致性: edit-exercise-modal 已切到公共封装(2026-12-18), 不再有第二份公式
+  ck('edit-exercise-modal 已切到公共封装(不再维护第二份胶囊公式)',
     metrics.CAPSULE_GAP === 4 && metrics.CAPSULE_BAND === 40 && metrics.MIN_TOP_INSET === 40
-    && /\+ 4/.test(js) && /\+ 40/.test(js) && /topInset\s*=\s*40/.test(js),
+    && /getCapsuleTopInset/.test(js) && !/wx\.getMenuButtonBoundingClientRect/.test(js),
     `公共封装 gap=${metrics.CAPSULE_GAP} band=${metrics.CAPSULE_BAND} min=${metrics.MIN_TOP_INSET}`);
 }
 

@@ -29,6 +29,9 @@
   left: 0;
   right: 0;
   height: 85vh;
+  /* 顶边不许钻进微信胶囊区 —— 上限由 index.js 的 computeSheetMaxHeight()
+     按胶囊实时位置给内联 max-height(见 index.wxml 的 style="{{sheetStyle}}")。
+     正常机型上这个上限 > 85vh, 所以高度仍是 85vh, 视觉不变。 */
   background: #131313;
   border-radius: 32rpx 32rpx 0 0;
   display: flex;

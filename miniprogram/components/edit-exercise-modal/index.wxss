@@ -31,9 +31,15 @@
   z-index: 9999;
 }
 
-/* Sheet —— 全屏铺满整个可视区域
+/* Sheet —— 铺满胶囊区以下的整个可视区域
    ⚠️ 用 top/right/bottom/left 四个值而不是 inset: inset 在老版本
-      WebView 上不认, 写了等于没写 → 弹层会退回"内容高度"而不是全屏。 */
+      WebView 上不认, 写了等于没写 → 弹层会退回"内容高度"而不是全屏。
+   ⚠️ 这里的 top:0 / height:100vh 只是**兜底**(JS 还没算出胶囊位置时);
+      真正生效的是 index.js 的 computeSheetStyle 给的**内联 style**:
+        top    = 胶囊底边 + 4px
+        height = calc(100vh - top)
+      → 弹层整层落在胶囊**下方**, 高度比整屏少一条胶囊带,
+        头部 ✕ 就在弹层右上角 = 屏幕右上角、胶囊正下方, 不可能被压住。 */
 .modal-sheet {
   position: fixed;
   top: 0;
@@ -53,20 +59,15 @@
 
 /* ① 动作名称行 —— 固定高度, 不滚动
    ⚠️ 高度固定(120rpx)而不是"由内容撑开": 名字再长也不许把下面三块挤走。
-   ⚠️ **顶部让出状态栏/微信胶囊**: 页面是 navigationStyle: custom ——
-      胶囊按钮浮在页面内容之上(不是原生导航栏的一部分),
-      全屏后不避让的话, 右上角的 ✕ 会被胶囊盖住 → 用户退不出去。
-      所以 index.js 的 computeHeaderStyle 按胶囊的**真实底边**算一个
-      padding-top 塞进内联 style, 头部内容整体落在胶囊**下方** → ✕ 完整可见可点。
-      ⚠️ box-sizing: content-box: 120rpx 是**内容区**高度,
-         padding-top 加在它**外面**(不挤掉内容区), 头部总高 = 120rpx + 让位高度。 */
+   ⚠️ 顶部**不再**由头部自己 padding 让位: 让位改由 .modal-sheet 的
+      top/height 承担(见上面), 头部就坐在弹层的顶边 —— 也就是胶囊正下方。
+      所以这里只有左右 padding, 高度就是 120rpx。 */
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 32rpx;
   height: 120rpx;
-  box-sizing: content-box;
   flex-shrink: 0;
   overflow: hidden;
   border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);

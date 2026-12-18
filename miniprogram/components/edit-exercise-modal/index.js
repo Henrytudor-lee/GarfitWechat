@@ -6,6 +6,8 @@ const { syncDecimalValue, formatNumberForInput } = require('../../utils/numberIn
 // 两条路径(buildSets 已有组 / newSetFrom 新增组)各写一遍标记, 迟早还会漏
 // (2026-11-07 实测: 新增组漏了标记 → 标签走成「负重」+ 缺「次数」列)。
 const { buildSets, newSetFrom } = require('../../utils/set-model.js');
+// 胶囊避让: 全项目唯一一份口径(胶囊矩形 / 让位高度 / 兜底)
+const metrics = require('../../utils/window-metrics.js');
 // 历史配置: buildHistoryGroups 分组渲染 / buildNewSetFromHistory 新增一组
 // ⚠️ 新增组走 buildNewSetFromHistory 而不是直接用 buildApplyPatch:
 //    后者是 add 弹层的扁平命名(durationSec/distanceKm), 直接 setData 到 set 上
@@ -47,27 +49,6 @@ function pickDict() {
 }
 
 /**
- * 取窗口信息(状态栏高度 / 窗口宽度)
- *
- * ⚠️ getWindowInfo 是新接口, 老基础库没有 → 退回 getSystemInfoSync,
- *    两个都拿不到就返回 null(下面的样式全部走 CSS 兜底)。
- */
-function getWindowMetrics() {
-  try {
-    if (typeof wx.getWindowInfo === 'function') {
-      const info = wx.getWindowInfo();
-      if (info && info.windowWidth) return info;
-    }
-  } catch (e) { /* 换下一个接口 */ }
-  try {
-    if (typeof wx.getSystemInfoSync === 'function') {
-      return wx.getSystemInfoSync();
-    }
-  } catch (e) { /* 拿不到就算了 */ }
-  return null;
-}
-
-/**
  * 历史日期 → '2026/12/31' 斜杠格式(年/月/日, 月日补零到两位)
  *
  * ⚠️ 为什么不在 utils/exercise-history.js 里改 formatHistoryDate:
@@ -96,59 +77,35 @@ function formatSlashDate(dateStr) {
 }
 
 /**
- * 取微信胶囊按钮的位置
+ * 算弹层的避让几何(内联 style) —— 整层下移 + 整体变矮
  *
- * ⚠️ 页面是 navigationStyle: custom —— 胶囊按钮**浮在页面内容之上**,
- *    不是原生导航栏的一部分。弹层改成全屏后, 胶囊会盖住
- *    头部右上角的 ✕ → 用户点不到 → 退不出去。所以要按它的真实位置避让。
+ * ⚠️ 2026-12-18 改(用户真机反馈: "动作编辑界面顶部被小程序右上角的胶囊按钮压住,
+ *    关闭按钮放不到右上角"):
+ *    上一版是"弹层照样铺满整屏, 头部用 padding-top 把**整行内容**顶到胶囊下面"。
+ *    那样弹层的深色背景仍然盖住胶囊区, ✕ 也被推离屏幕右上角。
+ *    现在改成 —— **弹层自己的顶边 = 胶囊底边 + 间隙**, 高度相应减少:
+ *      top    = 胶囊底边 + 4px         (getMenuButtonBoundingClientRect 实时取)
+ *      height = 视口高度 - top          (正好铺满胶囊区以下的所有空间)
+ *    这样 ✕ 就在**弹层的右上角**, 也就是屏幕右上角、胶囊的正下方,
+ *    几何上就不可能跟胶囊重叠(而不是靠"算得准"来保证)。
+ *
+ * ⚠️ 顶部留白按既有约定取自 utils/window-metrics.js(全项目唯一一份口径):
+ *    胶囊矩形实时取 → 取不到用 statusBarHeight + 胶囊带兜底 → 兜底的兜底 40px,
+ *    **绝不为 0**(写 0 = 没让位, ✕ 还是会撞上胶囊)。
+ *
+ * ⚠️ 本项目所有页面都是 navigationStyle: custom(胶囊就在内容区里), 所以这里
+ *    对"公共封装判定成原生导航栏页面 → 返回 0"的情况再兜一层:
+ *    按 statusBarHeight + 胶囊带算, 保证让位高度绝不为 0。
  */
-function getCapsuleRect() {
-  try {
-    if (typeof wx.getMenuButtonBoundingClientRect === 'function') {
-      const r = wx.getMenuButtonBoundingClientRect();
-      if (r && r.width > 0 && r.left > 0) return r;
-    }
-  } catch (e) { /* 拿不到就靠 CSS 兜底 */ }
-  return null;
-}
-
-/**
- * 算全屏头部的避让样式(内联 style)
- *
- * ⚠️ 为什么要算: 弹层全屏铺满之后, 头部就在屏幕最上面 ——
- *    页面是 navigationStyle: custom, 微信胶囊按钮**浮在页面内容之上**
- *    (不是原生导航栏的一部分), 会压住右上角的 ✕ → 用户点不到 → 退不出去。
- *
- * ⚠️ 口径(2026-12-12): 头部内容整体落到胶囊**底边之下**
- *    (cap.bottom + 4px) —— 不是"跟胶囊并排"。
- *    这样 ✕ 既不会被胶囊压住, 也不会贴在状态栏区域里, 热区完整可点。
- *
- * ⚠️ 胶囊位置取不到时的兜底: "状态栏高度 + 40px"
- *    (标准胶囊 32px 高 + 4px 间隙 + 4px 余量), **绝不写 0** ——
- *    写 0 就等于没让位, ✕ 还是会撞上胶囊/状态栏。
- *
- * ⚠️ windowTop > 0 说明页面用的是原生导航栏(WebView 已经在导航栏下面),
- *    胶囊和状态栏都不在内容区里 → 不用让位。
- */
-function computeHeaderStyle() {
-  const info = getWindowMetrics();
-  const windowTop = (info && typeof info.windowTop === 'number') ? info.windowTop : 0;
-  if (windowTop > 0) return '';   // 原生导航栏: 内容区本来就在胶囊下面, 不用让位
-
-  const statusBarHeight = (info && info.statusBarHeight) || 0;
-  const cap = getCapsuleRect();
-
-  let topInset = 0;
-  if (cap && cap.bottom > 0) {
-    topInset = Math.round(cap.bottom + 4);
-  } else {
-    topInset = Math.round((statusBarHeight || 20) + 40);
+function computeSheetStyle() {
+  const info = metrics.getWindowMetrics();
+  let inset = metrics.getCapsuleTopInset({ windowInfo: info });
+  if (!(inset > 0)) {
+    const sbh = (info && info.statusBarHeight) || metrics.FALLBACK_STATUS_BAR;
+    inset = Math.round(sbh + metrics.CAPSULE_BAND);
   }
-  if (topInset <= 0) topInset = 40;   // 兜底的兜底: 绝不写 0
-
-  return `padding-top: ${topInset}px;`;
+  return `top: ${inset}px; height: calc(100vh - ${inset}px);`;
 }
-
 
 /**
  * 取这组动作的计量方式
@@ -226,8 +183,8 @@ Component({
     // ── 回填反馈: 让"生效了"看得见(高亮 + 滚动到目标组) ──
     flashIndex: -1,
     scrollIntoView: '',
-    // ── 全屏头部的避让样式(状态栏 + 微信胶囊), 每次打开重算 ──
-    headerStyle: '',
+    // ── 弹层的避让几何(胶囊底边之下起算, 整层变矮), 每次打开重算 ──
+    sheetStyle: '',
   },
 
   observers: {
@@ -253,8 +210,8 @@ Component({
           isFavorite,
           flashIndex: -1,
           scrollIntoView: '',
-          // 全屏头部避让(状态栏 / 微信胶囊)—— 每次打开都重算
-          headerStyle: computeHeaderStyle(),
+          // 弹层避让几何(胶囊底边之下起算)—— 每次打开都重算
+          sheetStyle: computeSheetStyle(),
         });
         // 两个折叠段: 默认展开 + 打开就把内容拉出来(见 initFoldSections)
         this.initFoldSections();
@@ -290,8 +247,8 @@ Component({
           isFavorite,
           flashIndex: -1,
           scrollIntoView: '',
-          // 全屏头部避让(状态栏 / 微信胶囊)—— 换动作时同样要重算
-          headerStyle: computeHeaderStyle(),
+          // 弹层避让几何(胶囊底边之下起算)—— 换动作时同样要重算
+          sheetStyle: computeSheetStyle(),
         });
         // 换动作 → 折叠段按**默认展开**处理 + 重新拉内容
         this.initFoldSections();

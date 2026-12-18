@@ -2,6 +2,8 @@
 const app = getApp();
 const api = require('../../utils/api.js');
 const { BODY_PART_MAP, BODY_PART_MAP_ZH, MUSCLE_ICON_MAP, EQUIP_MAP, EQUIP_MAP_ZH, EQUIP_ICON_MAP } = require('../../utils/maps.js');
+// 胶囊避让: 全项目唯一一份口径(胶囊矩形 / 让位高度 / 兜底)
+const metrics = require('../../utils/window-metrics.js');
 const { syncDecimalValue, formatNumberForInput } = require('../../utils/numberInput.js');
 const { buildHistoryGroups, buildHistoryFootText, buildApplyPatch } = require('../../utils/exercise-history.js');
 
@@ -73,6 +75,36 @@ const MUSCLE_LIST = [
 ];
 
 const STORAGE_KEY = 'add_exercise_modal_filters';
+
+/**
+ * 算弹层的**最大高度**(内联 style 的 max-height)
+ *
+ * ⚠️ 2026-12-18(与 edit-exercise-modal 同一轮改动, 统一处理所有"动作编辑界面"):
+ *    这个弹层是**底部抽屉**(85vh), 正常机型上抽屉顶边在 15vh 处, 离胶囊很远,
+ *    本来就碰不到胶囊。但"离得远"是**算出来的**, 不是**保证的** ——
+ *    极矮视口(横屏 / 分屏 / 小窗)下 15vh 可能小于胶囊带, 抽屉顶边就会钻进胶囊区。
+ *    这里给抽屉加一道**胶囊推导出来的上限**: 顶边永远不低于胶囊底边。
+ *
+ * ⚠️ 口径与 edit-exercise-modal 完全一致(utils/window-metrics.js):
+ *    胶囊矩形实时取(getMenuButtonBoundingClientRect)→ 取不到用
+ *    statusBarHeight + 胶囊带兜底 → 绝不为 0。
+ *
+ * ⚠️ 正常机型上这个上限**大于** 85vh, 所以抽屉高度不变(85vh 生效);
+ *    只有真要钻进胶囊区时才收紧。取不到视口高度 → 不给内联 style(维持原样)。
+ */
+function computeSheetMaxHeight() {
+  const info = metrics.getWindowMetrics();
+  const vh = info && info.windowHeight ? info.windowHeight : 0;
+  if (!vh) return '';
+  let inset = metrics.getCapsuleTopInset({ windowInfo: info });
+  if (!(inset > 0)) {
+    const sbh = (info && info.statusBarHeight) || metrics.FALLBACK_STATUS_BAR;
+    inset = Math.round(sbh + metrics.CAPSULE_BAND);
+  }
+  const cap = Math.round(vh - inset);
+  if (!(cap > 0)) return '';
+  return `max-height: ${cap}px;`;
+}
 
 Component({
   properties: {
@@ -151,6 +183,8 @@ Component({
     locale: 'en',
     pickScrollTop: 0,           // scroll-view 当前位置 (用于 step2 返回时恢复)
     showScrollTopBtn: false,    // 列表往下滚超过阈值时, 显示右下角回顶按钮
+    // 抽屉顶边不许钻进微信胶囊区(见 computeSheetMaxHeight)
+    sheetStyle: '',
   },
 
   observers: {
@@ -158,6 +192,8 @@ Component({
       if (isOpen) {
         const imgPrefix = app.globalData.imagePrefix || '';
         const vidPrefix = app.globalData.videoPrefix || '';
+        // 抽屉顶边不许钻进微信胶囊区 —— 每次打开都重算
+        this.setData({ sheetStyle: computeSheetMaxHeight() });
         // 仅当没有 preselected 时才 _reset, 否则 _reset 会清掉 preselectedExercise 设置的 selectedItem
         if (!this.data.preselectedExercise) {
           this._reset(imgPrefix, vidPrefix);

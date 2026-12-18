@@ -946,7 +946,7 @@ ck('CSS 规则能解析出 .video-wrap', !!rVideoWrap);
 //       "有上限"换成"就是整屏" —— 保证的是同一件事:
 //       弹层永远占满可视区域, 四块的固定高度才有稳定的参照系。
 const sheetVh = parseFloat(prop(rSheet, 'height'));
-ck('.modal-sheet 高度就是 100vh(全屏铺满, 不再是抽屉)',
+ck('.modal-sheet 的 CSS 兜底高度是 100vh(实际高度由内联 style 收成 视口-让位高度)',
   Math.abs(sheetVh - 100) < 0.01, `height=${prop(rSheet, 'height')}`);
 ck('.modal-sheet 宽度 100%',
   /100%/.test(prop(rSheet, 'width') || ''), `width=${prop(rSheet, 'width')}`);
@@ -1111,15 +1111,23 @@ ck('t.CANCEL 在 en 里存在且非空',
 ck('保存按钮仍在(常驻, flex-shrink:0)', !!findByClass(root, 'save-btn'));
 ck('关闭语义没变: 关闭走 closeModal(不保存)', /closeModal\(\)/.test(wjs));
 
-// 9.6 状态栏 / 微信胶囊避让(全屏头部会被胶囊盖住 ✕)
-ck('头部用内联 style 避让状态栏/微信胶囊',
-  /class="modal-header" style="\{\{headerStyle\}\}"/.test(wxml));
-ck('JS 里算了胶囊位置(getMenuButtonBoundingClientRect)',
-  /getMenuButtonBoundingClientRect/.test(wjs));
-ck('JS 里用了状态栏高度(statusBarHeight)', /statusBarHeight/.test(wjs));
-const headerStyleHits = (wjs.match(/headerStyle:\s*computeHeaderStyle\(\)/g) || []).length;
-ck('headerStyle 每次打开都重算(打开弹层时)', headerStyleHits >= 1, `命中=${headerStyleHits}`);
-ck('headerStyle 换动作时也重算(两个观察者都算)', headerStyleHits >= 2, `命中=${headerStyleHits}`);
+// 9.6 状态栏 / 微信胶囊避让(弹层顶边让出胶囊高度, 整层变矮)
+ck('弹层用内联 style 避让状态栏/微信胶囊(style="{{sheetStyle}}")',
+  /class="modal-sheet" style="\{\{sheetStyle\}\}"/.test(wxml));
+ck('让位高度走公共封装 utils/window-metrics.js(全项目只有一份口径)',
+  /require\('\.\.\/\.\.\/utils\/window-metrics\.js'\)/.test(wjs));
+ck('让位高度按胶囊实时位置算(getCapsuleTopInset)', /getCapsuleTopInset/.test(wjs));
+ck('胶囊取不到时用状态栏高度兜底(statusBarHeight + 胶囊带)',
+  /statusBarHeight/.test(wjs) && /CAPSULE_BAND/.test(wjs));
+ck('让位高度绝不为 0(公共封装返回 0 时再兜一层)',
+  /FALLBACK_STATUS_BAR/.test(wjs) && /!\(inset > 0\)/.test(wjs));
+ck('整层变矮: 顶边 = 让位高度, 高 = 视口 - 让位高度',
+  /top: \$\{inset\}px; height: calc\(100vh - \$\{inset\}px\)/.test(wjs));
+ck('头部不再自带 padding 让位(让位由弹层顶边承担)',
+  !/class="modal-header"[^>]*style=/.test(wxml));
+const sheetStyleHits = (wjs.match(/sheetStyle:\s*computeSheetStyle\(\)/g) || []).length;
+ck('sheetStyle 每次打开都重算(打开弹层时)', sheetStyleHits >= 1, `命中=${sheetStyleHits}`);
+ck('sheetStyle 换动作时也重算(两个观察者都算)', sheetStyleHits >= 2, `命中=${sheetStyleHits}`);
 
 // 9.7 高度预算: 四块 + 头部 + 底部必须装得进屏幕
 //     (装不下 → 底部保存按钮被顶出屏幕 → 用户保存不了, 所以这条是硬约束)
@@ -1348,21 +1356,22 @@ ck('默认展开时 <video> 直接渲染(不用再点一下展开)',
 ck('默认展开时历史内容区直接可见',
   defaultVis.get(histBodyNode) === true, `visible=${defaultVis.get(histBodyNode)}`);
 
-// ───────────────────── 12) 顶部状态栏让位 / ✕ 热区 / 新高度数值 ─────────────────────
-console.log('\n════ 12) 顶部让出状态栏 + ✕ 热区 + 各块新高度 ════');
+// ───────────────────── 12) 顶部状态栏让位 / ✕ 热区 / 各块新高度 ─────────────────────
+console.log('\n════ 12) 顶部让出胶囊高度(整层下移+变矮) + ✕ 热区 + 各块新高度 ════');
 
-const computeHeaderBlock = methodDefBody(wjs, 'computeHeaderStyle');
+const computeSheetBlock = methodDefBody(wjs, 'computeSheetStyle');
 const rActionClose = ruleFor(rules, 'action-btn-close');
-ck('头部用内联 style 让出顶部(padding-top)',
-  /class="modal-header" style="\{\{headerStyle\}\}"/.test(wxml));
-ck('computeHeaderStyle 产出 padding-top', /padding-top/.test(computeHeaderBlock));
-ck('按胶囊**底边**让位(cap.bottom + 4 → 头部内容落在胶囊下方)',
-  /cap\.bottom/.test(computeHeaderBlock) && /\+ 4/.test(computeHeaderBlock));
-ck('胶囊位置取不到时有兜底(状态栏 + 40px), 不写 0',
-  /\+ 40/.test(computeHeaderBlock));
-ck('让位高度有二次兜底(绝不写 0)', /topInset\s*=\s*40/.test(computeHeaderBlock));
-ck('头部用 content-box(让位高度加在 120rpx 之外, 不挤内容区)',
-  (prop(rHeader, 'box-sizing') || '') === 'content-box', `box-sizing=${prop(rHeader, 'box-sizing')}`);
+ck('弹层用内联 style 让出顶部(top/height)',
+  /class="modal-sheet" style="\{\{sheetStyle\}\}"/.test(wxml));
+ck('computeSheetStyle 产出 top + height', /top:/.test(computeSheetBlock) && /height:/.test(computeSheetBlock));
+ck('让位高度来自公共封装 getCapsuleTopInset()(胶囊底边 + 间隙)',
+  /getCapsuleTopInset/.test(computeSheetBlock));
+ck('胶囊取不到时有兜底(状态栏 + 胶囊带), 不写 0',
+  /statusBarHeight/.test(computeSheetBlock) && /CAPSULE_BAND/.test(computeSheetBlock));
+ck('让位高度有二次兜底(绝不写 0)',
+  /FALLBACK_STATUS_BAR/.test(computeSheetBlock) && /!\(inset > 0\)/.test(computeSheetBlock));
+ck('头部不再需要 content-box(让位不再加在头部 padding 上)',
+  (prop(rHeader, 'box-sizing') || '') !== 'content-box', `box-sizing=${prop(rHeader, 'box-sizing')}`);
 ck('头部内容高度仍是 120rpx', (prop(rHeader, 'height') || '') === '120rpx',
   `height=${prop(rHeader, 'height')}`);
 ck('✕ 的点按热区 ≥ 44px(88rpx)',

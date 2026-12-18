@@ -93,7 +93,8 @@ function extractLiteral(file, name) {
   return new Function(`return ${literal};`)();
 }
 
-/** 读 PNG 头: 宽 / 高 / 位深 / 颜色类型 / 隔行 */
+/**
+ * 读 PNG 头: 宽 / 高 / 位深 / 颜色类型 / 隔行 */
 function readPngHeader(file) {
   const buf = fs.readFileSync(file);
   if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47) {
@@ -107,6 +108,101 @@ function readPngHeader(file) {
     interlace: buf[28],
     bytes: buf.length,
   };
+}
+
+/**
+ * 最小 PNG 解码器(8-bit RGBA, filter 0~4) —— 只用来**取色**。
+ *
+ * ⚠️ 为什么自检脚本要多这一步:
+ *   之前这 4 张新图的结构(尺寸/位深/CRC)全绿, 但画风跟另外 23 张完全不是一家
+ *   —— 纯灰几何色块, 没有基准图标那层"亮面/暗面分区"的体积感,
+ *   在 22~60rpx 的真实显示尺寸下几乎看不见 → 用户反馈"图标缺失"。
+ *   光查 PNG 结构**抓不到**这种问题, 必须把像素解出来比对色板与墨迹占比。
+ */
+function decodePng(file) {
+  const buf = fs.readFileSync(file);
+  const zlib = require('zlib');
+  let pos = 8;
+  let width = 0;
+  let height = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    if (type === 'IHDR') {
+      width = buf.readUInt32BE(pos + 8);
+      height = buf.readUInt32BE(pos + 12);
+    } else if (type === 'IDAT') {
+      idat.push(buf.slice(pos + 8, pos + 8 + len));
+    } else if (type === 'IEND') {
+      break;
+    }
+    pos += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const out = Buffer.alloc(height * stride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    if (pa <= pb && pa <= pc) return a;
+    return pb <= pc ? b : c;
+  };
+  let p = 0;
+  for (let y = 0; y < height; y += 1) {
+    const ft = raw[p];
+    p += 1;
+    const row = raw.slice(p, p + stride);
+    p += stride;
+    for (let x = 0; x < stride; x += 1) {
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0;
+      const b = y > 0 ? out[(y - 1) * stride + x] : 0;
+      const c = (x >= bpp && y > 0) ? out[(y - 1) * stride + x - bpp] : 0;
+      let v = row[x];
+      if (ft === 1) v += a;
+      else if (ft === 2) v += b;
+      else if (ft === 3) v += (a + b) >> 1;
+      else if (ft === 4) v += paeth(a, b, c);
+      out[y * stride + x] = v & 255;
+    }
+  }
+  return { width, height, data: out };
+}
+
+/** 取一个 PNG 的"实心像素"(alpha ≥ 200)集合 + 墨迹占比 + 包围盒 */
+function analyzePixels(file) {
+  const im = decodePng(file);
+  const pts = [];
+  let minX = im.width;
+  let minY = im.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < im.height; y += 1) {
+    for (let x = 0; x < im.width; x += 1) {
+      const o = (y * im.width + x) * 4;
+      if (im.data[o + 3] < 200) continue;
+      pts.push([im.data[o], im.data[o + 1], im.data[o + 2]]);
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return {
+    pts,
+    coverage: pts.length / (im.width * im.height),
+    bbox: { w: maxX - minX + 1, h: maxY - minY + 1 },
+  };
+}
+
+/** 两个 RGB 是否在容差内(抗锯齿过渡色不算"跑偏") */
+function near(c1, c2, tol) {
+  return Math.abs(c1[0] - c2[0]) <= tol
+    && Math.abs(c1[1] - c2[1]) <= tol
+    && Math.abs(c1[2] - c2[2]) <= tol;
 }
 
 /**
@@ -311,13 +407,83 @@ if (!fs.existsSync(ICON_DIR)) {
   }
   if (crcBad.length === 0) ok(`全部 ${onDisk.length} 个图标的 PNG chunk CRC 校验通过`);
   else fail('PNG CRC 校验失败: ' + crcBad.join(', '));
+
+  // ────────────────────────────────────────────────
+  // ⑦ 风格一致性(色板 + 墨迹占比 + 包围盒)
+  // ────────────────────────────────────────────────
+  //   这一节是 2026-12-18 补的: 之前 4 张新图的结构全绿却画风跑偏,
+  //   结构检查抓不到, 只能靠"把像素解出来跟基准比"。
+  //   判据(全部按基准 23 张实测值卡):
+  //     · 颜色: 新图的主要颜色必须落在基准色板里(容差 24/通道, 抗锯齿过渡色不算)
+  //     · 墨迹占比: 与基准区间重叠(基准 11.3%~35.3%)
+  //     · 包围盒: 宽高都要在基准区间内(基准 宽 71~179 / 高 76~168)
+  section('⑦ 风格一致性: 色板 / 墨迹占比 / 包围盒 (跟基准 23 张比)');
+  {
+    const baseNames = onDisk.filter((n) => !NEW_ICONS.includes(n));
+    const basePalette = new Map();          // 量化色 → 出现次数
+    const baseCoverages = [];
+    const baseBoxW = [];
+    const baseBoxH = [];
+    for (const name of baseNames) {
+      const a = analyzePixels(path.join(ICON_DIR, name));
+      baseCoverages.push(a.coverage);
+      baseBoxW.push(a.bbox.w);
+      baseBoxH.push(a.bbox.h);
+      for (const c of a.pts) {
+        const key = `${c[0] >> 4},${c[1] >> 4},${c[2] >> 4}`;
+        basePalette.set(key, (basePalette.get(key) || 0) + 1);
+      }
+    }
+    const covMin = Math.min(...baseCoverages);
+    const covMax = Math.max(...baseCoverages);
+    const wMin = Math.min(...baseBoxW);
+    const wMax = Math.max(...baseBoxW);
+    const hMin = Math.min(...baseBoxH);
+    const hMax = Math.max(...baseBoxH);
+    ok(`基准实测: 墨迹占比 ${(covMin * 100).toFixed(1)}%~${(covMax * 100).toFixed(1)}%, `
+      + `包围盒 宽 ${wMin}~${wMax} / 高 ${hMin}~${hMax}`);
+
+    // 基准色板(量化到 16 级一档, 再按容差匹配)
+    const paletteList = [...basePalette.keys()].map((k) => k.split(',').map((v) => Number(v) * 16 + 8));
+
+    for (const name of NEW_ICONS) {
+      const a = analyzePixels(path.join(ICON_DIR, name));
+      // ① 颜色命中率
+      let off = 0;
+      for (const c of a.pts) {
+        const hit = paletteList.some((p) => near(c, p, 24));
+        if (!hit) off += 1;
+      }
+      const offRate = a.pts.length ? off / a.pts.length : 1;
+      if (offRate <= 0.12) {
+        ok(`${name}  色板命中 ${((1 - offRate) * 100).toFixed(1)}%(基准色板内)`);
+      } else {
+        fail(`${name}  有 ${(offRate * 100).toFixed(1)}% 的像素不在基准色板里`,
+          '新图标用了基准里没有的颜色 → 画风跟另外 23 张不是一家');
+      }
+      // ② 墨迹占比
+      if (a.coverage >= covMin * 0.85 && a.coverage <= covMax * 1.15) {
+        ok(`${name}  墨迹占比 ${(a.coverage * 100).toFixed(1)}% 与基准同量级`);
+      } else {
+        fail(`${name}  墨迹占比 ${(a.coverage * 100).toFixed(1)}% 偏离基准区间 `
+          + `${(covMin * 100).toFixed(1)}%~${(covMax * 100).toFixed(1)}%`);
+      }
+      // ③ 包围盒
+      if (a.bbox.w >= wMin && a.bbox.w <= wMax && a.bbox.h >= hMin && a.bbox.h <= hMax) {
+        ok(`${name}  包围盒 ${a.bbox.w}×${a.bbox.h} 在基准区间内`);
+      } else {
+        fail(`${name}  包围盒 ${a.bbox.w}×${a.bbox.h} 超出基准区间 `
+          + `宽 ${wMin}~${wMax} / 高 ${hMin}~${hMax}`);
+      }
+    }
+  }
 }
 
 // ────────────────────────────────────────────────
-// ⑦ 线上只读校验(可选)
+// ⑧ 线上只读校验(可选)
 // ────────────────────────────────────────────────
 async function runServerCheck(allNames) {
-  section('⑦ 线上只读 HEAD 校验 (gfit.l2ee.top)');
+  section('⑧ 线上只读 HEAD 校验 (gfit.l2ee.top)');
 
   const head = (name) => new Promise((resolve) => {
     const req = https.request(`${SERVER_BASE}/${name}`, { method: 'HEAD', timeout: 15000 }, (res) => {

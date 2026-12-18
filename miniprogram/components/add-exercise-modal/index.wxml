@@ -14,7 +14,7 @@
   -->
   <view class="modal-dismiss" bindtap="onMaskTap"></view>
 
-  <view class="modal-sheet">
+  <view class="modal-sheet" style="{{sheetStyle}}">
 
     <!-- Drag Handle -->
     <view class="drag-handle"></view>

@@ -26,13 +26,13 @@
 
 | # | 弹框名称 | 代码位置 | 形态 | 右上角元素 | 与胶囊冲突 | 是否已修 | 说明 |
 |---|---|---|---|---|---|---|---|
-| 1 | 动作编辑全屏层 | `components/edit-exercise-modal` | 全屏铺满(`fixed` top/right/bottom/left) | 头部右上 ✕(旁有 + / ♥) | 是 | 是 | 上一轮已修, 本次核对仍符合新标准, **一个字没动** |
+| 1 | 动作编辑全屏层 | `components/edit-exercise-modal` | **弹层顶边 = 胶囊底边**(内联 `top`/`height`, 其余铺满) | 头部右上 ✕(旁有 + / ♥) | 是 | 是 | 2026-12-18 重做: 让位从"头部 padding"改成"**整层下移 + 变矮**", ✕ 落在弹层右上角 = 屏幕右上角、胶囊正下方 |
 | 2 | 重量进步曲线放大层 | `components/stats-chart-viewer` | 全屏铺满(`fixed` top/right/bottom/left) | 标题栏右上 ✕ | 是 | 是 | 本次修: 让位高度改由胶囊算, ✕ 落到胶囊下方 |
 | 3 | 训练完成弹框 | `components/workout-summary-modal` | 居中卡片(`fixed` 遮罩 + `align-items:center`) | 卡片右上 ✕ | 是 | 是 | 本次修: 遮罩按胶囊让位 + 卡片 `max-height:100%` + ✕ 热区提到 44px |
 | 4 | 资料/注册弹框 | `components/profile-modal` | 居中卡片 | 头部右侧是**空占位**(`.header-right`, 无可点元素) | 否 | 否 | 不动 |
 | 5 | 结束确认弹框 | `components/custom-end-confirm-modal` | 居中卡片 | 无右上元素 | 否 | 否 | 不动 |
 | 6 | 训练详情抽屉 | `components/session-detail-modal` | 底部抽屉(≤85vh) | ✕ 在抽屉头**左侧** | 否 | 否 | 不动 |
-| 7 | 添加动作弹层 | `components/add-exercise-modal` | 底部抽屉(85vh) | 抽屉头右上 ✕(图标 36rpx) | 否 | 否 | 抽屉顶边在 15vh 处, 远低于胶囊; 热区偏小但与胶囊无关, 按"不重叠不改"原则不动 |
+| 7 | 添加动作弹层 | `components/add-exercise-modal` | 底部抽屉(85vh) | 抽屉头右上 ✕(图标 36rpx) | 否 | 否 | 2026-12-18: 抽屉顶边在 15vh 处, 正常机型本就够不着胶囊; 另外给它加了一道**胶囊推导出来的 max-height 上限**, 极矮视口下顶边也不会钻进胶囊区 |
 | 8 | 动作库详情抽屉 | `pages/library` | 底部抽屉(≤90vh) | 抽屉头右上 ✕ | 否 | 否 | 抽屉顶边 10vh + 48rpx 手柄, 最紧的一台也还差 26px |
 | 9 | 推荐详情抽屉 | `pages/recommend` | 底部抽屉(≤82vh) | 抽屉头右上 ✕ | 否 | 否 | 抽屉顶边 18vh, 不动 |
 | 10 | 首页推荐条详情抽屉 | `components/recommend-strip` | 底部抽屉(≤82vh) | 抽屉头右上 ✕ | 否 | 否 | 抽屉顶边 18vh, 不动 |
@@ -88,11 +88,54 @@
 新增 `miniprogram/utils/window-metrics.js`(唯一一份胶囊取值/让位算法):
 `getWindowMetrics()` / `getCapsuleRect()` / `getCapsuleTopInset()` / `getCapsuleTopStyle()` / `rectsIntersect()`。
 
-> **遗留(已记录, 本次不做)**: `components/edit-exercise-modal` 里那份胶囊算法是上一轮写在组件内的私有实现,
-> 与公共封装**公式完全一致**(胶囊底边 + 4 / 状态栏 + 40 / 绝不写 0), 并由 `tools/check-edit-modal-history.js`
-> 第 12 节逐条钉死。本次任务边界明确要求"不要改 edit-exercise-modal 已经做对的胶囊避让逻辑",
-> 所以**一个字都没动**它 —— 代价是同一个公式暂时存在两份。
-> 后续把它切到公共封装时, 同步改 `check-edit-modal-history.js` 的断言位置即可(断言内容不用动)。
+> **遗留(2026-12-18 已收口)**: `components/edit-exercise-modal` 里那份胶囊算法原先是写在组件内的私有实现,
+> 与公共封装公式一致但**存在两份**。2026-12-18 这一轮把它删掉, 统一走 `utils/window-metrics.js`:
+> 组件里不再有任何 `getMenuButtonBoundingClientRect` 调用, 也不再自己算让位高度。
+
+## 2026-12-18 改动(用户真机反馈: 动作编辑界面顶部被胶囊压住)
+
+> 反馈原文: "动作编辑界面-高度稍微减少一些, 把顶部的那个小程序关闭的高度留出来, 要保证界面关闭按钮在右上角"
+
+### 问题
+
+上一版(2026-12-12)的做法是: 弹层**照样铺满整屏**, 靠头部的 `padding-top`
+把**整行内容**(图片 + 动作名 + 三个按钮)一起顶到胶囊底边之下。
+
+这样有两个毛病:
+
+1. 弹层的深色背景仍然盖住胶囊那一块 —— 视觉上"顶部被小程序压住"的感觉没消除;
+2. ✕ 被整行内容一起推离屏幕右上角, 落在胶囊**下方一行**的位置, 不是"右上角"。
+
+### 改法(动作编辑全屏层 `components/edit-exercise-modal`)
+
+让位从"头部 padding"改成"**弹层整层下移 + 变矮**":
+
+| 项 | 值 | 来源 |
+|---|---|---|
+| 弹层顶边 `top` | 胶囊底边 + 4px | `utils/window-metrics.js` → `getCapsuleTopInset()` |
+| 弹层高度 `height` | `calc(100vh - top)` | 同上(视口高度减去让位高度) |
+| 胶囊取不到时 | `statusBarHeight` + 胶囊带(40px) | 同上, `CAPSULE_BAND` |
+| 兜底的兜底 | 40px, **绝不为 0** | 同上, `MIN_TOP_INSET` |
+
+几何上: 弹层顶边 = 胶囊底边 → 头部就坐在弹层顶边 → 头右上角的 ✕
+**在屏幕右上角、胶囊的正下方**, 不可能重叠(不是靠"算得准"来保证, 是几何上就不可能)。
+
+内容区的可用高度**没变**: 原来 = `100vh - 让位高度 - 头部`, 现在 = `(100vh - 让位高度) - 头部`,
+四块 + 底部按钮的预算与之前完全一致(见 `tools/check-edit-modal-history.js` 第 9.7 节)。
+
+同时把组件内的私有胶囊算法**删掉**, 统一走 `utils/window-metrics.js`(全项目只有一份口径)。
+
+### 另一个动作编辑界面(添加动作弹层 `components/add-exercise-modal`)
+
+这是**动作库**里点动作 → "加入训练" 走到的配置弹层(训练页同一个组件), 形态是
+底部抽屉(85vh), 不与编辑全屏层共用头部。
+
+- 正常机型上抽屉顶边在 15vh 处, 离胶囊很远, 本来就碰不到;
+- 但"离得远"是**算出来的**, 不是**保证的** —— 极矮视口(横屏 / 分屏 / 小窗)下 15vh
+  可能小于胶囊带, 抽屉顶边就会钻进胶囊区;
+- 2026-12-18 给它加了一道**胶囊推导出来的 max-height 上限**:
+  `max-height = 视口高度 - 让位高度`(由同一个 `getCapsuleTopInset()` 算)。
+  正常机型上这个上限大于 85vh, 抽屉高度**不变**; 只有真要钻进胶囊区时才收紧。
 
 ## 自检
 

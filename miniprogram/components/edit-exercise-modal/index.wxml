@@ -9,14 +9,15 @@
      底部 .modal-footer(保存/取消)在四块**之外**, 常驻可见。
      ⚠️ 全屏之后遮罩被完全盖住 → 点遮罩关闭不再成立,
         关闭入口改成"头部右上角 ✕"+"底部取消"两处, 不会出现退不出去。
-     ⚠️ 顶部让出状态栏/微信胶囊高度(header 的 padding-top, 见 index.js 的
-        computeHeaderStyle): 头部内容落在胶囊**下方**, ✕ 完整可见可点。
+     顶部让出状态栏/微信胶囊高度: 弹层**整层**从胶囊底边之下起算、
+     整体变矮(见 index.js 的 computeSheetStyle + index.wxml 的
+     style="{{sheetStyle}}") —— ✕ 落在弹层右上角, 与胶囊不重叠。
 -->
 <view class="modal-mask {{theme === 'day' ? 'theme-day' : 'theme-night'}}" wx:if="{{isOpen && group}}" bindtap="onMaskTap">
-  <view class="modal-sheet" catchtap="onSheetTap">
+  <view class="modal-sheet" style="{{sheetStyle}}" catchtap="onSheetTap">
 
     <!-- ① 动作名称行(固定高度, 不滚动; 顶部让出状态栏/胶囊) -->
-    <view class="modal-header" style="{{headerStyle}}">
+    <view class="modal-header">
       <view class="header-left">
         <image wx:if="{{group.image_name}}" class="header-img" src="{{imgPrefix}}/exer_images/{{group.image_name}}" mode="aspectFill" />
         <view wx:else class="header-img header-img-placeholder">🏋️</view>

@@ -55,6 +55,16 @@ const SIZE = 193;
 // ────────────────────────────────────────────────
 // 色板
 // ────────────────────────────────────────────────
+// ⚠️ 这套色板**必须**与线上 23 张基准图标逐色对齐 ——
+//    值不是拍脑袋写的, 是从基准图里统计出来的(见 tools/check-equipment-icons.js 的取色口径):
+//      #86BEDF / #6EB1D9 / #9ACAE3  蓝(器械主体/肌群)
+//      #323544 / #4B515D            深板岩(壶铃/绳索/滑轮组)
+//      #131719 / #2B333B / #20262B  近黑(杠铃片/坐垫/握把)
+//      #BFBFBF / #DEDDDA / #A1A1A1  铬银(杠铃杆/钢索)
+//      #E7E7E7 / #CBCBCB / #D9D9D9  漆白机架(助力机/史密斯机/绳索机)
+//      #F47532 / #F7974B            橙(点缀)
+//      #F16461                      红(弹力带/药球)
+//      #BB8B5D / #FABEC5            肤色(人物)
 const C = {
   BLUE: [134, 190, 223],   // #86BEDF
   BLUE_MID: [110, 177, 217], // #6EB1D9
@@ -70,9 +80,17 @@ const C = {
   SILVER_LT: [222, 221, 218], // #DEDDDA
   SILVER_MD: [196, 196, 196], // #C4C4C4
   SILVER_DK: [161, 161, 161], // #A1A1A1
+  CHROME: [217, 217, 217], // #D9D9D9
+  STEEL: [147, 147, 147],  // #939393
+  PAINT: [231, 231, 231],  // #E7E7E7 漆白机架(leverage/cable/smith 的主色)
+  PAINT_MD: [203, 203, 203], // #CBCBCB 漆面暗侧
+  PAINT_DK: [187, 187, 187], // #BBBBBB 漆面更暗侧
+  BLACK: [15, 15, 15],    // #0F0F0F 最深的黑(机架上的深色件)
   WHITE: [255, 255, 255],
   ORANGE: [244, 117, 50],  // #F47532
   ORANGE_LT: [247, 151, 75], // #F7974B
+  SKIN: [187, 139, 93],   // #BB8B5D
+  PINK: [250, 190, 197],  // #FABEC5
 };
 
 // ────────────────────────────────────────────────
@@ -295,8 +313,22 @@ function shapeLocalRect(cx, cy, ax, ay, halfA, halfB) {
 // ────────────────────────────────────────────────
 // 画布 + 绘制
 // ────────────────────────────────────────────────
-function createCanvas() {
-  return { w: SIZE, h: SIZE, data: Buffer.alloc(SIZE * SIZE * 4, 0) };
+/**
+ * 画布
+ *
+ * @param scale  整体缩放系数(围绕画布中心) —— 用来把图形撑到跟基准图标
+ *               一样的"占满程度"(基准 23 张的最大边: 最小 109 / 中位 150 / 最大 178)。
+ *               新图如果明显偏小, 在真实显示尺寸下就会显得"缺了一块"。
+ */
+function createCanvas(scale) {
+  return {
+    w: SIZE,
+    h: SIZE,
+    data: Buffer.alloc(SIZE * SIZE * 4, 0),
+    s: scale || 1,
+    ox: SIZE / 2,
+    oy: SIZE / 2,
+  };
 }
 
 /** 双色线性渐变(按 y 从 y0 渐变到 y1) */
@@ -315,22 +347,116 @@ function solid(c) {
   return () => c;
 }
 
+// ────────────────────────────────────────────────
+// 圆柱/漆面着色助手(2026-12-18 新增)
+// ────────────────────────────────────────────────
+// 为什么需要: 基准图标(cable / smith / leverage / dumbell / band …)的
+//   视觉语言是"**3D 扁平插画**"—— 形体靠**亮面 / 暗面两个色块分区**塑形,
+//   不是靠描边, 也不是靠一条边一条边的细线。
+//   之前那 4 张新图用的是"纯色块 + 细白高光线", 在 22~60rpx 的真实显示尺寸下
+//   几乎看不出是个物体(用户反馈"图标缺失") —— 根因就是缺了这层体积感。
+//   下面这几个助手就是把那层体积感补回来。
+
+/** 两色线性插值 */
+function mix(c0, c1, t) {
+  return [
+    Math.round(c0[0] + (c1[0] - c0[0]) * t),
+    Math.round(c0[1] + (c1[1] - c0[1]) * t),
+    Math.round(c0[2] + (c1[2] - c0[2]) * t),
+  ];
+}
+
+/**
+ * 沿**横向**(垂直于轴)的三段渐变: 暗侧 → 主体 → 亮侧
+ *
+ * 圆柱体的受光规律: 光从左上来 → 左上侧最亮、右下侧最暗。
+ * 渐变的 t=0 落在 -perp 一侧(左上), t=1 落在 +perp 一侧(右下)。
+ */
+function gradAcross(cDark, cBody, cLight, mx, my, px, py, halfW) {
+  const span = Math.max(1e-6, halfW * 2);
+  return (x, y) => {
+    const t = clamp((((x - mx) * px + (y - my) * py) + halfW) / span, 0, 1);
+    if (t < 0.5) return mix(cDark, cBody, t / 0.5);
+    return mix(cBody, cLight, (t - 0.5) / 0.5);
+  };
+}
+
+/**
+ * 求一条轴的单位方向 / 垂直方向 / 中点
+ *
+ * perp 的符号被**统一成"左上为 -perp"** —— 这样不管这条轴朝哪个方向摆,
+ * 亮面永远落在左上, 跟基准图的光照方向一致。
+ */
+function axisOf(ax, ay, bx, by) {
+  const ux = bx - ax;
+  const uy = by - ay;
+  const len = Math.hypot(ux, uy) || 1;
+  const u = [ux / len, uy / len];
+  let p = [-u[1], u[0]];
+  // 统一成"亮面永远在左上": perp 指向右下时翻个号
+  // (perp0 = (-u.y, u.x); -perp 才是亮侧, 要它指向左上 → perp 要指向右下)
+  if (p[0] + p[1] < 0) p = [-p[0], -p[1]];
+  return { u, p, mid: [(ax + bx) / 2, (ay + by) / 2], len };
+}
+
+/**
+ * 漆面白机架的圆管(基准机架语言: 漆白 #E7E7E7 + 暗侧 #CBCBCB + 顶部白高光)
+ *
+ * @param shape   形状本体(圆角矩形 / 胶囊)
+ * @param ax,ay,bx,by  管的轴向两端
+ * @param halfW   管的半宽(横向渐变的跨度)
+ */
+function paintPaintedTube(canvas, shape, ax, ay, bx, by, halfW) {
+  const a = axisOf(ax, ay, bx, by);
+  paint(canvas, shape, {
+    fill: gradAcross(C.PAINT_DK, C.PAINT, C.WHITE, a.mid[0], a.mid[1], a.p[0], a.p[1], halfW),
+  });
+}
+
+/**
+ * 铬银圆管(杠铃杆 / 短棍棍身 / 锤柄): 暗侧 #939393 → 主体 #BFBFBF → 亮侧 #DEDDDA
+ */
+function paintChromeTube(canvas, shape, ax, ay, bx, by, halfW) {
+  const a = axisOf(ax, ay, bx, by);
+  paint(canvas, shape, {
+    fill: gradAcross(C.STEEL, C.SILVER, C.SILVER_LT, a.mid[0], a.mid[1], a.p[0], a.p[1], halfW),
+  });
+}
+
+/**
+ * 深色圆管(握把 / 配重片 / 坐垫): 暗侧 #0F0F0F → 主体 #131719 → 亮侧 #2B333B
+ */
+function paintDarkTube(canvas, shape, ax, ay, bx, by, halfW) {
+  const a = axisOf(ax, ay, bx, by);
+  paint(canvas, shape, {
+    fill: gradAcross(C.BLACK, C.INK, C.SLATE, a.mid[0], a.mid[1], a.p[0], a.p[1], halfW),
+  });
+}
+
 /**
  * 把一个形状画到画布上(over 混合)
  * style: { fill?: colorFn, stroke?: colorFn, strokeW?: number, alpha?: number }
  */
 function paint(canvas, shape, style) {
   const alpha = style.alpha === undefined ? 1 : style.alpha;
-  const x0 = Math.max(0, shape.x0);
-  const y0 = Math.max(0, shape.y0);
-  const x1 = Math.min(canvas.w - 1, shape.x1);
-  const y1 = Math.min(canvas.h - 1, shape.y1);
+  // 画布缩放: 形状坐标是"世界坐标", 采样时要反变换回世界坐标;
+  // 包围盒也要跟着放大, 否则缩放后会被裁掉。
+  const s = canvas.s || 1;
+  const ox = canvas.ox;
+  const oy = canvas.oy;
+  const toCanvasX = (wx) => (wx - ox) * s + ox;
+  const toCanvasY = (wy) => (wy - oy) * s + oy;
+
+  const x0 = Math.max(0, Math.floor(toCanvasX(shape.x0)));
+  const y0 = Math.max(0, Math.floor(toCanvasY(shape.y0)));
+  const x1 = Math.min(canvas.w - 1, Math.ceil(toCanvasX(shape.x1)));
+  const y1 = Math.min(canvas.h - 1, Math.ceil(toCanvasY(shape.y1)));
 
   for (let y = y0; y <= y1; y += 1) {
     for (let x = x0; x <= x1; x += 1) {
-      const px = x + 0.5;
-      const py = y + 0.5;
-      const d = shape.sd(px, py);
+      const px = (x + 0.5 - ox) / s + ox;
+      const py = (y + 0.5 - oy) / s + oy;
+      const d = shape.sd(px, py) * s;   // 距离换算回画布像素, 抗锯齿宽度才一致
       let cov;
       let colorFn;
       if (style.stroke) {
@@ -367,177 +493,226 @@ function stroke(canvas, shape, colorFn, width, alpha = 1) {
 /**
  * ① assisted —— 辅助(助力上拉器)
  *
- * 语义: 助力上拉器械 = 顶部一根上拉杠(带黑色握把) + 下方一摞配重片
- *      (由配重销插着) + 银色立柱与底座。
+ * 语义: 助力上拉器械 = 漆白机架(底梁 + 立柱) + 顶部的上拉杠(带黑色握把)
+ *      + 下方一摞带肋的黑色配重片 + 橙色配重选择销。
+ *
  * 为什么这样画: "上拉杠 + 配重堆" 是助力器械唯一有辨识度的剪影,
  *      和已有的 smith_machine(横杆杠铃)、cable_machine(顶部大框 + 滑轮臂)、
  *      leverage_machine(带坐垫的坐姿机) 都不撞形。
+ *
+ * ⚠️ 视觉语言(2026-12-18 改): 上一版是"纯色块 + 一根细白高光线",
+ *    在 22~60rpx 的真实显示尺寸下整个图标发灰发虚 —— 跟另外 23 张
+ *    (漆白机架 + 深色配重 + 端面体积感) 完全不像一家。
+ *    现在按基准图的规矩重画: 机架用**漆白三段渐变**(暗侧/主体/白高光),
+ *    配重片用**近黑 + 逐片亮边**, 顶部杠子加**黑色握把**。
  */
 function drawAssisted(canvas) {
-  const metal = (y0, y1) => grad(C.SILVER_LT, C.SILVER_DK, y0, y1);
+  // ── 底梁(漆白横管) ──
+  paintPaintedTube(canvas, shapeRect(87, 157, 65, 9, 4), 22, 157, 152, 157, 9);
+  // 底梁上的一条白高光
+  paint(canvas, shapeCapsule(28, 151, 146, 151, 2), { fill: solid(C.WHITE), alpha: 0.9 });
 
-  // 底座横梁(把立柱和配重堆连成一整台机器)
-  paint(canvas, shapeRect(92, 158, 62, 7, 3), { fill: solid(C.SILVER_MD) });
-  paint(canvas, shapeRect(92, 156, 62, 4, 2), { fill: solid(C.SILVER_LT) });
+  // ── 机脚(黑) ──
+  paint(canvas, shapeRect(30, 168, 14, 5, 2.2), { fill: solid(C.INK) });
+  paint(canvas, shapeRect(144, 168, 14, 5, 2.2), { fill: solid(C.INK) });
 
-  // 左侧立柱(银)
-  paint(canvas, shapeRect(42, 88, 11, 70, 4), { fill: metal(18, 158) });
-  paint(canvas, shapeRect(48.5, 88, 3.4, 69, 2), { fill: solid(C.SILVER_DK) });
-
-  // 顶部上拉杠(从立柱伸到右侧)
-  paint(canvas, shapeCapsule(42, 36, 152, 36, 6), { fill: metal(30, 42) });
-
-  // 上拉杠上的两段黑色握把
-  paint(canvas, shapeCapsule(66, 36, 92, 36, 8.4), { fill: grad(C.INK2, C.INK, 27, 45) });
-  paint(canvas, shapeCapsule(106, 36, 132, 36, 8.4), { fill: grad(C.INK2, C.INK, 27, 45) });
-
-  // 配重堆(5 片深色配重, 浅上深下) —— 助力器械的辨识特征
-  // 先画导杆(只露出配重堆上方一小截), 再压上配重片
-  paint(canvas, shapeRect(124, 104, 3.2, 16, 1.4), { fill: solid(C.SILVER) });
+  // ── 配重堆(近黑 + 逐片亮边/暗缝) ──
+  paint(canvas, shapeRect(100, 122, 22, 29, 2), { fill: solid(C.INK) });
   for (let i = 0; i < 5; i += 1) {
-    const top = 98 + i * 12;
-    paint(canvas, shapeRect(124, top + 5.4, 21, 5.4, 2), { fill: grad(C.SLATE, C.INK, top, top + 11) });
+    const top = 93 + i * 11.6;
+    // 每片顶面的亮边
+    paint(canvas, shapeRect(100, top + 2.6, 21, 2, 1), { fill: solid(C.SLATE) });
+    // 片与片之间的暗缝
+    paint(canvas, shapeRect(100, top + 9.4, 22, 1.3, 0.6), { fill: solid(C.BLACK) });
   }
-  // 配重选择销(橙色小把手 —— 与 kettlebell 的橙色点缀同一语言)
-  paint(canvas, shapeCapsule(124, 106, 142, 106, 3.2), { fill: solid(C.ORANGE) });
+  // 配重堆左侧的暗侧(圆柱体积感)
+  paint(canvas, shapeRect(79, 122, 3, 28, 1.4), { fill: solid(C.BLACK), alpha: 0.7 });
 
-  // 机器底脚(黑)
-  paint(canvas, shapeRect(34, 166, 13, 4.5, 2), { fill: solid(C.INK) });
-  paint(canvas, shapeRect(150, 166, 13, 4.5, 2), { fill: solid(C.INK) });
+  // ── 配重导杆(铬银, 露在配重堆上方一小截) ──
+  paintChromeTube(canvas, shapeRect(100, 88, 3.4, 9, 1.5), 100, 79, 100, 97, 3.4);
+
+  // ── 配重选择销(橙色小把手 —— 与壶铃的橙色点缀同一语言) ──
+  paint(canvas, shapeCapsule(100, 110, 115, 110, 2.8), { fill: solid(C.ORANGE) });
+
+  // ── 立柱(漆白竖管) ──
+  paintPaintedTube(canvas, shapeRect(138, 100, 13, 60, 5), 138, 40, 138, 160, 13);
+  // 立柱左侧的白高光
+  paint(canvas, shapeCapsule(133, 46, 133, 154, 2), { fill: solid(C.WHITE), alpha: 0.85 });
+
+  // ── 顶部上拉杠(漆白横管) ──
+  paintPaintedTube(canvas, shapeCapsule(138, 42, 40, 42, 6.5), 40, 42, 138, 42, 6.5);
+  // 上拉杠上的白高光
+  paint(canvas, shapeCapsule(48, 38, 132, 38, 2), { fill: solid(C.WHITE), alpha: 0.9 });
+
+  // ── 上拉杠上的两段黑色握把 ──
+  paintDarkTube(canvas, shapeCapsule(58, 42, 86, 42, 8.2), 58, 42, 86, 42, 8.2);
+  paintDarkTube(canvas, shapeCapsule(98, 42, 126, 42, 8.2), 98, 42, 126, 42, 8.2);
 }
 
 /**
  * ② hammer —— 锤式(大锤)
  *
- * 语义: 一把斜置的锤子 —— 深色锤头(左端是击打面, 略浅) + 银色圆柄 +
- *      柄尾黑色握把 + 一道橙色点缀环。
+ * 语义: 一把斜置的锤子 —— 铬银锤柄 + 深板岩锤头(右端是铬银击打面)
+ *      + 柄尾黑色握把 + 一道橙色点缀环。
+ *
+ * ⚠️ 视觉语言(2026-12-18 改): 上一版锤头是"一个圆角矩形 + 一小块亮面",
+ *    整把锤子是几根几何色块 —— 没有体积感, 小尺寸下就是一根灰棍。
+ *    现在按基准图规矩: 圆柱体一律用**三段横向渐变**(暗侧/主体/亮侧),
+ *    圆柱的**端面**单独画成椭圆(击打面 / 后箍) —— 这两样就是基准图标里
+ *    "立体感"的来源(对照 dumbell.png 的哑铃片正面、cable.png 的滑轮轴)。
  */
 function drawHammer(canvas) {
-  // 锤头的长轴沿 -0.35 rad(屏幕坐标下 = 右上方), 柄从锤头左下端伸出
-  const hx = 128;
-  const hy = 48;
+  // 锤柄轴向: 从锤头右下(右上)延伸到握把
+  const headX = 126;
+  const headY = 50;
   const ang = -0.35;
+  const ux = Math.cos(ang);
+  const uy = Math.sin(ang);
 
-  // 柄尾握把(深灰, 最粗)
-  paint(canvas, shapeCapsule(46, 158, 33, 174, 10.5), { fill: grad(C.GRAY_MID, C.GRAY_DK, 150, 180) });
-  // 锤柄(银)
-  paint(canvas, shapeCapsule(102, 58, 44, 160, 8.4), { fill: grad(C.SILVER_LT, C.SILVER_DK, 56, 162) });
-  // 柄上高光
-  paint(canvas, shapeCapsule(98, 66, 48, 152, 2.4), { fill: solid(C.WHITE) });
-  // 橙色点缀环(套在柄上的窄环, 垂直于柄) —— 必须画在柄之后才能露出来
-  paint(canvas, shapeLocalRect(80, 107, 0.869, 0.494, 9, 3.4), { fill: solid(C.ORANGE) });
+  // ── 柄尾握把(近黑橡胶) ──
+  paintDarkTube(canvas, shapeCapsule(54, 138, 30, 172, 10.5), 54, 138, 30, 172, 10.5);
 
-  // 锤头主体(深蓝灰)
-  paint(canvas, shapeRotRect(hx, hy, 37, 16, 5, ang), { fill: grad(C.NAVY_LT, C.NAVY, 24, 72) });
+  // ── 锤柄(铬银) ──
+  paintChromeTube(canvas, shapeCapsule(106, 60, 54, 138, 8.2), 106, 60, 54, 138, 8.2);
+  // 柄上的高光条
+  paint(canvas, shapeCapsule(102, 68, 58, 130, 2.2), { fill: solid(C.WHITE), alpha: 0.95 });
+
+  // ── 柄上的橙色点缀环(垂直于柄的窄环, 必须画在柄之后才露出来) ──
+  const handle = axisOf(106, 60, 54, 138);
+  const bandT = 0.46;
+  const bx = 106 + (54 - 106) * bandT;
+  const by = 60 + (138 - 60) * bandT;
+  paint(canvas, shapeLocalRect(bx, by, handle.p[0], handle.p[1], 9, 3.2), { fill: solid(C.ORANGE) });
+
+  // ── 锤头(深板岩圆柱) ──
+  paint(canvas, shapeRotRect(headX, headY, 36, 15, 5, ang), { fill: solid(C.NAVY) });
   // 锤头亮面(左上受光)
-  paint(canvas, shapeRotRect(hx - 3, hy - 3.5, 30, 8.5, 3.5, ang), { fill: solid(C.NAVY_LT) });
-  // 击打面(右端, 银灰)
-  paint(canvas, shapeRotRect(hx + 33, hy - 11, 7, 17.5, 3, ang), { fill: grad(C.SILVER_MD, C.SILVER_DK, 24, 66) });
-  // 柄与锤头的连接箍
-  paint(canvas, shapeRotRect(hx - 29, hy + 10, 7.5, 12, 3, ang), { fill: solid(C.INK2) });
+  paint(canvas, shapeRotRect(headX - 3, headY - 3.5, 28, 7.5, 3.5, ang), { fill: solid(C.NAVY_LT) });
+  // 锤头暗侧(右下)
+  paint(canvas, shapeRotRect(headX + 4, headY + 4.5, 28, 6, 3, ang), { fill: solid(C.BLACK), alpha: 0.35 });
+
+  // ── 击打面(右端的圆柱端面: 椭圆 + 内侧暗边) ──
+  const faceX = headX + ux * 34;
+  const faceY = headY + uy * 34;
+  paint(canvas, shapeEllipse(faceX, faceY, 6.5, 15), { fill: solid(C.SILVER_MD) });
+  paint(canvas, shapeEllipse(faceX - 1.6, faceY - 2.4, 4.4, 11), { fill: solid(C.SILVER_LT) });
+
+  // ── 后箍(左端与锤柄相接的端面) ──
+  const backX = headX - ux * 34;
+  const backY = headY - uy * 34;
+  paint(canvas, shapeEllipse(backX, backY, 6, 15), { fill: solid(C.INK2) });
+  paint(canvas, shapeEllipse(backX + 1.4, backY + 2, 3.8, 11), { fill: solid(C.INK) });
 }
 
 /**
  * ③ stick —— 短棍
  *
- * 语义: 一根斜置的训练短棍 —— 银色棍身 + 两端深色棍头(橡胶头) +
+ * 语义: 一根斜置的训练短棍 —— 铬银棍身 + 两端深色橡胶棍头 +
  *      中段两道深色缠绕带 + 一道橙色点缀带。
+ *
+ * ⚠️ 视觉语言(2026-12-18 改): 上一版是"一根灰棍 + 两截黑棍头",
+ *    在 22rpx 的 chip 尺寸下基本就是一根看不见的斜线。
+ *    现在棍身改用**三段铬银渐变**(暗侧 #939393 / 主体 #BFBFBF / 亮侧 #DEDDDA),
+ *    两端棍头改用**近黑三段渐变**, 并给棍身加一道白高光条。
  */
 function drawStick(canvas) {
   const ax = 44;
   const ay = 148;
   const bx = 152;
   const by = 46;
+  const stick = axisOf(ax, ay, bx, by);
+  const ux = stick.u[0];
+  const uy = stick.u[1];
 
-  // 棍身(银)
-  paint(canvas, shapeCapsule(ax, ay, bx, by, 9), { fill: grad(C.SILVER_LT, C.SILVER_DK, 40, 152) });
+  // ── 棍身(铬银) ──
+  paintChromeTube(canvas, shapeCapsule(ax, ay, bx, by, 9), ax, ay, bx, by, 9);
   // 棍身高光条
-  paint(canvas, shapeCapsule(ax + 4, ay - 3, bx - 4, by + 3, 2.6), { fill: solid(C.WHITE) });
+  paint(canvas, shapeCapsule(ax + 4, ay - 4, bx - 4, by + 4, 2.4), { fill: solid(C.WHITE), alpha: 0.95 });
 
-  // 两端棍头(深灰, 略粗)
-  paint(canvas, shapeCapsule(ax, ay, ax + 15, ay - 13, 11), { fill: grad(C.GRAY_MID, C.GRAY_DK, 128, 158) });
-  paint(canvas, shapeCapsule(bx, by, bx - 15, by + 13, 11), { fill: grad(C.GRAY_MID, C.GRAY_DK, 34, 62) });
+  // ── 两端橡胶棍头(近黑, 略粗) ──
+  paintDarkTube(canvas, shapeCapsule(ax, ay, ax + ux * 20, ay + uy * 20, 11),
+    ax, ay, ax + ux * 20, ay + uy * 20, 11);
+  paintDarkTube(canvas, shapeCapsule(bx, by, bx - ux * 20, by - uy * 20, 11),
+    bx, by, bx - ux * 20, by - uy * 20, 11);
 
-  // 中段缠绕带(深色窄环)
-  const ux = (bx - ax);
-  const uy = (by - ay);
-  const len = Math.hypot(ux, uy);
-  const nx = ux / len;
-  const ny = uy / len;
-  const px = -ny;
-  const py = nx;
-  // band: 垂直于棍身方向的窄条(半宽 10 = 略大于棍半径 9, 半厚 2.6)
+  // ── 中段缠绕带(垂直于棍身的窄条) ──
   const band = (t, half, thick, color) => {
-    const cx = ax + ux * t;
-    const cy = ay + uy * t;
-    paint(canvas, shapeLocalRect(cx, cy, px, py, half, thick), { fill: color });
+    const cx = ax + (bx - ax) * t;
+    const cy = ay + (by - ay) * t;
+    paint(canvas, shapeLocalRect(cx, cy, stick.p[0], stick.p[1], half, thick), { fill: color });
   };
-  band(0.32, 10, 2.6, solid(C.INK2));
-  band(0.47, 10, 2.6, solid(C.INK2));
+  band(0.34, 10, 2.8, solid(C.INK2));
+  band(0.47, 10, 2.8, solid(C.INK2));
   // 橙色点缀带
-  band(0.62, 10, 2.5, solid(C.ORANGE));
+  band(0.60, 10, 2.7, solid(C.ORANGE));
 }
 
 /**
  * ④ vibrate_plate —— 震动板
  *
- * 语义: 一台震动/振动训练平台 —— 银灰色踏板(俯视略透) + 深色底座 +
- *      两侧三道浅蓝色振动弧线。
+ * 语义: 一台震动/振动训练平台 —— 漆白踏板 + 深色底座 + 两侧浅蓝色振动弧线,
+ *      板上站着一个人(蓝衣深色短裤, 与 bodyweight.png 同一个人物语言)。
+ *
+ * ⚠️ 视觉语言(2026-12-18 改): 上一版踏板是"银灰渐变", 与基准机架的
+ *    漆白(#E7E7E7)+暗侧(#CBCBCB)对不上; 底座也只是纯色块。
+ *    现在踏板走漆白三段渐变, 底座走近黑三段渐变 + 顶面亮边, 机脚补黑。
  */
 function drawVibratePlate(canvas) {
   // 振动弧线(以平台中心为圆心向两侧张开 —— 左右对称, 与 bodyweight 的蓝色一致)
   const arcs = [
-    { r: 58, w: 4.2, c: C.BLUE_LT, a0: -0.56, a1: 0.56, side: 1 },
-    { r: 70, w: 3.8, c: C.BLUE_MID, a0: -0.52, a1: 0.52, side: 1 },
-    { r: 82, w: 3.4, c: C.BLUE_LT, a0: -0.48, a1: 0.48, side: 1 },
-    { r: 58, w: 4.2, c: C.BLUE_LT, a0: Math.PI - 0.56, a1: Math.PI + 0.56, side: -1 },
-    { r: 70, w: 3.8, c: C.BLUE_MID, a0: Math.PI - 0.52, a1: Math.PI + 0.52, side: -1 },
-    { r: 82, w: 3.4, c: C.BLUE_LT, a0: Math.PI - 0.48, a1: Math.PI + 0.48, side: -1 },
+    { r: 58, w: 4.2, c: C.BLUE_LT, a0: -0.56, a1: 0.56 },
+    { r: 70, w: 3.8, c: C.BLUE_MID, a0: -0.52, a1: 0.52 },
+    { r: 82, w: 3.4, c: C.BLUE_LT, a0: -0.48, a1: 0.48 },
+    { r: 58, w: 4.2, c: C.BLUE_LT, a0: Math.PI - 0.56, a1: Math.PI + 0.56 },
+    { r: 70, w: 3.8, c: C.BLUE_MID, a0: Math.PI - 0.52, a1: Math.PI + 0.52 },
+    { r: 82, w: 3.4, c: C.BLUE_LT, a0: Math.PI - 0.48, a1: Math.PI + 0.48 },
   ];
   for (const a of arcs) {
     paint(canvas, shapePolyline(arcPoints(96, 108, a.r, a.a0, a.a1, 18), a.w / 2),
       { fill: solid(a.c) });
   }
 
-  // 底座(深色)
-  paint(canvas, shapeRect(96, 128, 45, 12, 6), { fill: grad(C.SLATE, C.INK, 116, 142) });
-  // 底座底脚(黑)
-  paint(canvas, shapeRect(58, 140, 9, 4, 2), { fill: solid(C.INK) });
-  paint(canvas, shapeRect(134, 140, 9, 4, 2), { fill: solid(C.INK) });
+  // ── 底座(近黑圆角体) ──
+  paintDarkTube(canvas, shapeRect(96, 130, 42, 10, 6), 54, 130, 138, 130, 10);
+  // ── 机脚(黑) ──
+  paint(canvas, shapeRect(58, 141, 9, 4, 2), { fill: solid(C.INK) });
+  paint(canvas, shapeRect(134, 141, 9, 4, 2), { fill: solid(C.INK) });
 
-  // 踏板(银色台面)
-  paint(canvas, shapeRect(96, 116, 45, 10, 6), { fill: grad(C.SILVER_LT, C.SILVER_MD, 106, 126) });
-  // 踏板防滑纹(几条横向浅灰线)
-  for (let i = 0; i < 2; i += 1) {
-    paint(canvas, shapeCapsule(60, 113 + i * 6, 118, 113 + i * 6, 1.6), { fill: solid(C.SILVER_DK) });
-  }
+  // ── 踏板(漆白台面) ──
+  paintPaintedTube(canvas, shapeRect(96, 116, 45, 10, 6), 51, 116, 141, 116, 10);
   // 踏板前缘高光
-  paint(canvas, shapeCapsule(56, 108, 136, 108, 2.2), { fill: solid(C.WHITE) });
+  paint(canvas, shapeCapsule(56, 107.5, 136, 107.5, 2.2), { fill: solid(C.WHITE), alpha: 0.95 });
+  // 踏板防滑纹(两条浅灰线)
+  for (let i = 0; i < 2; i += 1) {
+    paint(canvas, shapeCapsule(62, 115 + i * 6, 116, 115 + i * 6, 1.5), { fill: solid(C.PAINT_DK) });
+  }
   // 控制面板(深色小块 + 橙点)
-  paint(canvas, shapeRect(132, 114, 11, 6.5, 3), { fill: solid(C.INK2) });
-  paint(canvas, shapeEllipse(134, 114, 3.4, 3.4), { fill: solid(C.ORANGE) });
+  paint(canvas, shapeRect(132, 113, 11, 6.5, 3), { fill: solid(C.INK2) });
+  paint(canvas, shapeEllipse(134, 113, 3.4, 3.4), { fill: solid(C.ORANGE) });
 
-  // 站在踏板上的人 —— 让"震动板"一眼能认
-  const SKIN = [187, 139, 93]; // #BB8B5D —— 取自 bodyweight.png 的人体肤色
-  paint(canvas, shapeEllipse(90, 106, 7, 3.4), { fill: solid(C.NAVY) }); // 鞋
-  paint(canvas, shapeEllipse(102, 106, 7, 3.4), { fill: solid(C.NAVY) });
-  paint(canvas, shapeCapsule(89, 86, 90, 100, 5.4), { fill: solid(SKIN) });  // 小腿
-  paint(canvas, shapeCapsule(101, 86, 102, 100, 5.4), { fill: solid(SKIN) });
-  paint(canvas, shapeRect(95, 80, 9.5, 6.5, 4), { fill: solid(C.NAVY) });    // 短裤
-  paint(canvas, shapeRect(95, 66, 10, 14, 7), { fill: solid(C.BLUE) });     // 上衣
-  paint(canvas, shapeCapsule(87, 60, 80, 78, 4.6), { fill: solid(SKIN) });   // 手臂
-  paint(canvas, shapeCapsule(103, 60, 110, 78, 4.6), { fill: solid(SKIN) });
-  paint(canvas, shapeEllipse(95, 45, 8.2, 8.2), { fill: solid(SKIN) });      // 头
+  // 站在踏板上的人 —— 让"震动板"一眼能认(人物语言照抄 bodyweight.png)
+  const SKIN = C.SKIN;
+  paint(canvas, shapeEllipse(90, 105, 7, 3.4), { fill: solid(C.INK) });        // 鞋
+  paint(canvas, shapeEllipse(102, 105, 7, 3.4), { fill: solid(C.INK) });
+  paint(canvas, shapeCapsule(89, 85, 90, 99, 5.4), { fill: solid(SKIN) });    // 小腿
+  paint(canvas, shapeCapsule(101, 85, 102, 99, 5.4), { fill: solid(SKIN) });
+  paint(canvas, shapeRect(95, 79, 9.5, 6.5, 4), { fill: solid(C.NAVY) });    // 短裤
+  paint(canvas, shapeRect(95, 65, 10, 14, 7), { fill: solid(C.BLUE) });     // 上衣
+  paint(canvas, shapeCapsule(87, 59, 80, 77, 4.6), { fill: solid(SKIN) });    // 手臂
+  paint(canvas, shapeCapsule(103, 59, 110, 77, 4.6), { fill: solid(SKIN) });
+  paint(canvas, shapeEllipse(95, 44, 8.2, 8.2), { fill: solid(SKIN) });      // 头
 }
 
 // ────────────────────────────────────────────────
 // 主流程
 // ────────────────────────────────────────────────
+// scale: 整体缩放(围绕画布中心) —— 对齐基准 23 张的"占满程度"
+//   (基准最大边: 最小 109 / 中位 150 / 最大 178)
 const ICONS = [
-  { name: 'assisted.png', draw: drawAssisted },
-  { name: 'hammer.png', draw: drawHammer },
-  { name: 'stick.png', draw: drawStick },
-  { name: 'vibrate_plate.png', draw: drawVibratePlate },
+  { name: 'assisted.png', draw: drawAssisted, scale: 1.10 },
+  { name: 'hammer.png', draw: drawHammer, scale: 1.03 },
+  { name: 'stick.png', draw: drawStick, scale: 1.26 },
+  { name: 'vibrate_plate.png', draw: drawVibratePlate, scale: 1.02 },
 ];
 
 function main() {
@@ -545,12 +720,13 @@ function main() {
   console.log('生成缺失的 4 个器械图标(193×193, RGBA8, 透明底)');
   console.log('='.repeat(56));
   for (const icon of ICONS) {
-    const canvas = createCanvas();
+    const canvas = createCanvas(icon.scale);
     icon.draw(canvas);
     const png = encodePNG(canvas.w, canvas.h, canvas.data);
     const file = path.join(OUT_DIR, icon.name);
     fs.writeFileSync(file, png);
-    console.log(`  ✓ assets/equipment_icons/${icon.name}  ${canvas.w}×${canvas.h}  ${png.length} bytes`);
+    console.log(`  ✓ assets/equipment_icons/${icon.name}  ${canvas.w}×${canvas.h}  `
+      + `scale ${icon.scale}  ${png.length} bytes`);
   }
   console.log('完成');
 }
