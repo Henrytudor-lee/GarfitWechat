@@ -132,7 +132,10 @@
     </view>
 
     <view wx:if="{{exerciseGroups.length > 0}}" class="exercise-list">
-      <view class="exercise-card-track {{item.isLatestAdded ? 'latest-added' : ''}}" wx:for="{{exerciseGroups}}" wx:key="exercise_id">
+      <!-- wx:key 用稳定的 exercise_id(不是 index): 重排时节点按 key 复用,
+           行内编辑/展开等状态不会错位到别的模块。
+           reorderStyle: 重排位移过渡用的内联样式(动画结束后会被清空, 平时为 undefined)。 -->
+      <view class="exercise-card-track {{item.isLatestAdded ? 'latest-added' : ''}}" wx:for="{{exerciseGroups}}" wx:key="exercise_id" style="{{item.reorderStyle || ''}}">
         <view class="exercise-card" data-item="{{item}}" bindtap="onExerciseTap">
         <!-- Header: image + name/sets + volume -->
         <view class="ec-header">

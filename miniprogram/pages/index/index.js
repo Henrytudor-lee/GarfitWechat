@@ -7,6 +7,9 @@ const { calcSetsCalories, rowVolumeKg } = require('../../utils/calories.js');
 // 逻辑, 自检里跑的就是线上真正在跑的那段判定。
 const { pickCurrentExercise } = require('../../utils/current-exercise.js');
 const { formatNumberForInput } = require('../../utils/numberInput.js');
+// 动作模块重排位移过渡(FLIP) —— 纯函数/状态机在 utils/reorder-anim.js, 自检可 node 直跑
+const reorderAnim = require('../../utils/reorder-anim.js');
+const { getWindowMetrics } = require('../../utils/window-metrics.js');
 // 达人推荐数据层 —— 与活动页**完全同源**(utils/pro-shares.js → 真接口 pro.shares)
 const { fetchShares } = require('../../utils/pro-shares.js');
 
@@ -256,6 +259,8 @@ Page({
     this._unloaded = true;
     // timer 句柄在实例属性上, 直接清; 不再走 setData
     this._stopTimers();
+    // 重排动画的收尾定时器也清掉, 避免卸载后回调还在跑
+    this._cancelReorderAnim();
     // 定时器也要清 —— 原来这个 setTimeout 没清:
     //   · onDayTap 的 400ms 脉冲清除 → 页面卸载后还在 setData
     if (this._pulseTimer) { clearTimeout(this._pulseTimer); this._pulseTimer = null; }
@@ -303,6 +308,7 @@ Page({
       } else if (runRes) {
         // ── 请求成功, 确实没有 running session → 两边一起清空, 保持一致 ──
         app.setRunningSession(null);
+        this._cancelReorderAnim();
         this.setData({ runningSession: null, currentSessionId: null, exerciseGroups: [], restTime: '--:--' });
         this._stopTimers();
         this._syncBgVideo();   // 没有训练 → 背景视频停掉(纯色背景)
@@ -489,12 +495,55 @@ Page({
       const volume = groups.reduce((sum, g) => sum + g.totalVolume, 0);
       // 卡路里 v1: 各组按自己的计量方式算完再求和
       const totalCal = groups.reduce((sum, g) => sum + (g.totalCalories || 0), 0);
-      this.setData({
-        exerciseGroups: groups,
+      const payload = {
         exerciseCount: groups.length,
         totalVolume: volume,
         totalCaloriesStr: formatCalories(totalCal),
-      });
+      };
+
+      // ── 重排平滑上移动画(FLIP) ──────────────────────────────────
+      // 只有"刚新增了记录/动作, 导致 _exerciseOrder 重新 prepend 了某个模块"且页面已有旧列表
+      // 才可能发生重排位移; 其它刷新(行内编辑保存、切后台回来等)不白播动画。
+      // 具体算不算位移(顺序是否变化/顺序没变)由 reorderAnim.computePlan 判断。
+      const oldGroups = this.data.exerciseGroups || [];
+      let reorderStarted = false;
+      if (addedExerciseId != null && oldGroups.length > 0) {
+        let baseGroups = oldGroups;
+        if (reorderAnim.hasStyles(baseGroups)) {
+          // 上一轮动画还没收尾 → 先落回最终位置并等一帧, 避免测到被 transform 偏移的 rect
+          this._cancelReorderAnim();
+          baseGroups = reorderAnim.clearStyles(baseGroups);
+          await new Promise((resolve) => this.setData({ exerciseGroups: baseGroups }, resolve));
+          await this._nextFrame();
+          baseGroups = this.data.exerciseGroups || baseGroups;
+        }
+        const sameLoad = () => reqId === this._groupsReqId
+          && !this._unloaded
+          && this.data.runningSession
+          && this.data.currentSessionId === sessionId
+          && this.data.exerciseGroups === baseGroups;
+        if (!sameLoad()) return;
+        const geo = await this._measureExerciseReorderGeometry();
+        if (!sameLoad()) return;
+        if (geo) {
+          const win = getWindowMetrics();
+          const plan = reorderAnim.computePlan({
+            oldGroups: baseGroups,
+            newGroups: groups,
+            oldRects: geo.tracks,
+            rowHeight: reorderAnim.pickRowHeight(geo.setItems),
+            windowWidth: win && win.windowWidth ? win.windowWidth : 0,
+          });
+          if (plan.animate) {
+            this._startReorderAnim(plan, groups, payload);
+            reorderStarted = true;
+          }
+        }
+      }
+      if (!reorderStarted) {
+        this._cancelReorderAnim();
+        this.setData({ exerciseGroups: groups, ...payload });
+      }
       // 动作数变了 → 重新判断"能不能播背景视频"(只有恰好 1 个动作时才播)
       this._syncBgVideo();
       // 用最新一条 set 的 create_time 作为休息时间起点.
@@ -503,6 +552,106 @@ Page({
       const latestSetTime = groups.reduce((m, g) => Math.max(m, g.latestTime || 0), 0);
       this._updateRestTimer(latestSetTime);
     }
+  },
+
+  // ══════════════════════════════════════════════════════════
+  //  动作模块重排平滑上移动画(FLIP) —— 纯计算/状态机在 utils/reorder-anim.js
+  //    第一帧: 新顺序 + 反向 transform 偏移(transition:none) → 视觉上仍在旧位置
+  //    下一帧: 改成 translate3d(0,0,0) + transition → 真实 CSS 过渡到新位置
+  //    过渡结束: 清掉所有 reorderStyle(不留 transform/transition/z-index)
+  // ══════════════════════════════════════════════════════════
+
+  /** 等下一帧(优先 wx.nextTick; 不可用时退到 0ms 任务, 仅作为下一帧调度, 不用于伪造动画) */
+  _nextFrame() {
+    return new Promise((resolve) => {
+      let done = false;
+      const fire = () => { if (!done) { done = true; resolve(); } };
+      try {
+        if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+          wx.nextTick(fire);
+          return;
+        }
+      } catch (e) { /* fall through */ }
+      setTimeout(fire, 0);
+    });
+  },
+
+  /** 量重排前各模块 rect + 每条记录行高 */
+  _measureExerciseReorderGeometry() {
+    return new Promise((resolve) => {
+      if (typeof wx === 'undefined' || typeof wx.createSelectorQuery !== 'function') {
+        resolve(null);
+        return;
+      }
+      try {
+        const query = wx.createSelectorQuery().in(this);
+        query.selectAll('.exercise-card-track').boundingClientRect();
+        query.selectAll('.ec-set-item').boundingClientRect();
+        query.exec((res) => {
+          if (!Array.isArray(res)) { resolve(null); return; }
+          resolve({
+            tracks: Array.isArray(res[0]) ? res[0] : [],
+            setItems: Array.isArray(res[1]) ? res[1] : [],
+          });
+        });
+      } catch (err) {
+        console.warn('[index] measure reorder geometry failed:', err);
+        resolve(null);
+      }
+    });
+  },
+
+  _isReorderAnimLive(token) {
+    return !this._unloaded && reorderAnim.isCurrent(this._reorderAnimState, token);
+  },
+
+  _cancelReorderAnim() {
+    if (this._reorderAnimTimer) {
+      clearTimeout(this._reorderAnimTimer);
+      this._reorderAnimTimer = null;
+    }
+    this._reorderAnimState = reorderAnim.cancel(this._reorderAnimState);
+  },
+
+  _finishReorderAnim(token) {
+    if (token !== undefined && !this._isReorderAnimLive(token)) return;
+    if (this._reorderAnimTimer) {
+      clearTimeout(this._reorderAnimTimer);
+      this._reorderAnimTimer = null;
+    }
+    this._reorderAnimState = reorderAnim.finish(this._reorderAnimState);
+    if (this._unloaded) return;
+    const current = this.data.exerciseGroups || [];
+    if (!reorderAnim.hasStyles(current)) return;
+    this.setData({ exerciseGroups: reorderAnim.clearStyles(current) });
+  },
+
+  _startReorderAnim(plan, groups, payload) {
+    if (this._reorderAnimTimer) {
+      clearTimeout(this._reorderAnimTimer);
+      this._reorderAnimTimer = null;
+    }
+    const state = reorderAnim.start(this._reorderAnimState, plan);
+    this._reorderAnimState = state;
+    const token = state.token;
+    const durationMs = state.durationMs || plan.durationMs;
+    const initialGroups = reorderAnim.applyInitialStyles(groups, plan);
+    this.setData({ ...payload, exerciseGroups: initialGroups }, () => {
+      if (!this._isReorderAnimLive(token)) return;
+      this._nextFrame().then(() => {
+        if (!this._isReorderAnimLive(token)) return;
+        this._reorderAnimState = reorderAnim.markRunning(this._reorderAnimState);
+        const settleGroups = reorderAnim.applySettleStyles(this.data.exerciseGroups || [], plan);
+        this.setData({ exerciseGroups: settleGroups }, () => {
+          if (!this._isReorderAnimLive(token)) return;
+          this._reorderAnimTimer = setTimeout(() => {
+            this._reorderAnimTimer = null;
+            if (!this._isReorderAnimLive(token)) return;
+            this._finishReorderAnim(token);
+          }, durationMs + reorderAnim.CLEANUP_BUFFER_MS);
+        });
+      });
+    });
   },
 
   _startTimer(startTime) {
@@ -833,6 +982,7 @@ Page({
     const session = await app.ensureRunningSession();
     if (!session) return;
     const sessionId = session._id || session.id;
+    this._cancelReorderAnim();
     this.setData({ runningSession: session, currentSessionId: sessionId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0' });
     this._syncBgVideo();   // 刚开始训练还没有动作 → 纯色背景
     this._startTimer(session.start_time || new Date().toISOString());
@@ -851,6 +1001,7 @@ Page({
 
     if (gId) {
       // global 有 session 且与本地不同 → global 是权威来源(其他页面刚创建/切换过)
+      this._cancelReorderAnim();
       this.setData({ runningSession: g, currentSessionId: gId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0' });
       this._syncBgVideo();   // 恢复训练中 → 重新判断背景视频
       if (g.start_time) this._startTimer(g.start_time);
@@ -909,6 +1060,11 @@ Page({
     if (r.result && r.result.success) {
       app.setRunningSession(null);  // 关键: 清掉全局, 否则后续 orb tap 会拿到过期数据
       this._stopTimers();
+      this._cancelReorderAnim();
+      // 结束训练时如果恰好还在重排动画里, 先把临时动画样式清掉再传给总结弹框
+      if (reorderAnim.hasStyles(this.data.exerciseGroups || [])) {
+        this.setData({ exerciseGroups: reorderAnim.clearStyles(this.data.exerciseGroups || []) });
+      }
       // Show workout summary modal
       // ⚠️ session.duration 的语义是**秒**(后端 TIMESTAMPDIFF(SECOND, ...)),
       //    而 workout-summary-modal 内部也是按秒换算成分钟 —— 这里传秒, 别传毫秒。
@@ -1516,6 +1672,7 @@ Page({
         wx.showToast({ title: this._t('RECOMMEND_START_FAILED') || '训练开启失败, 请稍后再试', icon: 'none' });
         return;
       }
+      this._cancelReorderAnim();
       this.setData({
         runningSession: session,
         currentSessionId: session._id || session.id,
