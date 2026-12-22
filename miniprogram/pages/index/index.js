@@ -6,6 +6,7 @@ const { calcSetsCalories, rowVolumeKg } = require('../../utils/calories.js');
 // 「当前在练的动作」判定 —— 抽成纯函数, 页面与自检(check-recommend.js)共用同一份
 // 逻辑, 自检里跑的就是线上真正在跑的那段判定。
 const { pickCurrentExercise } = require('../../utils/current-exercise.js');
+const { formatNumberForInput } = require('../../utils/numberInput.js');
 // 达人推荐数据层 —— 与活动页**完全同源**(utils/pro-shares.js → 真接口 pro.shares)
 const { fetchShares } = require('../../utils/pro-shares.js');
 
@@ -35,6 +36,9 @@ Page({
     exerciseCount: 0,
     restTime: '--:--',
     exerciseGroups: [],
+    // 行内编辑: 正在编辑的那条动作记录 id + 草稿值(字符串, 直接绑 input.value)
+    editingSetId: null,
+    editingDraft: { weight: '', reps: '', duration: '', distance: '' },
     recentSessions: [],
     imgPrefix: '',
 
@@ -946,6 +950,11 @@ Page({
   },
 
   onExerciseTap(e) {
+    // 行内编辑中点到卡片空白处 = 先保存这条记录, 不打开编辑弹框
+    if (this.data.editingSetId != null) {
+      this._flushSetEdit();
+      return;
+    }
     const item = e.currentTarget.dataset.item;
     if (!item) return;
     // Open edit modal for this exercise group
@@ -954,6 +963,181 @@ Page({
       editingGroup: item,
       currentSessionId: this.data.runningSession ? (this.data.runningSession._id || this.data.runningSession.id) : null,
     });
+  },
+
+  // ══════════════════════════════════════════════════════════
+  //  动作记录: 卡片上的「+」新增一条 + 行内编辑(点数值 → 输入框 → 失焦保存)
+  // ══════════════════════════════════════════════════════════
+
+  _sessionId() {
+    return this.data.currentSessionId
+      || (this.data.runningSession && (this.data.runningSession._id || this.data.runningSession.id))
+      || null;
+  },
+
+  /** 在 exerciseGroups 里按 set id 找到 { group, set } */
+  _findSet(setId) {
+    const groups = this.data.exerciseGroups || [];
+    for (const group of groups) {
+      const set = (group.sets || []).find(s => Number(s.id) === Number(setId));
+      if (set) return { group, set };
+    }
+    return null;
+  },
+
+  /**
+   * 「+」: 给这个动作再记一条(继承上一条的数值), 不弹框。
+   * ⚠️ 没有可继承的记录(该动作一条都没有)时, 不能凭空写一条全 0 的记录 ——
+   *    列表按 weight/reps/时长/距离 > 0 才显示, 全 0 写进去也看不见。
+   *    这种情况下退回编辑弹框, 让用户自己填。
+   */
+  async onAddSetTap(e) {
+    const exerciseId = Number(e.currentTarget.dataset.exid);
+    const sessionId = this._sessionId();
+    if (!sessionId) return;
+    if (this._addingSet) return;
+    // 有正在编辑的记录 → 先落库, 免得新增后的刷新把它冲掉
+    await this._flushSetEdit();
+
+    const group = (this.data.exerciseGroups || []).find(g => Number(g.exercise_id) === exerciseId);
+    if (!group) return;
+    const sets = group.sets || [];
+    if (sets.length === 0) {
+      this.setData({
+        showEditModal: true,
+        editingGroup: group,
+        currentSessionId: sessionId,
+      });
+      return;
+    }
+
+    const last = sets[sets.length - 1];
+    this._addingSet = true;
+    try {
+      await api.callCloud('exercise.add', {
+        session_id: sessionId,
+        exercise_id: group.exercise_id,
+        name_zh: group.name_zh,
+        name_en: group.name_en || null,
+        image_name: group.image_name || null,
+        video_name: group.video_name || null,
+        weight: last.weight || 0,
+        reps: last.reps || 0,
+        weight_unit: last.weight_unit || 'kg',
+        duration_sec: last.duration_sec > 0 ? last.duration_sec : null,
+        distance_km: last.distance_km > 0 ? last.distance_km : null,
+      });
+      // 刚记了一条 → 它就是"当前在练的动作"
+      this._pendingAddedExerciseId = group.exercise_id;
+      this._markCurrentExercise(group.exercise_id);
+      await this._loadExerciseGroups(sessionId);
+    } catch (err) {
+      console.warn('[index] onAddSetTap failed:', err);
+      wx.showToast({ title: '添加失败', icon: 'none' });
+    } finally {
+      this._addingSet = false;
+    }
+  },
+
+  /** 点一条记录 → 数值换成输入框(默认带当前值) */
+  onSetTap(e) {
+    const setId = e.currentTarget.dataset.setid;
+    if (setId == null) return;
+    if (Number(this.data.editingSetId) === Number(setId)) return;   // 已在编辑这一条
+    const found = this._findSet(setId);
+    if (!found) return;
+    // 上一条还没保存 → 先落库
+    this._flushSetEdit();
+    const s = found.set;
+    this.setData({
+      editingSetId: s.id,
+      editingDraft: {
+        weight: formatNumberForInput(s.weight),
+        reps: s.reps != null ? String(s.reps) : '0',
+        duration: s.duration_sec > 0 ? String(s.duration_sec) : '',
+        distance: s.distance_km > 0 ? formatNumberForInput(s.distance_km) : '',
+      },
+    });
+  },
+
+  onSetFieldInput(e) {
+    const field = e.currentTarget.dataset.field;
+    if (!field) return;
+    this.setData({ [`editingDraft.${field}`]: e.detail.value });
+  },
+
+  onSetFieldFocus() {
+    // 从一个输入框点到同一条记录的另一个输入框 → 不算"点到空白处", 撤销退出计时
+    if (this._editExitTimer) {
+      clearTimeout(this._editExitTimer);
+      this._editExitTimer = null;
+    }
+  },
+
+  onSetFieldBlur() {
+    // 失焦 = 用户点到别处 → 稍等一下(留给"切到另一个输入框"的机会)再保存
+    if (this._editExitTimer) clearTimeout(this._editExitTimer);
+    this._editExitTimer = setTimeout(() => {
+      this._editExitTimer = null;
+      this._commitSetEdit();
+    }, 220);
+  },
+
+  /** 立即保存正在编辑的记录(有挂起的失焦计时也一并清掉) */
+  async _flushSetEdit() {
+    if (this._editExitTimer) {
+      clearTimeout(this._editExitTimer);
+      this._editExitTimer = null;
+    }
+    await this._commitSetEdit();
+  },
+
+  async _commitSetEdit() {
+    const setId = this.data.editingSetId;
+    if (setId == null) return;
+    const draft = this.data.editingDraft || {};
+    const found = this._findSet(setId);
+    // 先退出编辑态(避免保存过程中的刷新把输入框留在半路)
+    this.setData({ editingSetId: null });
+    if (!found) return;
+    const { set } = found;
+    const sessionId = this._sessionId();
+    if (!sessionId) return;
+
+    const num = (v) => {
+      const n = parseFloat(v);
+      return isFinite(n) ? n : 0;
+    };
+    const next = {
+      weight: num(draft.weight),
+      reps: Math.round(num(draft.reps)),
+      duration_sec: num(draft.duration),
+      distance_km: num(draft.distance),
+    };
+    const isDuration = set.duration_sec > 0;
+    const isDistance = set.distance_km > 0;
+    const changed = next.weight !== (set.weight || 0)
+      || next.reps !== (set.reps || 0)
+      || (isDuration && next.duration_sec !== set.duration_sec)
+      || (isDistance && next.distance_km !== set.distance_km);
+    if (!changed) return;
+
+    try {
+      await api.callCloud('exercise.update', {
+        id: set.id,
+        session_id: sessionId,
+        weight: next.weight,
+        reps: next.reps,
+        weight_unit: set.weight_unit || 'kg',
+        // 不适用的字段传 undefined → JSON 序列化省略 → 后端不动这一列
+        duration_sec: isDuration ? next.duration_sec : undefined,
+        distance_km: isDistance ? next.distance_km : undefined,
+      });
+      await this._loadExerciseGroups(sessionId);
+    } catch (err) {
+      console.warn('[index] _commitSetEdit failed:', err);
+      wx.showToast({ title: '保存失败', icon: 'none' });
+    }
   },
 
   onEditModalClose() {

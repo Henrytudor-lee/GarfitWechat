@@ -372,6 +372,49 @@
   font-weight: 500;
 }
 
+.ec-add-set {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #131313;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ec-add-set-icon {
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 编辑态描边用 box-shadow: 加 border 会把这一格撑大 2rpx, 网格会轻微跳动 */
+.ec-set-item.is-editing {
+  box-shadow: 0 0 0 1rpx var(--primary-text);
+}
+
+.ec-set-input {
+  flex: 1;
+  min-width: 0;
+  height: 44rpx;
+  box-sizing: border-box;
+  padding: 0 8rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #fff;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid var(--primary-text);
+  border-radius: 8rpx;
+}
+
+.page.theme-day .ec-set-input {
+  color: #1a1a1a;
+  background: rgba(0, 0, 0, 0.06);
+}
+
 .ec-volume {
   display: flex;
   flex-direction: column;

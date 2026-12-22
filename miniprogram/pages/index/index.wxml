@@ -144,17 +144,59 @@
             <view class="ec-name">{{locale === 'en' ? item.name_en : item.name_zh}}</view>
             <view class="ec-sets-count">{{item.sets.length}} {{item.sets.length === 1 ? t.SET : t.SETS}}</view>
           </view>
+          <!-- 「+」新增一条动作记录: 主题色圆形容器, 放在卡路里左侧
+               catchtap → 不冒泡到卡片(卡片整块点击是打开编辑弹框) -->
+          <view class="ec-add-set" catchtap="onAddSetTap" data-exid="{{item.exercise_id}}">
+            <text class="ec-add-set-icon">+</text>
+          </view>
           <view class="ec-volume">
             <view class="ec-vol-num">{{item.totalCalories}} {{t.CAL_UNIT_SHORT}}</view>
             <view class="ec-vol-label">{{t.CAL_UNIT}}</view>
           </view>
         </view>
-        <!-- Sets grid: 2 columns -->
+        <!-- Sets grid: 2 columns
+             ⚠️ 每条记录点击进入**行内编辑**(catchtap, 不打开编辑弹框):
+             数值换成输入框, 默认显示当前值; 失焦(点到别处)自动保存。 -->
         <view class="ec-sets-grid">
-          <view class="ec-set-item" wx:for="{{item.sets}}" wx:for-item="s" wx:key="id">
+          <view
+            class="ec-set-item {{editingSetId === s.id ? 'is-editing' : ''}}"
+            wx:for="{{item.sets}}"
+            wx:for-item="s"
+            wx:key="id"
+            catchtap="onSetTap"
+            data-setid="{{s.id}}"
+            data-exid="{{item.exercise_id}}"
+          >
             <view class="ec-set-num {{item.isLatestAdded && s.id === item.latestSetId ? 'latest-set-num' : ''}}">{{index + 1}}</view>
+            <!-- 编辑态: 每个展示出来的数值都换成输入框(默认带当前值) -->
+            <block wx:if="{{editingSetId === s.id}}">
+              <block wx:if="{{s.distance_km > 0}}">
+                <input class="ec-set-input" type="digit" value="{{editingDraft.distance}}" data-field="distance" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit">{{t.KM}}</text>
+                <view class="ec-set-sep" wx:if="{{s.duration_sec > 0}}">·</view>
+                <input wx:if="{{s.duration_sec > 0}}" class="ec-set-input" type="number" value="{{editingDraft.duration}}" data-field="duration" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit" wx:if="{{s.duration_sec > 0}}">{{t.DURATION_UNIT}}</text>
+                <view class="ec-set-sep" wx:if="{{s.weight > 0}}">·</view>
+                <input wx:if="{{s.weight > 0}}" class="ec-set-input" type="digit" value="{{editingDraft.weight}}" data-field="weight" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit" wx:if="{{s.weight > 0}}">{{s.weight_unit}}</text>
+              </block>
+              <block wx:elif="{{s.duration_sec > 0}}">
+                <input class="ec-set-input" type="number" value="{{editingDraft.duration}}" data-field="duration" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit">{{t.DURATION_UNIT}}</text>
+                <view class="ec-set-sep" wx:if="{{s.weight > 0}}">·</view>
+                <input wx:if="{{s.weight > 0}}" class="ec-set-input" type="digit" value="{{editingDraft.weight}}" data-field="weight" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit" wx:if="{{s.weight > 0}}">{{s.weight_unit}}</text>
+              </block>
+              <block wx:else>
+                <input class="ec-set-input" type="digit" value="{{editingDraft.weight}}" data-field="weight" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit">{{s.weight_unit}}</text>
+                <view class="ec-set-sep">×</view>
+                <input class="ec-set-input" type="number" value="{{editingDraft.reps}}" data-field="reps" bindinput="onSetFieldInput" bindfocus="onSetFieldFocus" bindblur="onSetFieldBlur" />
+                <text class="ec-set-unit">{{t.REPS_UNIT}}</text>
+              </block>
+            </block>
             <!-- 距离类: 距离必显, 时长可选, 负重可选 -->
-            <block wx:if="{{s.distance_km > 0}}">
+            <block wx:elif="{{s.distance_km > 0}}">
               <view class="ec-set-val reps">{{s.distance_km}} <text class="ec-set-unit">{{t.KM}}</text></view>
               <view class="ec-set-sep" wx:if="{{s.duration_sec > 0}}">·</view>
               <view class="ec-set-val reps" wx:if="{{s.duration_sec > 0}}">{{s.duration_sec}} <text class="ec-set-unit">{{t.DURATION_UNIT}}</text></view>
