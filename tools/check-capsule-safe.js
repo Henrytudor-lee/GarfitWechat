@@ -431,6 +431,13 @@ const AUDIT = [
   //   取不到用 statusBarHeight 兜底, 绝不为 0) → 顶部只留胶囊区那一段
   { name: '全部推荐弹框', conflict: '否', fixedNow: '否', kind: 'fullscreen', offsetRpx: 24,
     covers: ['components/recommend-sheet/index.wxss:.rsheet-mask'] },
+  // ── 2026-12-21 饮食记录页 ──
+  //   弹层顶边 = 胶囊底边 + 4px、高 = 视口 - 让位(utils/window-metrics.js 实时算,
+  //   取不到用 statusBarHeight 兜底, 绝不为 0) → 右上角 ✕ 始终在胶囊下方
+  { name: '饮食添加食物弹层', conflict: '否', fixedNow: '否', kind: 'fullscreen', offsetRpx: 0,
+    covers: ['pages/diet/index.wxss:.diet-sheet-mask'] },
+  { name: '饮食页悬浮「+」', conflict: '否', fixedNow: '否', kind: 'none',
+    covers: ['pages/diet/index.wxss:.diet-fab'] },
 ];
 
 // ① 仓库里所有 position:fixed 的浮层/固定元素都要在清单里

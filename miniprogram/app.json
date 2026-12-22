@@ -7,6 +7,7 @@
     "pages/my-shares/index",
     "pages/library/index",
     "pages/activity/index",
+    "pages/diet/index",
     "pages/stats/index",
     "pages/profile/index",
     "pages/guide/index",
@@ -52,6 +53,12 @@
         "text": "Activity",
         "iconPath": "images/icons/activity.png",
         "selectedIconPath": "images/icons/activity-active.png"
+      },
+      {
+        "pagePath": "pages/diet/index",
+        "text": "Diet",
+        "iconPath": "images/icons/diet.png",
+        "selectedIconPath": "images/icons/diet-active.png"
       },
       {
         "pagePath": "pages/stats/index",
