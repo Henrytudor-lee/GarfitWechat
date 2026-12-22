@@ -27,11 +27,16 @@ const EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)';   // ease-out, iOS 观感
 const MIN_DELTA_PX = 0.5;      // 小于半个像素的差值不算位移, 不播动画
 const CLEANUP_BUFFER_MS = 80;  // 过渡结束后的清理余量(给视图层留一点余量, 不参与位移计算)
 
-// 与 index.wxss 的口径保持一致(只用于"没有 DOM 实测值"时的兜底)
-const CARD_GAP_RPX = 12;       // .exercise-list { gap: 12rpx }
-const GRID_GAP_RPX = 16;       // .ec-sets-grid { gap: 16rpx }
-const LATEST_PAD_RPX = 2;      // .exercise-card-track.latest-added { padding: 1rpx } 上下各 1rpx
-const GRID_COLUMNS = 2;        // .ec-sets-grid { grid-template-columns: 1fr 1fr }
+// 与 index.wxss 的口径保持一致(优先用 DOM 实测值, 这些常量只是"量不到"时的兜底)
+// ⚠️ 自检 tools/check-reorder-anim.js 会解析 index.wxss 与这里逐项对账:
+//    改了 index.wxss 的 gap / grid-template-columns / padding 而没同步这里 → 自检直接失败。
+const LAYOUT_METRICS = {
+  cardGapRpx: 12,       // .exercise-list { gap: 12rpx }
+  gridGapRpx: 16,       // .ec-sets-grid { gap: 16rpx }
+  gridColumns: 2,       // .ec-sets-grid { grid-template-columns: 1fr 1fr }
+  latestPadSideRpx: 1,  // .exercise-card-track.latest-added { padding: 1rpx } 单边
+  latestPadRpx: 2,      // padding 1rpx 上下各一 → 垂直合计 2rpx
+};
 
 const PHASE = {
   IDLE: 'idle',
@@ -63,19 +68,122 @@ function num(v) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-/**
- * 从 .ec-set-item 的 rect 列表里挑一行的高度(取中位数, 容忍某一行恰好是编辑态偏高)
- * @param {Array<{height:number}>} setItemRects
- * @returns {number} 量不到返回 0
- */
-function pickRowHeight(setItemRects) {
-  if (!Array.isArray(setItemRects)) return 0;
-  const heights = setItemRects
+function medianHeight(rects) {
+  if (!Array.isArray(rects)) return 0;
+  const heights = rects
     .map((r) => num(r && r.height))
     .filter((h) => Number.isFinite(h) && h > 0)
     .sort((a, b) => a - b);
   if (!heights.length) return 0;
   return heights[Math.floor(heights.length / 2)];
+}
+
+function medianPositive(values) {
+  const arr = (Array.isArray(values) ? values : [])
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .sort((a, b) => a - b);
+  if (!arr.length) return 0;
+  return arr[Math.floor(arr.length / 2)];
+}
+
+/**
+ * 从 .ec-set-item 的 rect 列表里挑一行的高度(取中位数, 容忍某一行恰好是编辑态偏高)
+ *
+ * 行高优先用"本次发生位移的那张卡自身"的 .ec-set-item 实测值,
+ * 取不到(该卡没量到/不在屏幕内等)再退回全页所有 .ec-set-item 的中位数。
+ *
+ * @param {Array<{height:number}>} setItemRects 全页所有 .ec-set-item 的 rect
+ * @param {Array<{height:number}>} [movedCardSetItems] 目标卡自身的 .ec-set-item 的 rect
+ * @returns {number} 量不到返回 0
+ */
+function pickRowHeight(setItemRects, movedCardSetItems) {
+  const own = medianHeight(movedCardSetItems);
+  if (own > 0) return own;
+  return medianHeight(setItemRects);
+}
+
+/**
+ * 把全页扁平的 .ec-set-item rect 按所属卡片分组(供 pickRowHeight / measureGridMetrics 使用)
+ *
+ * 小程序 selector query 的 selectAll 只能拿到扁平列表, 这里按 rect 的垂直中心
+ * 落在哪张 .exercise-card-track 的 top~bottom 之内归组; 不属于任何卡片轨道的
+ * 孤立 rect 不参与分组(避免把其它来源的同名节点混进目标卡行高)。
+ *
+ * @param {Array<{top:number,height:number}>} tracks .exercise-card-track 的 rect(与旧 groups 同序)
+ * @param {Array<{top:number,height:number}>} setItems .ec-set-item 的 rect
+ * @returns {Array<Array<object>>} 与 tracks 一一对应的分组
+ */
+function groupSetItemsByTracks(tracks, setItems) {
+  const list = Array.isArray(tracks) ? tracks : [];
+  const groups = list.map(() => []);
+  if (!Array.isArray(setItems) || !list.length) return groups;
+  const bounds = list.map((t) => {
+    const top = num(t && t.top);
+    const height = num(t && t.height);
+    return Number.isFinite(top) && Number.isFinite(height) && height > 0
+      ? { top, bottom: top + height }
+      : null;
+  });
+  setItems.forEach((item) => {
+    if (!item) return;
+    const top = num(item.top);
+    const height = num(item.height);
+    if (!Number.isFinite(top) || !Number.isFinite(height) || height <= 0) return;
+    const center = top + height / 2;
+    for (let i = 0; i < bounds.length; i++) {
+      const b = bounds[i];
+      if (!b) continue;
+      if (center >= b.top && center <= b.bottom) {
+        groups[i].push(item);
+        return;
+      }
+    }
+  });
+  return groups;
+}
+
+/**
+ * 从按卡片分组的 .ec-set-item rect 实测网格列数与垂直行距
+ * 量不到时返回 0 → computePlan 退回 LAYOUT_METRICS(与 index.wxss 对账过的常量)
+ *
+ * @param {Array<Array<object>>} setItemsByCard groupSetItemsByTracks 的结果
+ * @returns {{gridColumns:number,gridGap:number}}
+ */
+function measureGridMetrics(setItemsByCard) {
+  const out = { gridColumns: 0, gridGap: 0 };
+  if (!Array.isArray(setItemsByCard)) return out;
+  const colCounts = [];
+  const gaps = [];
+  setItemsByCard.forEach((rects) => {
+    if (!Array.isArray(rects) || !rects.length) return;
+    const items = rects
+      .map((r) => ({ top: num(r && r.top), height: num(r && r.height) }))
+      .filter((r) => Number.isFinite(r.top) && Number.isFinite(r.height) && r.height > 0)
+      .sort((a, b) => a.top - b.top);
+    if (!items.length) return;
+    // 同一行: top 差在 1px 内 (网格同一行顶部对齐)
+    const rows = [];
+    items.forEach((r) => {
+      const row = rows[rows.length - 1];
+      if (row && Math.abs(r.top - row[0].top) < 1) row.push(r);
+      else rows.push([r]);
+    });
+    const maxCols = rows.reduce((m, row) => Math.max(m, row.length), 0);
+    if (maxCols >= 2) colCounts.push(maxCols);
+    for (let i = 1; i < rows.length; i++) {
+      const prevTop = rows[i - 1][0].top;
+      const prevBottom = rows[i - 1].reduce((m, r) => Math.max(m, r.top + r.height), prevTop);
+      const nextTop = rows[i][0].top;
+      const gap = nextTop - prevBottom;
+      if (gap > 0) gaps.push(gap);
+    }
+  });
+  if (colCounts.length) {
+    const max = Math.max.apply(null, colCounts);
+    if (max >= 2) out.gridColumns = max;
+  }
+  out.gridGap = medianPositive(gaps);
+  return out;
 }
 
 function noPlan(reason) {
@@ -92,6 +200,9 @@ function noPlan(reason) {
  * @param {number} input.rowHeight 一条 .ec-set-item 的高度(px) —— 新增一组时多出的行高
  * @param {number} input.windowWidth 窗口宽度(px), 用于把 rpx 折算成 px
  * @param {number} [input.cardGap] 卡片间距(px); 不传则用旧 rect 反推, 再退回 12rpx
+ * @param {number} [input.gridGap] 网格行距(px, DOM 实测); 量不到退回 16rpx
+ * @param {number} [input.gridColumns] 网格列数(DOM 实测); 量不到退回 2 列
+ * @param {number} [input.latestPad] latest-added 垂直内边距合计(px, DOM 实测); 退回 2rpx
  * @returns {{animate:boolean,reason:string,items:Array,durationMs:number,easing:string}}
  *   items 与 newGroups 同序: { exerciseId, delta, movedUp, oldIndex, newIndex }
  *   delta > 0 = 模块上移(旧的 top 在下面 → 初始反向偏移为正, 向上过渡回 0)
@@ -134,6 +245,16 @@ function computePlan(input) {
   const rpx = windowWidth / 750;
   const rowHeight = num(opt.rowHeight);
 
+  // 布局口径: DOM 实测优先, 量不到才退回与 index.wxss 对账过的常量
+  const measuredGridGap = num(opt.gridGap);
+  const gridGap = measuredGridGap > 0 ? measuredGridGap : LAYOUT_METRICS.gridGapRpx * rpx;
+  const measuredLatestPad = num(opt.latestPad);
+  const latestPad = measuredLatestPad >= 0 ? measuredLatestPad : LAYOUT_METRICS.latestPadRpx * rpx;
+  const measuredColumns = num(opt.gridColumns);
+  const gridColumns = Number.isFinite(measuredColumns) && measuredColumns >= 1
+    ? Math.floor(measuredColumns)
+    : LAYOUT_METRICS.gridColumns;
+
   // ③ 预测每个模块在新顺序下的高度(旧高度 + grid 行数变化 + latest-added 内边距变化)
   const newHeights = new Map();
   for (let i = 0; i < newGroups.length; i++) {
@@ -142,14 +263,14 @@ function computePlan(input) {
     const old = oldMap.get(k);
     if (!old) return noPlan('set-changed');
 
-    const oldRows = Math.ceil(setsCountOf(old.group) / GRID_COLUMNS);
-    const newRows = Math.ceil(setsCountOf(g) / GRID_COLUMNS);
+    const oldRows = Math.ceil(setsCountOf(old.group) / gridColumns);
+    const newRows = Math.ceil(setsCountOf(g) / gridColumns);
     const rowDelta = newRows - oldRows;
     if (rowDelta !== 0 && !(rowHeight > 0)) return noPlan('bad-row-height');
 
     const rowsGapDelta = Math.max(newRows - 1, 0) - Math.max(oldRows - 1, 0);
-    const gridDelta = rowDelta * (rowHeight > 0 ? rowHeight : 0) + rowsGapDelta * (GRID_GAP_RPX * rpx);
-    const padDelta = ((isLatestOf(g) ? 1 : 0) - (isLatestOf(old.group) ? 1 : 0)) * (LATEST_PAD_RPX * rpx);
+    const gridDelta = rowDelta * (rowHeight > 0 ? rowHeight : 0) + rowsGapDelta * gridGap;
+    const padDelta = ((isLatestOf(g) ? 1 : 0) - (isLatestOf(old.group) ? 1 : 0)) * latestPad;
     newHeights.set(k, old.rect.height + gridDelta + padDelta);
   }
 
@@ -162,7 +283,7 @@ function computePlan(input) {
       const t1 = num(oldRects[1] && oldRects[1].top);
       if (Number.isFinite(t0) && Number.isFinite(h0) && Number.isFinite(t1)) cardGap = t1 - (t0 + h0);
     }
-    if (!(cardGap >= 0)) cardGap = CARD_GAP_RPX * rpx;
+    if (!(cardGap >= 0)) cardGap = LAYOUT_METRICS.cardGapRpx * rpx;
   }
 
   const listTop = oldRects[0].top;
@@ -304,8 +425,11 @@ module.exports = {
   EASING,
   MIN_DELTA_PX,
   CLEANUP_BUFFER_MS,
+  LAYOUT_METRICS,
   PHASE,
   pickRowHeight,
+  groupSetItemsByTracks,
+  measureGridMetrics,
   computePlan,
   applyInitialStyles,
   applySettleStyles,

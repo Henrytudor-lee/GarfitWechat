@@ -526,13 +526,23 @@ Page({
         const geo = await this._measureExerciseReorderGeometry();
         if (!sameLoad()) return;
         if (geo) {
+          // 行高优先取"本次发生位移的那张卡"(刚点了 + 的动作卡)自己的 .ec-set-item 实测值,
+          // 取不到再退回全页 .ec-set-item 的中位数。
+          const targetIndex = baseGroups.findIndex((g) => g && Number(g.exercise_id) === Number(addedExerciseId));
+          const targetSetItems = targetIndex >= 0 && Array.isArray(geo.setItemsByTrack)
+            ? geo.setItemsByTrack[targetIndex]
+            : null;
+          const grid = geo.gridMetrics || {};
           const win = getWindowMetrics();
           const plan = reorderAnim.computePlan({
             oldGroups: baseGroups,
             newGroups: groups,
             oldRects: geo.tracks,
-            rowHeight: reorderAnim.pickRowHeight(geo.setItems),
+            rowHeight: reorderAnim.pickRowHeight(geo.setItems, targetSetItems),
             windowWidth: win && win.windowWidth ? win.windowWidth : 0,
+            // 网格行距/列数同样优先用 DOM 实测, 量不到由 reorder-anim 用与 index.wxss 对账过的常量兜底
+            gridGap: grid.gridGap > 0 ? grid.gridGap : undefined,
+            gridColumns: grid.gridColumns > 0 ? grid.gridColumns : undefined,
           });
           if (plan.animate) {
             this._startReorderAnim(plan, groups, payload);
@@ -589,9 +599,16 @@ Page({
         query.selectAll('.ec-set-item').boundingClientRect();
         query.exec((res) => {
           if (!Array.isArray(res)) { resolve(null); return; }
+          const tracks = Array.isArray(res[0]) ? res[0] : [];
+          const setItems = Array.isArray(res[1]) ? res[1] : [];
+          // 扁平 rect → 按卡片分组(目标卡行高优先取自己那一组), 并实测网格列数/行距
+          const setItemsByTrack = reorderAnim.groupSetItemsByTracks(tracks, setItems);
+          const gridMetrics = reorderAnim.measureGridMetrics(setItemsByTrack);
           resolve({
-            tracks: Array.isArray(res[0]) ? res[0] : [],
-            setItems: Array.isArray(res[1]) ? res[1] : [],
+            tracks,
+            setItems,
+            setItemsByTrack,
+            gridMetrics,
           });
         });
       } catch (err) {
@@ -611,19 +628,29 @@ Page({
       this._reorderAnimTimer = null;
     }
     this._reorderAnimState = reorderAnim.cancel(this._reorderAnimState);
+    // 取消本身就把卡片上的行内样式清干净(数据层 + 视图层) ——
+    // 不能依赖调用方顺手 setData(exerciseGroups), 否则将来新增一个只 cancel 不 setData
+    // 的调用点, 卡片会被永久留在偏移位置。
+    this._clearReorderStylesInData();
   },
 
   _finishReorderAnim(token) {
-    if (token !== undefined && !this._isReorderAnimLive(token)) return;
-    if (this._reorderAnimTimer) {
-      clearTimeout(this._reorderAnimTimer);
-      this._reorderAnimTimer = null;
+    if (token !== undefined && !this._isReorderAnimLive(token)) {
+      if (this._unloaded) this._clearReorderStylesInData();
+      return;
     }
+    if (this._reorderAnimTimer) { clearTimeout(this._reorderAnimTimer); this._reorderAnimTimer = null; }
     this._reorderAnimState = reorderAnim.finish(this._reorderAnimState);
-    if (this._unloaded) return;
-    const current = this.data.exerciseGroups || [];
-    if (!reorderAnim.hasStyles(current)) return;
-    this.setData({ exerciseGroups: reorderAnim.clearStyles(current) });
+    this._clearReorderStylesInData();
+  },
+
+  _clearReorderStylesInData() {
+    const current = (this.data && this.data.exerciseGroups) || [];
+    if (!reorderAnim.hasStyles(current)) return false;
+    const cleared = reorderAnim.clearStyles(current);
+    if (this._unloaded) this.data.exerciseGroups = cleared;  // 卸载后只清数据层, 不再 setData
+    else this.setData({ exerciseGroups: cleared });
+    return true;
   },
 
   _startReorderAnim(plan, groups, payload) {
