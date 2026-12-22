@@ -431,6 +431,10 @@ const AUDIT = [
   //   取不到用 statusBarHeight 兜底, 绝不为 0) → 顶部只留胶囊区那一段
   { name: '全部推荐弹框', conflict: '否', fixedNow: '否', kind: 'fullscreen', offsetRpx: 24,
     covers: ['components/recommend-sheet/index.wxss:.rsheet-mask'] },
+  // ── 2026-12-22 首页动作卡片删除模式透明遮罩(点模块外任意处/滑动退出) ──
+  //   全屏透明点击/滑动捕获层, 无可点 UI 元素(不是弹框); 微信胶囊在原生层, 不冲突
+  { name: '首页删除模式透明遮罩', conflict: '否', fixedNow: '否', kind: 'none',
+    covers: ['pages/index/index.wxss:.delete-mode-mask'] },
 ];
 
 // ① 仓库里所有 position:fixed 的浮层/固定元素都要在清单里

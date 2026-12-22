@@ -135,7 +135,7 @@
       <!-- wx:key 用稳定的 exercise_id(不是 index): 重排时节点按 key 复用,
            行内编辑/展开等状态不会错位到别的模块。
            reorderStyle: 重排位移过渡用的内联样式(动画结束后会被清空, 平时为 undefined)。 -->
-      <view class="exercise-card-track {{item.isLatestAdded ? 'latest-added' : ''}}" wx:for="{{exerciseGroups}}" wx:key="exercise_id" style="{{item.reorderStyle || ''}}">
+      <view class="exercise-card-track {{item.isLatestAdded ? 'latest-added' : ''}} {{deleteExerciseId === item.exercise_id ? 'is-delete-mode' : ''}}" wx:for="{{exerciseGroups}}" wx:key="exercise_id" style="{{item.reorderStyle || ''}}">
         <view class="exercise-card" data-item="{{item}}" bindtap="onExerciseTap">
         <!-- Header: image + name/sets + volume -->
         <view class="ec-header">
@@ -152,6 +152,11 @@
           <view class="ec-add-set" catchtap="onAddSetTap" data-exid="{{item.exercise_id}}">
             <text class="ec-add-set-icon">+</text>
           </view>
+          <!-- 删除模式开关: 在「+」右侧, 垃圾桶图标(catchtap 不冒泡到卡片)
+               点一下进入该动作的删除模式(每组最右出现 X 图标), 再点一下退出 -->
+          <view class="ec-delete-set {{deleteExerciseId === item.exercise_id ? 'is-active' : ''}}" catchtap="onDeleteModeTap" data-exid="{{item.exercise_id}}">
+            <image class="ec-delete-set-icon" src="/images/icons/delete1.png" mode="aspectFit" />
+          </view>
           <view class="ec-volume">
             <view class="ec-vol-num">{{item.totalCalories}} {{t.CAL_UNIT_SHORT}}</view>
             <view class="ec-vol-label">{{t.CAL_UNIT}}</view>
@@ -160,9 +165,9 @@
         <!-- Sets grid: 2 columns
              ⚠️ 每条记录点击进入**行内编辑**(catchtap, 不打开编辑弹框):
              数值换成输入框, 默认显示当前值; 失焦(点到别处)自动保存。 -->
-        <view class="ec-sets-grid">
+        <view class="ec-sets-grid {{deleteExerciseId === item.exercise_id ? 'is-delete-mode' : ''}}">
           <view
-            class="ec-set-item {{editingSetId === s.id ? 'is-editing' : ''}}"
+            class="ec-set-item {{editingSetId === s.id ? 'is-editing' : ''}} {{deleteExerciseId === item.exercise_id ? 'is-delete-mode' : ''}}"
             wx:for="{{item.sets}}"
             wx:for-item="s"
             wx:key="id"
@@ -218,6 +223,17 @@
               <view class="ec-set-sep">×</view>
               <view class="ec-set-val reps">{{s.reps}} <text class="ec-set-unit">{{t.REPS_UNIT}}</text></view>
             </block>
+            <!-- 删除模式: 该组最右侧出现删除 X 图标(catchtap 不冒泡到行内编辑/卡片) -->
+            <view
+              wx:if="{{deleteExerciseId === item.exercise_id}}"
+              class="ec-set-del"
+              catchtap="onDeleteSetTap"
+              data-setid="{{s.id}}"
+              data-exid="{{item.exercise_id}}"
+              data-setindex="{{index + 1}}"
+            >
+              <image class="ec-set-del-icon" src="/images/icons/delete.png" mode="aspectFit" />
+            </view>
           </view>
         </view>
         </view>
@@ -350,6 +366,15 @@
       </view>
     </view>
   </view>
+
+  <!-- 删除模式透明遮罩: 覆盖动作卡片以外的整屏(活动卡片本身 z-index 更高, 浮在遮罩上)
+       点遮罩任意处 / 在遮罩上滑动 → 退出删除模式, 避免"点了外面不退出" -->
+  <view
+    wx:if="{{deleteExerciseId != null}}"
+    class="delete-mode-mask"
+    catchtap="onDeleteModeExit"
+    catchtouchmove="onDeleteModeExit"
+  ></view>
 
   <!-- Custom Date Picker Modal -->
   <!-- catchtouchmove="noop": 只拦 tap 拦不住 touchmove —— 在弹层上滑动会带动背景页面滚动(滚动穿透) -->

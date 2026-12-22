@@ -42,6 +42,9 @@ Page({
     // 行内编辑: 正在编辑的那条动作记录 id + 草稿值(字符串, 直接绑 input.value)
     editingSetId: null,
     editingDraft: { weight: '', reps: '', duration: '', distance: '' },
+    // 删除模式: 当前处于删除模式的动作 exercise_id(null = 未进入)
+    // 单值字段 → 同一时刻只允许一个动作卡片处于删除模式
+    deleteExerciseId: null,
     recentSessions: [],
     imgPrefix: '',
 
@@ -199,8 +202,15 @@ Page({
   onHide() {
     // 切后台 / 跳走。回来时数据可能已过期, onShow 据此决定重新拉取
     this._wasHidden = true;
+    // 离开页面 → 退出删除模式(避免回来时残留遮罩与 X 按钮)
+    this._exitDeleteMode();
     // 背景视频: 切走就停播(不让它在后台继续放), 回来再接着播
     this._pauseBgVideo();
+  },
+
+  // 页面滚动 → 退出删除模式(与点外面等价; 遮罩拦截不到从活动卡片上开始的滑动)
+  onPageScroll() {
+    if (this.data.deleteExerciseId != null) this._exitDeleteMode();
   },
 
   onShow() {
@@ -309,7 +319,7 @@ Page({
         // ── 请求成功, 确实没有 running session → 两边一起清空, 保持一致 ──
         app.setRunningSession(null);
         this._cancelReorderAnim();
-        this.setData({ runningSession: null, currentSessionId: null, exerciseGroups: [], restTime: '--:--' });
+        this.setData({ runningSession: null, currentSessionId: null, exerciseGroups: [], restTime: '--:--', deleteExerciseId: null, editingSetId: null });
         this._stopTimers();
         this._syncBgVideo();   // 没有训练 → 背景视频停掉(纯色背景)
       } else {
@@ -500,6 +510,12 @@ Page({
         totalVolume: volume,
         totalCaloriesStr: formatCalories(totalCal),
       };
+      // 删除模式指向的动作如果整张卡片都消失了(最后一条记录被删) → 自动退出删除模式,
+      // 不留下残留的 deleteExerciseId/遮罩状态(幂等: 已是 null 时不动)
+      if (this.data.deleteExerciseId != null
+        && !groups.some((g) => Number(g.exercise_id) === Number(this.data.deleteExerciseId))) {
+        payload.deleteExerciseId = null;
+      }
 
       // ── 重排平滑上移动画(FLIP) ──────────────────────────────────
       // 只有"刚新增了记录/动作, 导致 _exerciseOrder 重新 prepend 了某个模块"且页面已有旧列表
@@ -1029,7 +1045,7 @@ Page({
     if (gId) {
       // global 有 session 且与本地不同 → global 是权威来源(其他页面刚创建/切换过)
       this._cancelReorderAnim();
-      this.setData({ runningSession: g, currentSessionId: gId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0' });
+      this.setData({ runningSession: g, currentSessionId: gId, exerciseGroups: [], exerciseCount: 0, totalVolume: 0, totalCaloriesStr: '0', deleteExerciseId: null, editingSetId: null });
       this._syncBgVideo();   // 恢复训练中 → 重新判断背景视频
       if (g.start_time) this._startTimer(g.start_time);
       this._loadExerciseGroups(gId);  // rest timer 由 _loadExerciseGroups 基于最新 create_time 设置
@@ -1116,6 +1132,8 @@ Page({
         totalVolume: 0,
         elapsedTime: '00:00:00',
         restTime: '--:--',
+        deleteExerciseId: null,
+        editingSetId: null,
       });
       // 结束训练 → 背景视频停播并销毁(纯色背景)
       this._clearBgVideo();
@@ -1133,6 +1151,8 @@ Page({
   },
 
   onExerciseTap(e) {
+    // 删除模式下点卡片本体 = 不打开编辑弹框, 也不退出删除模式(属于模块内部点击)
+    if (this.data.deleteExerciseId != null) return;
     // 行内编辑中点到卡片空白处 = 先保存这条记录, 不打开编辑弹框
     if (this.data.editingSetId != null) {
       this._flushSetEdit();
@@ -1179,6 +1199,8 @@ Page({
     const sessionId = this._sessionId();
     if (!sessionId) return;
     if (this._addingSet) return;
+    // 「+」是新增操作 → 若在删除模式先退出(恢复双列网格, 重排动画按正常布局量几何)
+    if (this.data.deleteExerciseId != null) this._exitDeleteMode();
     // 有正在编辑的记录 → 先落库, 免得新增后的刷新把它冲掉
     await this._flushSetEdit();
 
@@ -1222,8 +1244,113 @@ Page({
     }
   },
 
+  // ══════════════════════════════════════════════════════════
+  //  动作卡片「删除模式」: 点卡片头部垃圾桶 → 每组最右侧出现 X
+  //    · 点 X 确认后删该组(exercise.delete → 重新拉列表刷新组数/卡路里)
+  //    · 点模块外任意处/滚动/再点垃圾桶 → 退出并恢复按钮外观
+  //    · 状态只有 deleteExerciseId 一个字段 → 天然互斥(同一时刻只有一个卡片)
+  // ══════════════════════════════════════════════════════════
+
+  /** 卡片头部「垃圾桶」按钮: 进入/退出该动作的删除模式 */
+  async onDeleteModeTap(e) {
+    const exerciseId = Number(e.currentTarget.dataset.exid);
+    if (!Number.isFinite(exerciseId)) return;
+    // 再次点击当前删除模式的按钮 → 退出(与点外面等价)
+    if (this.data.deleteExerciseId != null
+      && Number(this.data.deleteExerciseId) === exerciseId) {
+      this._exitDeleteMode();
+      return;
+    }
+    if (this._deleteModeBusy) return;
+    this._deleteModeBusy = true;
+    try {
+      // 正在行内编辑某一组 → 先把草稿落库保存, 再进入删除模式, 避免输入丢失
+      if (this.data.editingSetId != null) {
+        await this._flushSetEdit();
+      }
+      // 保存/刷新期间该动作可能已被删空或训练已结束 → 不进入
+      const exists = (this.data.exerciseGroups || [])
+        .some(g => Number(g.exercise_id) === exerciseId);
+      if (!exists) return;
+      // 重排位移动画若还在跑 → 先收尾(清掉行内 transform), 再提升卡片层级
+      this._cancelReorderAnim();
+      // 单值字段: 直接覆盖 → 进入另一个卡片的删除模式时前一个自动退出
+      this.setData({ deleteExerciseId: exerciseId });
+    } finally {
+      this._deleteModeBusy = false;
+    }
+  },
+
+  /** 退出删除模式(清干净状态; 幂等, 重复调用安全) */
+  _exitDeleteMode() {
+    if (this.data.deleteExerciseId == null) return;
+    this.setData({ deleteExerciseId: null });
+  },
+
+  /** 删除模式透明遮罩: 点模块外任意处 / 在遮罩上滑动 → 退出删除模式 */
+  onDeleteModeExit() {
+    this._exitDeleteMode();
+  },
+
+  /** 删除模式下点某组右侧的 X → 弹确认框(写明删的是哪个动作、第几组) */
+  onDeleteSetTap(e) {
+    const exId = Number(e.currentTarget.dataset.exid);
+    const setId = Number(e.currentTarget.dataset.setid);
+    if (this.data.deleteExerciseId == null
+      || Number(this.data.deleteExerciseId) !== exId) return;
+    if (!Number.isFinite(setId) || this._deletingSetId != null) return;
+    const found = this._findSet(setId);
+    if (!found) return;
+    const sessionId = this._sessionId();
+    if (!sessionId) return;
+    const group = found.group;
+    const locale = this.data.locale || 'zh';
+    const name = locale === 'en' ? (group.name_en || group.name_zh) : group.name_zh;
+    const rawIndex = Number(e.currentTarget.dataset.setindex);
+    const setNo = Number.isFinite(rawIndex) && rawIndex > 0
+      ? rawIndex
+      : (group.sets || []).indexOf(found.set) + 1;
+    const content = this._t('DELETE_SET_CONFIRM', 'Delete set {n} of "{name}"? This cannot be undone.')
+      .replace(/\{name\}/g, name || '')
+      .replace(/\{n\}/g, String(setNo));
+    wx.showModal({
+      title: this._t('DELETE_SET_TITLE', 'Delete Set'),
+      content,
+      confirmText: this._t('DELETE', 'Delete'),
+      cancelText: this._t('CANCEL', 'Cancel'),
+      confirmColor: '#ef4444',
+      success: (res) => {
+        if (res && res.confirm) {
+          this._doDeleteSet(setId, exId, sessionId);
+        }
+      },
+    });
+  },
+
+  /** 真删: 调后端 exercise.delete → 重新拉列表(组数/卡路里/顺序随之刷新) */
+  async _doDeleteSet(setId, exerciseId, sessionId) {
+    if (this._deletingSetId != null) return;
+    this._deletingSetId = setId;
+    try {
+      await api.callCloud('exercise.delete', { id: setId, session_id: sessionId });
+      if (Number(this.data.editingSetId) === Number(setId)) {
+        this.setData({ editingSetId: null });
+      }
+      // 重新拉列表: 组数(ec-sets-count)、每组卡路里/合计算法都在 _loadExerciseGroups 里重算;
+      // 若该动作最后一条被删空, _loadExerciseGroups 会把 deleteExerciseId 清掉
+      await this._loadExerciseGroups(sessionId);
+    } catch (err) {
+      console.warn('[index] delete set failed:', err);
+      wx.showToast({ title: this._t('DELETE_SET_FAILED', 'Delete failed'), icon: 'none' });
+    } finally {
+      this._deletingSetId = null;
+    }
+  },
+
   /** 点一条记录 → 数值换成输入框(默认带当前值) */
   onSetTap(e) {
+    // 删除模式下点击记录本体不进入行内编辑(避免和每组右侧的删除 X 打架)
+    if (this.data.deleteExerciseId != null) return;
     const setId = e.currentTarget.dataset.setid;
     if (setId == null) return;
     if (Number(this.data.editingSetId) === Number(setId)) return;   // 已在编辑这一条

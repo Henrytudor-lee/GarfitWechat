@@ -390,6 +390,71 @@
   line-height: 1;
 }
 
+/* 卡片头部「垃圾桶」删除模式开关(紧挨「+」右侧): 与「+」同尺寸圆形按钮
+   普通态 = 低对比圆形容器 + 灰色垃圾桶图标; 删除模式中 = 红色描边/底色强调 */
+.ec-delete-set {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.ec-delete-set.is-active {
+  background: rgba(239, 68, 68, 0.20);
+  border-color: #ef4444;
+}
+
+.ec-delete-set-icon {
+  width: 30rpx;
+  height: 30rpx;
+  display: block;
+}
+
+/* 删除模式: 卡片浮在透明遮罩之上(遮罩 z-index 1200), 卡片内仍可点 */
+.exercise-card-track.is-delete-mode {
+  z-index: 1300;
+}
+
+/* 删除模式: 每组最右侧的删除 X 按钮
+   单列布局保证不挤压原有数值/单位; 热区 72rpx(36px), 用负上下 margin
+   抵掉热区外扩的高度, 行的排版高度不变 */
+.ec-sets-grid.is-delete-mode {
+  grid-template-columns: 1fr;
+}
+
+.ec-set-del {
+  width: 72rpx;
+  height: 72rpx;
+  margin: -18rpx 0 -18rpx 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ec-set-del-icon {
+  width: 40rpx;
+  height: 40rpx;
+  display: block;
+}
+
+/* 删除模式透明遮罩: 铺满视口, 承接"点卡片外任意处 / 滑动" → 退出删除模式 */
+.delete-mode-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1200;
+  background: transparent;
+}
+
 /* 编辑态描边用 box-shadow: 加 border 会把这一格撑大 2rpx, 网格会轻微跳动 */
 .ec-set-item.is-editing {
   box-shadow: 0 0 0 1rpx var(--primary-text);
@@ -964,6 +1029,16 @@
 
 .page.theme-day .ec-header {
   border-bottom: 1rpx solid rgba(0, 0, 0, 0.05);
+}
+
+.page.theme-day .ec-delete-set {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.page.theme-day .ec-delete-set.is-active {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: #ef4444;
 }
 
 .page.theme-day .ec-img-wrap {
