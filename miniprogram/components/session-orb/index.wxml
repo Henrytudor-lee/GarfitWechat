@@ -1,27 +1,29 @@
 <!--components/session-orb/index.wxml-->
-<view class="session-orb {{hasSession ? 'active' : 'idle'}} {{dragging ? 'dragging' : ''}}"
+<view class="session-orb {{hasSession ? 'active' : 'idle'}} {{dragging ? 'dragging' : ''}} {{theme === 'day' ? 'theme-day' : 'theme-night'}}"
       style="left:{{positionX}}rpx;top:{{positionY}}rpx;"
       catchtouchstart="onTouchStart"
       catchtouchmove="onTouchMove"
       catchtouchend="onTouchEnd"
       catchtouchcancel="onTouchEnd"
       hover-class="orb-tap">
-  <!-- ═══ 仅 running 态的动效层 ═══
-       外圈旋转光弧 = 沿用原来的 orb-aura(清脆单弧, 1.5s), 不动;
-       球内 = 主题「电弧充能」(呼应 logo 里的闪电), 时间轴 3.2s 一个循环:
-         0%  → 74%  蓄能: 辉光渐强, logo 微收紧
-         74% → 82%  闪电: 球心一闪, logo 弹出
-         78% → 100% 冲击波: 两道环向外扩散后消失
-       所有图层都是 transform / opacity 动画, 不触发重排, 拖拽时不掉帧。 -->
+  <!-- ═══ 静息态: 只留一道几乎不可见的静态能量轨道 (无动画) ═══
+       训练中(active)才点亮: 主环 + 外溢光晕共用一个旋转转子, 4.8s 一圈。 -->
+  <view class="orb-ring-track"></view>
+
+  <!-- ═══ 仅 running 态的视觉层 ═══
+       统一 4.8s 节拍 (所有图层同一周期, 先后关系 = 蓄能 → 释出 → 回落):
+         0%  → 62%  蓄能: 光环渐亮、渐满, 球内辉光缓慢吸气, logo 微收
+         62% → 78%  释出: 能量环自身柔和扩张(不另起描边涟漪), 辉光达峰
+         78% → 100% 回落: 扩张的光环隐去后在原位重生, 进入下一轮蓄能
+       所有动效只动 transform / opacity, 不触发布局, 拖拽时不掉帧。 -->
   <block wx:if="{{hasSession}}">
-    <!-- 旋转光圈 (loading 效果, 仅 running 时显示) -->
-    <view class="orb-aura"></view>
+    <!-- 旋转转子: 主能量环 + 外溢柔光, 同速旋转 -->
+    <view class="orb-rotor">
+      <view class="orb-ring-halo"></view>
+      <view class="orb-ring"></view>
+    </view>
 
-    <!-- 冲击波: 第二道延迟 0.28s, 形成双波 -->
-    <view class="orb-ripple"></view>
-    <view class="orb-ripple orb-ripple-2"></view>
-
-    <!-- 球内辉光: 被圆裁切, 藏在 logo 后面 -->
+    <!-- 球内辉光: 被圆裁切, 藏在 logo 后面, 只做柔和呼吸 -->
     <view class="orb-clip">
       <view class="orb-glow"></view>
     </view>
@@ -32,8 +34,6 @@
     <view class="orb-content">
       <view class="orb-logo-wrap">
         <image class="orb-logo" src="/images/logo.png" mode="aspectFit" />
-        <!-- 闪电: 只在放电瞬间亮, 平时 opacity 0 -->
-        <view class="orb-logo-flash"></view>
       </view>
       <text class="orb-time">{{durationDisplay}}</text>
     </view>

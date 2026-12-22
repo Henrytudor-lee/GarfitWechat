@@ -20,13 +20,28 @@
   will-change: transform, left, top;
   /* 松手后吸附动画 (dragging 态无动画) */
   transition: left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── 能量环调色盘 (RGB 三元组, 配合 rgba(var(--x), α) 使用) ──
+     夜间: 青柠主色 + 偏白亮端; 日间: 压深一档的橄榄青柠, 白底上仍有层次。
+     同一图层内全部用同色相的透明停靠点, 避免渐变中间掺灰发脏。 */
+  --orb-accent-rgb: 204, 242, 0;
+  --orb-hot-rgb: 242, 255, 178;
+  --orb-glow-rgb: 204, 242, 0;
+}
+
+/* 日间主题: 组件既通过 theme-day 根类覆盖, 也兼容页面祖先 .page.theme-day */
+.page.theme-day .session-orb,
+.session-orb.theme-day {
+  --orb-accent-rgb: 122, 148, 0;
+  --orb-hot-rgb: 162, 186, 24;
+  --orb-glow-rgb: 190, 216, 20;
 }
 
 .session-orb.dragging {
   transition: none;
 }
 
-/* === idle: lime 圆 + logo (无动画) === */
+/* === idle: lime 圆 + logo (无动效) === */
 .session-orb.idle {
   background: var(--primary);
   box-shadow:
@@ -48,10 +63,12 @@
   filter: invert(1);
 }
 
-/* === active: 深色圆 + logo + duration (圆球本身不缩放, 仅 logo) === */
+/* === active: 深色圆 + 能量环 + logo + duration === */
 .session-orb.active {
   background: var(--surface-high);
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.3);
+  box-shadow:
+    0 4rpx 16rpx rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1rpx rgba(255, 255, 255, 0.05);
 }
 
 .orb-content {
@@ -64,7 +81,6 @@
   pointer-events: none;
 }
 
-/* logo + 闪电闪光包一层: 闪光要能溢出 logo 一圈, 又不能挡住下面的计时 */
 .orb-logo-wrap {
   position: relative;
   width: 50rpx;
@@ -78,32 +94,11 @@
   display: block;
 }
 
-/* logo 不再是"放大缩小循环", 而是 蓄能(微收紧) → 闪电瞬间弹出 */
+/* logo 只做极轻的「蓄 → 释」呼吸, 没有覆盖式闪光层, 任何时刻都清晰可辨 */
 .session-orb.active .orb-logo {
-  animation: orb-charge 3.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  animation: orb-logo-breathe 4.8s ease-in-out infinite;
   transform-origin: center center;
   will-change: transform;
-}
-
-/* 闪电: 只在放电瞬间亮, 平时 opacity 0 (不占视觉, 也不挡点击) */
-.orb-logo-flash {
-  position: absolute;
-  top: -34%;
-  left: -34%;
-  right: -34%;
-  bottom: -34%;
-  border-radius: 50%;
-  /* 白心压到 0.72 + 收窄到 22%: 闪电要有"一闪"的冲击, 但不能把 logo 冲成一片白 */
-  background: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(204, 242, 0, 0.62) 22%,
-    rgba(204, 242, 0, 0) 62%
-  );
-  opacity: 0;
-  pointer-events: none;
-  will-change: opacity;
-  animation: orb-strike 3.2s linear infinite;
 }
 
 .orb-time {
@@ -115,62 +110,171 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* === 旋转光圈 (loading 轨迹) ===
-   外圈这一道**沿用原样**(2026-11 之前就是这个效果):
-   清脆的单道 90° 弧 + 1.5s 匀速。球内的动效另起一套, 不影响它。 */
-.orb-aura {
+/* ════════════════════════════════════════════════════════════
+   外圈能量环 (仅 running 态点亮)
+   ── 结构:
+      1) .orb-ring-track  静态轨道: 整圈极淡的底环, 给光环一个「有厚度」的通道;
+                           静息态只留这一层(几乎不可见), 训练中随节拍微呼吸
+      2) .orb-rotor       旋转转子: 4.8s 匀速转一圈, 主环与柔光共用一个转速
+      3) .orb-ring        主能量环: conic 渐变(长尾衰减 + 亮端) +
+                           radial mask 做径向厚度衰减(内外都软, 不是硬描边);
+                           随节拍蓄亮 → 自身柔和扩张释放 → 回落
+      4) .orb-ring-halo   外溢柔光: 更宽更淡的同款光环, 垫在主环下做光晕厚度
+   ════════════════════════════════════════════════════════════ */
+
+/* ── 静态轨道: 140rpx 直径, 环带落在距圆心 58~69rpx (球体半径 56rpx) ── */
+.orb-ring-track {
   position: absolute;
-  top: -6rpx;
-  left: -6rpx;
-  right: -6rpx;
-  bottom: -6rpx;
+  top: -14rpx;
+  left: -14rpx;
+  right: -14rpx;
+  bottom: -14rpx;
   border-radius: 50%;
   pointer-events: none;
+  z-index: 0;
   background: conic-gradient(
     from 0deg,
-    transparent 0deg,
-    transparent 270deg,
-    var(--primary) 320deg,
-    var(--primary) 360deg
+    rgba(var(--orb-accent-rgb), 0.5) 0deg,
+    rgba(var(--orb-accent-rgb), 0.2) 110deg,
+    rgba(var(--orb-accent-rgb), 0.5) 200deg,
+    rgba(var(--orb-accent-rgb), 0.2) 300deg,
+    rgba(var(--orb-accent-rgb), 0.5) 360deg
   );
-  -webkit-mask: radial-gradient(circle, transparent 56rpx, #000 58rpx);
-  mask: radial-gradient(circle, transparent 56rpx, #000 58rpx);
-  animation: orb-rotate 1.5s linear infinite;
-  opacity: 0.95;
+  -webkit-mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 53rpx,
+    rgba(0, 0, 0, 0.2) 57rpx,
+    rgba(0, 0, 0, 0.8) 61rpx,
+    #000 64rpx,
+    rgba(0, 0, 0, 0.72) 67rpx,
+    rgba(0, 0, 0, 0) 70rpx
+  );
+  mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 53rpx,
+    rgba(0, 0, 0, 0.2) 57rpx,
+    rgba(0, 0, 0, 0.8) 61rpx,
+    #000 64rpx,
+    rgba(0, 0, 0, 0.72) 67rpx,
+    rgba(0, 0, 0, 0) 70rpx
+  );
+  /* 静息态: 极低调的一圈轮廓, 无任何动画 */
+  opacity: 0.24;
+  will-change: opacity;
 }
 
-/* ════════════════════════════════════════════════════════════
-   球内「电弧充能」动效 (仅 running 态)
-   ════════════════════════════════════════════════════════════
-   配色说明: 渐变里的半透明停靠点用 rgba(204,242,0,α) 而不是 transparent。
-   transparent = rgba(0,0,0,0), 从它渐变到青柠色中间会掺一层灰黑, 光晕发脏;
-   同色相的透明起点才能得到干净的亮度衰减。 */
+.session-orb.active .orb-ring-track {
+  animation: orb-track-pulse 4.8s ease-in-out infinite;
+}
 
-/* ── 冲击波: 闪电之后向外扩散 ──
-   起始就是圆球尺寸, 向外放大 1.48 倍后淡出。第二道延迟 0.28s → 双波。 */
-.orb-ripple {
+/* ── 旋转转子: 156rpx 直径, 包住主环(140rpx)与柔光(同框铺开) ── */
+.orb-rotor {
+  position: absolute;
+  top: -22rpx;
+  left: -22rpx;
+  right: -22rpx;
+  bottom: -22rpx;
+  pointer-events: none;
+  z-index: 0;
+  animation: orb-spin 4.8s linear infinite;
+  will-change: transform;
+}
+
+/* ── 主能量环: 140rpx 直径 ──
+   圆周渐变: 长尾从 34° 起缓慢爬升, 336°~350° 到达青柠亮端, 357° 前收干净,
+   形成一道有渐变衰减的「光尾」, 而不是一段硬边加载弧。 */
+.orb-ring {
+  position: absolute;
+  top: 8rpx;
+  left: 8rpx;
+  right: 8rpx;
+  bottom: 8rpx;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(var(--orb-accent-rgb), 0) 0deg,
+    rgba(var(--orb-accent-rgb), 0) 34deg,
+    rgba(var(--orb-accent-rgb), 0.04) 92deg,
+    rgba(var(--orb-accent-rgb), 0.12) 150deg,
+    rgba(var(--orb-accent-rgb), 0.28) 208deg,
+    rgba(var(--orb-accent-rgb), 0.52) 260deg,
+    rgba(var(--orb-accent-rgb), 0.8) 304deg,
+    rgba(var(--orb-accent-rgb), 0.98) 336deg,
+    rgba(var(--orb-hot-rgb), 1) 350deg,
+    rgba(var(--orb-hot-rgb), 0.55) 357deg,
+    rgba(var(--orb-accent-rgb), 0) 360deg
+  );
+  /* 径向衰减: 58~69rpx 的软边环带, 峰值在 63rpx 附近 (有厚度, 不是 2rpx 硬线) */
+  -webkit-mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 53rpx,
+    rgba(0, 0, 0, 0.12) 57rpx,
+    rgba(0, 0, 0, 0.72) 61rpx,
+    #000 63.5rpx,
+    rgba(0, 0, 0, 0.85) 65.5rpx,
+    rgba(0, 0, 0, 0.35) 68rpx,
+    rgba(0, 0, 0, 0) 70rpx
+  );
+  mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 53rpx,
+    rgba(0, 0, 0, 0.12) 57rpx,
+    rgba(0, 0, 0, 0.72) 61rpx,
+    #000 63.5rpx,
+    rgba(0, 0, 0, 0.85) 65.5rpx,
+    rgba(0, 0, 0, 0.35) 68rpx,
+    rgba(0, 0, 0, 0) 70rpx
+  );
+  animation: orb-ring-pulse 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ── 外溢柔光: 铺满 156rpx 框, 径向带更宽更淡, 呈现「一圈有生命的光」 ── */
+.orb-ring-halo {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   border-radius: 50%;
-  border: 2rpx solid rgba(204, 242, 0, 0.9);
-  opacity: 0;
-  pointer-events: none;
+  background: conic-gradient(
+    from 14deg,
+    rgba(var(--orb-accent-rgb), 0) 0deg,
+    rgba(var(--orb-accent-rgb), 0) 48deg,
+    rgba(var(--orb-accent-rgb), 0.1) 138deg,
+    rgba(var(--orb-accent-rgb), 0.26) 222deg,
+    rgba(var(--orb-accent-rgb), 0.52) 300deg,
+    rgba(var(--orb-hot-rgb), 0.62) 342deg,
+    rgba(var(--orb-hot-rgb), 0.18) 356deg,
+    rgba(var(--orb-accent-rgb), 0) 360deg
+  );
+  -webkit-mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 49rpx,
+    rgba(0, 0, 0, 0.18) 53rpx,
+    rgba(0, 0, 0, 0.52) 59rpx,
+    rgba(0, 0, 0, 0.62) 64rpx,
+    rgba(0, 0, 0, 0.26) 71rpx,
+    rgba(0, 0, 0, 0) 77rpx
+  );
+  mask: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent 49rpx,
+    rgba(0, 0, 0, 0.18) 53rpx,
+    rgba(0, 0, 0, 0.52) 59rpx,
+    rgba(0, 0, 0, 0.62) 64rpx,
+    rgba(0, 0, 0, 0.26) 71rpx,
+    rgba(0, 0, 0, 0) 77rpx
+  );
+  animation: orb-halo-pulse 4.8s ease-in-out infinite;
   will-change: transform, opacity;
-  animation: orb-ripple 3.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
-.orb-ripple-2 {
-  border-width: 1rpx;
-  animation-delay: 0.28s;
-}
-
-/* ── 球内辉光 ──
-   必须被圆裁切(.orb-clip), 否则光会溢出圆球边界变成方块。
-   中心偏上 42% → 对准 logo 而不是圆球正中, logo 的深绿底会挡住中心,
-   露出来的是环绕 logo 的那一圈 → 读作"logo 在发光"。 */
+/* ════════════════════════════════════════════════════════════
+   球内柔光 (仅 running 态): 只保留一层柔和呼吸的辉光
+   ── 亮度峰值落在 logo 外圈(约 40rpx 处), 球心被 logo 挡住,
+      所以亮的是「logo 周围的一圈氛围光」, 不糊 logo。
+   ════════════════════════════════════════════════════════════ */
 .orb-clip {
   position: absolute;
   top: 0;
@@ -189,58 +293,95 @@
   left: 0;
   right: 0;
   bottom: 0;
-  /* 亮度峰值放在 logo 外面一圈(约 29rpx 处), 而不是球心 ——
-     球心被 logo 的深绿底挡住了, 峰值放那儿等于白做。 */
   background: radial-gradient(
-    circle at 50% 42%,
-    rgba(204, 242, 0, 0.1) 0%,
-    rgba(204, 242, 0, 0.52) 34%,
-    rgba(204, 242, 0, 0.28) 52%,
-    rgba(204, 242, 0, 0) 78%
+    circle at 50% 41%,
+    rgba(var(--orb-glow-rgb), 0.03) 0%,
+    rgba(var(--orb-glow-rgb), 0.32) 34%,
+    rgba(var(--orb-glow-rgb), 0.12) 52%,
+    rgba(var(--orb-glow-rgb), 0) 74%
   );
+  animation: orb-glow 4.8s ease-in-out infinite;
   will-change: transform, opacity;
-  animation: orb-glow 3.2s ease-in-out infinite;
 }
 
-/* ════ 关键帧 ════
-   3.2s 一个循环, 所有图层共用同一个周期, 保证"蓄能 → 闪电 → 冲击波"对得上拍。 */
+/* ════ 关键帧: 统一 4.8s 一个循环 ════
+   0~62% 蓄能(渐亮/渐满) → 62~78% 释出(能量环自身柔和扩张) → 78~100% 回落重生。
+   无高频闪烁: 全程 opacity 平滑爬升/衰减, 峰值只出现一次。 */
 
-/* 蓄能: 辉光渐强 → 闪电瞬间拉满 → 回落 */
-@keyframes orb-glow {
-  0% { opacity: 0.22; transform: scale(0.86); }
-  72% { opacity: 0.78; transform: scale(1.02); }
-  78% { opacity: 1; transform: scale(1.2); }
-  87% { opacity: 0.42; transform: scale(1.04); }
-  100% { opacity: 0.22; transform: scale(0.86); }
-}
-
-/* 闪电: 球心一闪 (只在 72%~90% 之间亮) */
-@keyframes orb-strike {
-  0%, 72%, 90%, 100% { opacity: 0; }
-  77% { opacity: 0.92; }
-  82% { opacity: 0.3; }
-}
-
-/* 冲击波: 78% 起向外扩散 */
-@keyframes orb-ripple {
-  0%, 76% { transform: scale(1); opacity: 0; }
-  80% { transform: scale(1.03); opacity: 0.72; }
-  100% { transform: scale(1.48); opacity: 0; }
-}
-
-/* logo: 蓄能时微收紧, 闪电瞬间弹出 */
-@keyframes orb-charge {
-  0% { transform: scale(0.96); }
-  72% { transform: scale(0.98); }
-  78% { transform: scale(1.12); }
-  88% { transform: scale(1); }
-  100% { transform: scale(0.96); }
-}
-
-/* 外圈旋转光弧 (沿用原来的) */
-@keyframes orb-rotate {
+/* 转子: 匀速转一圈 (4.8s, 比旧 1.5s 慢三倍多, 更安静) */
+@keyframes orb-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* 主能量环: 蓄亮 → 78% 附近自身扩张并淡出 → 不可见处复位 → 渐亮重生 */
+@keyframes orb-ring-pulse {
+  0% { opacity: 0.46; transform: scale(0.985); }
+  40% { opacity: 0.62; transform: scale(0.992); }
+  62% { opacity: 0.88; transform: scale(1); }
+  70% { opacity: 1; transform: scale(1.02); }
+  80% { opacity: 0.42; transform: scale(1.1); }
+  86% { opacity: 0; transform: scale(1.135); }
+  88% { opacity: 0; transform: scale(0.985); }
+  100% { opacity: 0.46; transform: scale(0.985); }
+}
+
+/* 外溢柔光: 随主环蓄亮, 释出时扩张得更大更淡 */
+@keyframes orb-halo-pulse {
+  0% { opacity: 0.22; transform: scale(0.97); }
+  40% { opacity: 0.34; transform: scale(0.985); }
+  62% { opacity: 0.5; transform: scale(1); }
+  70% { opacity: 0.66; transform: scale(1.02); }
+  82% { opacity: 0.22; transform: scale(1.13); }
+  88% { opacity: 0; transform: scale(1.15); }
+  90% { opacity: 0; transform: scale(0.98); }
+  100% { opacity: 0.22; transform: scale(0.97); }
+}
+
+/* 静态轨道: 静息保持 0.24, 训练中随蓄能渐亮、释出时最深, 然后回落 */
+@keyframes orb-track-pulse {
+  0% { opacity: 0.42; }
+  40% { opacity: 0.56; }
+  64% { opacity: 0.82; }
+  74% { opacity: 0.95; }
+  88% { opacity: 0.5; }
+  100% { opacity: 0.42; }
+}
+
+/* 球内辉光: 缓慢吸气 → 柔峰 → 回落, 没有刺眼白闪 */
+@keyframes orb-glow {
+  0% { opacity: 0.22; transform: scale(0.9); }
+  40% { opacity: 0.32; transform: scale(0.95); }
+  62% { opacity: 0.5; transform: scale(1); }
+  72% { opacity: 0.64; transform: scale(1.05); }
+  84% { opacity: 0.32; transform: scale(1); }
+  100% { opacity: 0.22; transform: scale(0.9); }
+}
+
+/* logo: 蓄能微收 → 释出轻推 → 归位 (3% 左右的幅度, 始终保持清晰) */
+@keyframes orb-logo-breathe {
+  0% { transform: scale(0.98); }
+  58% { transform: scale(0.97); }
+  72% { transform: scale(1.03); }
+  86% { transform: scale(1); }
+  100% { transform: scale(0.98); }
+}
+
+/* 可访问性: 用户开启「减弱动态效果」时停掉全部循环动画, 保留静态光环观感 */
+@media (prefers-reduced-motion: reduce) {
+  .session-orb.active .orb-ring-track,
+  .session-orb.active .orb-rotor,
+  .session-orb.active .orb-ring,
+  .session-orb.active .orb-ring-halo,
+  .session-orb.active .orb-glow,
+  .session-orb.active .orb-logo {
+    animation: none;
+  }
+  .session-orb.active .orb-ring-track { opacity: 0.8; }
+  .session-orb.active .orb-ring { opacity: 0.85; transform: none; }
+  .session-orb.active .orb-ring-halo { opacity: 0.5; transform: none; }
+  .session-orb.active .orb-glow { opacity: 0.45; transform: none; }
+  .session-orb.active .orb-logo { transform: none; }
 }
 
 .orb-tap {
@@ -256,13 +397,24 @@
 }
 
 /* === day 主题微调 === */
-.page.theme-day .session-orb.idle {
+.page.theme-day .session-orb.idle,
+.session-orb.theme-day.idle {
   box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.15), inset 0 -2rpx 0 rgba(0, 0, 0, 0.05);
 }
-.page.theme-day .session-orb.active {
+.page.theme-day .session-orb.active,
+.session-orb.theme-day.active {
   background: #ffffff;
+  box-shadow:
+    0 4rpx 16rpx rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1rpx rgba(0, 0, 0, 0.04);
 }
-.page.theme-day .orb-logo-idle {
+.page.theme-day .orb-time,
+.session-orb.theme-day .orb-time {
+  /* 日间白底上 lime 文字对比度不足, 用项目深橄榄绿文字色 */
+  color: var(--primary-text);
+}
+.page.theme-day .orb-logo-idle,
+.session-orb.theme-day .orb-logo-idle {
   /* day 主题: 不反色 (logo 自身可能已经是黑色背景) */
   filter: none;
   background: transparent;
