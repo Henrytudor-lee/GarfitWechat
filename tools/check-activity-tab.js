@@ -152,17 +152,15 @@ section('① app.json: 页面注册 + tabBar 顺序');
   check('tabBar 仍是自定义(custom: true)', tb.custom === true, `custom=${tb.custom}`);
   const list = tb.list || [];
   const paths = list.map((x) => x.pagePath);
-  // 2026-12-21: 新增「饮食」tab(在活动与统计之间) → 顺序断言同步扩为 6 个
   const expect = [
     'pages/index/index',
     'pages/library/index',
     'pages/activity/index',
-    'pages/diet/index',
     'pages/stats/index',
     'pages/profile/index',
   ];
   check(
-    'tabBar.list 顺序 = 训练/动作库/活动/饮食/统计/我的',
+    'tabBar.list 顺序 = 训练/动作库/活动/统计/我的',
     JSON.stringify(paths) === JSON.stringify(expect),
     paths.join(' → '),
   );
@@ -186,7 +184,7 @@ section('② custom-tabbar: tabs 数组顺序与文案');
   check('tabs 里有 activity', ids.includes('activity'), ids.join(', '));
   check(
     'tabs 顺序与 app.json 一致',
-    JSON.stringify(ids) === JSON.stringify(['training', 'library', 'activity', 'diet', 'stats', 'profile']),
+    JSON.stringify(ids) === JSON.stringify(['training', 'library', 'activity', 'stats', 'profile']),
     ids.join(' → '),
   );
   check('activity 用 labelKey 走字典', /id:\s*'activity'[^}]*labelKey:\s*'ACTIVITY'/.test(tabSrc), "没找到 labelKey: 'ACTIVITY'");

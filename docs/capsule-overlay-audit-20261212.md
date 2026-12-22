@@ -47,8 +47,6 @@
 | 19 | 分享页底栏 | `pages/share` `.foot` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
 | 20 | 视频下载按钮 / 动作详情组件 / 计时器 | `components/video-download-btn` / `components/exercise-detail` / `components/set-timer` | 内嵌元素(非浮层) | 不在顶部 | 否 | 否 | 不动 |
 | 21 | 全部推荐弹框 | `components/recommend-sheet` | 几乎全屏(顶边 = 胶囊底边 + 4px, 其余高度全给内容) | 弹框头右上 ✕ | 否 | 否 | 新增(2026-12-13): 首页「查看全部推荐」与「结束训练」右侧「推荐动作」按钮开的是这一个弹框; 顶边由 `utils/window-metrics.js` **实时算**(`getMenuButtonBoundingClientRect` 取胶囊矩形, 取不到用 `statusBarHeight` 兜底, 绝不为 0), **不写死常数**; ✕ 在弹框头右侧(距顶边 24rpx), 始终在胶囊下方 |
-| 22 | 饮食添加食物弹层 | `pages/diet` (`.diet-sheet-mask`) | 几乎全屏(顶边 = 胶囊底边 + 4px, 高 = 视口 - 让位) | 弹框头右侧相机入口 + ✕ | 否 | 否 | 新增(2026-12-21): 顶边/高度由 `utils/window-metrics.js` 的 `getCapsuleTopInset()` 实时算, `top` 与 `height` 内联给遮罩, **不写死常数**; 弹层头整个落在胶囊下方 |
-| 23 | 饮食页悬浮「+」 | `pages/diet` (`.diet-fab`) | 固定悬浮球(非浮层) | 不在顶部 | 否 | 否 | 新增(2026-12-21): 右下角悬浮「+」, 在底部 tabbar 之上, 不涉及顶部胶囊 |
 
 仓库里**没有**图片预览浮层(`wx.previewImage` 未被调用), 也没有原生视频全屏(走内置 `<video>` 组件, 关闭键由系统管)。
 

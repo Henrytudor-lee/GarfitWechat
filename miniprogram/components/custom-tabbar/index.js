@@ -22,7 +22,6 @@ Component({
       { id: 'training', label: 'TRAINING', labelZh: '训练', labelKey: '', url: '/pages/index/index', icon: '/images/icons/dumbbell.png', iconActive: '/images/icons/dumbbell-active.png' },
       { id: 'library',  label: 'LIBRARY',  labelZh: '动作库', labelKey: 'EXERCISE_LIBRARY', url: '/pages/library/index', icon: '/images/icons/library.png', iconActive: '/images/icons/library-active.png' },
       { id: 'activity', label: 'ACTIVITY', labelZh: '活动', labelKey: 'ACTIVITY', url: '/pages/activity/index', icon: '/images/icons/activity.png', iconActive: '/images/icons/activity-active.png' },
-      { id: 'diet',     label: 'DIET',     labelZh: '饮食', labelKey: '', url: '/pages/diet/index', icon: '/images/icons/diet.png', iconActive: '/images/icons/diet-active.png' },
       { id: 'stats',    label: 'STATS',    labelZh: '统计', labelKey: 'STATS', url: '/pages/stats/index', icon: '/images/icons/bar-chart.png', iconActive: '/images/icons/bar-chart-active.png' },
       { id: 'profile',  label: 'PROFILE',  labelZh: '我的', labelKey: '', url: '/pages/profile/index', icon: '/images/icons/user.png', iconActive: '/images/icons/user-active.png' },
     ],
