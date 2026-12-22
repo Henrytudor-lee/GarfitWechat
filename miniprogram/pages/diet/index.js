@@ -26,7 +26,7 @@ const RECENT_MAX = 10;
 const SEARCH_DEBOUNCE_MS = 250;
 const EDIT_BLUR_DELAY_MS = 220;
 
-const EMPTY_TOTALS = diet.buildSummary([], 0, true).totals;
+const EMPTY_TOTALS = diet.buildSummary(null, true).totals;
 
 Page({
   data: {
@@ -43,6 +43,9 @@ Page({
     loaded: false,
     loading: false,
     loadError: false,
+    // 错误分类: 'disabled' = 数据表未建(饮食功能尚未启用) | 'generic' = 网络/其他
+    errorKind: '',
+    loadErrorText: '',
     items: [],
     meals: [],
     totals: EMPTY_TOTALS,
@@ -57,6 +60,8 @@ Page({
     searchResults: [],
     searching: false,
     searchError: false,
+    searchErrorKind: '',
+    searchErrorText: '',
     recentFoods: [],
     gramsInput: '',
     gramsFocus: false,
@@ -88,7 +93,7 @@ Page({
       isToday: true,
       mealOptions: diet.mealOptions(isZh),
       recentFoods: this._recentRaw.map(diet.mapFood),
-      totals: diet.buildSummary([], 0, isZh).totals,
+      totals: diet.buildSummary(null, isZh).totals,
     });
 
     this._applySheetStyle();
@@ -109,11 +114,10 @@ Page({
         mealOptions: diet.mealOptions(isZh),
         dateTitle: diet.formatDateTitle(this.data.dateStr, isZh),
       });
-      // 语言变了 → 用现有原始数据重算一遍餐次文案, 不重新请求
-      if (this.data.loaded) {
-        const burn = this.data.totals ? this.data.totals.burn : 0;
-        const summary = diet.buildSummary(this.data.items, burn, isZh);
-        this.setData({ meals: summary.meals, totals: summary.totals });
+      // 语言变了 → 用上次拿到的原始响应重算一遍餐次文案, 不重新请求
+      if (this.data.loaded && this._lastListRaw) {
+        const summary = diet.buildSummary(this._lastListRaw, isZh);
+        this.setData({ items: summary.items, meals: summary.meals, totals: summary.totals });
       }
     }
     if (this._skipNextShowLoad) {
@@ -188,7 +192,7 @@ Page({
     const date = this.data.dateStr;
     const reqId = (this._loadReqId || 0) + 1;
     this._loadReqId = reqId;
-    this.setData({ loading: true, loadError: false });
+    this.setData({ loading: true, loadError: false, errorKind: '', loadErrorText: '' });
 
     let res;
     try {
@@ -198,37 +202,37 @@ Page({
       if (this._unloaded) return;
       console.warn('[diet] loadDay failed:', err);
       // ⚠️ 失败保留现有 meals/totals/items, 不清空(训练页 _loadExerciseGroups 同款策略)
-      this.setData({ loading: false, loadError: true });
-      wx.showToast({ title: '加载失败，请重试', icon: 'none' });
+      // 区分「数据表还没建(400 饮食功能尚未启用)」与普通网络失败, 给明确提示而不是当空数据
+      const disabled = diet.isFeatureDisabledError(err);
+      const msg = (err && err.message) || '';
+      this.setData({
+        loading: false,
+        loadError: true,
+        errorKind: disabled ? 'disabled' : 'generic',
+        loadErrorText: disabled
+          ? (msg || '饮食功能尚未启用（数据表未创建），请稍后再试')
+          : (msg || '请检查网络或稍后再试'),
+      });
+      wx.showToast({
+        title: disabled ? '饮食功能尚未启用' : '加载失败，请重试',
+        icon: 'none',
+      });
       return;
     }
     if (reqId !== this._loadReqId || this._unloaded) return;
 
     const body = (res && res.result) ? res.result : res;
-    const rawItems = Array.isArray(body.items) ? body.items : [];
+    this._lastListRaw = body;
 
-    // 当日训练消耗: 优先用 diet.list 的 totals; 契约没钉死字段名 → 找不到就
-    // 用 session.list 兜底汇总"已结束"训练的 calories(不编造、不把缺失当 0)。
-    let burn = diet.extractBurnKcal(body);
-    if (burn === null) {
-      try {
-        const sres = await api.call('session.list', { date, pageSize: 100 });
-        if (reqId !== this._loadReqId || this._unloaded) return;
-        const sbody = (sres && sres.result) ? sres.result : sres;
-        const sessions = Array.isArray(sbody.sessions) ? sbody.sessions : [];
-        burn = diet.sumFinishedSessionCalories(sessions);
-      } catch (err) {
-        console.warn('[diet] session.list fallback failed:', err);
-        burn = this._lastBurn != null ? this._lastBurn : 0;
-      }
-    }
-    this._lastBurn = burn;
-
+    // 按后端实际结构渲染: 四餐固定用 body.meals 的四个 key,
+    // 合计/小计/净热量/训练消耗全部取后端已算好的字段。
     const isZh = this.data.locale === 'zh';
-    const summary = diet.buildSummary(rawItems, burn, isZh);
+    const summary = diet.buildSummary(body, isZh);
     this.setData({
       loading: false,
       loadError: false,
+      errorKind: '',
+      loadErrorText: '',
       loaded: true,
       items: summary.items,
       meals: summary.meals,
@@ -268,6 +272,8 @@ Page({
       searchResults: [],
       searching: false,
       searchError: false,
+      searchErrorKind: '',
+      searchErrorText: '',
       recentFoods: (this._recentRaw || []).map(diet.mapFood),
       ...this._resetPickingState(),
     });
@@ -306,13 +312,15 @@ Page({
       searchResults: [],
       searching: false,
       searchError: false,
+      searchErrorKind: '',
+      searchErrorText: '',
       ...this._resetPickingState(),
     });
   },
 
-  /** 拍照识别本期只做界面展示: 置灰入口, 点击提示「即将上线」 */
+  /** 拍照识别本期未实现(后端返回 501 尚未开放): 置灰入口 + 与后端一致的提示文案 */
   onCameraTap() {
-    wx.showToast({ title: '即将上线', icon: 'none' });
+    wx.showToast({ title: '拍照识别尚未开放，本期请用搜索添加食物', icon: 'none' });
   },
 
   // ══════════════════════════════════════════════
@@ -328,7 +336,7 @@ Page({
 
   onSearchInput(e) {
     const q = (e && e.detail && e.detail.value) || '';
-    this.setData({ searchQuery: q, searchError: false });
+    this.setData({ searchQuery: q, searchError: false, searchErrorKind: '', searchErrorText: '' });
     this._clearSearchTimer();
     // 新输入作废在途请求(旧响应晚到不能覆盖新结果)
     this._searchSeq = (this._searchSeq || 0) + 1;
@@ -340,6 +348,8 @@ Page({
         searchResults: [],
         searching: false,
         searchError: false,
+        searchErrorKind: '',
+        searchErrorText: '',
         recentFoods: (this._recentRaw || []).map(diet.mapFood),
       });
       return;
@@ -372,13 +382,15 @@ Page({
       searchResults: [],
       searching: false,
       searchError: false,
+      searchErrorKind: '',
+      searchErrorText: '',
       recentFoods: (this._recentRaw || []).map(diet.mapFood),
     });
   },
 
   async _runSearch(q) {
     const seq = (this._searchSeq = (this._searchSeq || 0) + 1);
-    this.setData({ searching: true, searchError: false });
+    this.setData({ searching: true, searchError: false, searchErrorKind: '', searchErrorText: '' });
     try {
       const res = await api.call('diet.foodSearch', { q, limit: 20 });
       if (seq !== this._searchSeq || this._unloaded) return;
@@ -387,14 +399,29 @@ Page({
       this.setData({
         searching: false,
         searchError: false,
+        searchErrorKind: '',
+        searchErrorText: '',
         searchResults: list.map(diet.mapFood),
       });
     } catch (err) {
       if (seq !== this._searchSeq || this._unloaded) return;
       console.warn('[diet] foodSearch failed:', err);
-      // 搜索失败保留已有结果(不清空), 提示可重试
-      this.setData({ searching: false, searchError: true });
-      wx.showToast({ title: '搜索失败，请重试', icon: 'none' });
+      // 搜索失败保留已有结果(不清空)。区分「表未建」与普通失败:
+      // 表未建要显示明确提示, 不能当成「没找到」(空结果与表未建必须在界面上区分开)
+      const disabled = diet.isFeatureDisabledError(err);
+      const msg = (err && err.message) || '';
+      this.setData({
+        searching: false,
+        searchError: true,
+        searchErrorKind: disabled ? 'disabled' : 'generic',
+        searchErrorText: disabled
+          ? (msg || '饮食功能尚未启用（数据表未创建），请稍后再试')
+          : '搜索失败，点这里重试',
+      });
+      wx.showToast({
+        title: disabled ? '饮食功能尚未启用' : '搜索失败，请重试',
+        icon: 'none',
+      });
     }
   },
 
@@ -415,7 +442,8 @@ Page({
       pickingFood: food,
       gramsInput,
       gramsFocus: true,
-      portionChips: diet.parsePortions(food.portions),
+      // 份量胶囊直接用后端给的结构化 portion_list(不自己拆 portions 字符串)
+      portionChips: Array.isArray(food.portionList) ? food.portionList : [],
       selectedChip: '',
       preview,
     });
@@ -479,6 +507,8 @@ Page({
         searchResults: [],
         searching: false,
         searchError: false,
+        searchErrorKind: '',
+        searchErrorText: '',
         recentFoods: (this._recentRaw || []).map(diet.mapFood),
       });
       // 写库后立即刷新该餐卡片 + Hero
@@ -487,8 +517,12 @@ Page({
     } catch (err) {
       if (this._unloaded) return;
       console.warn('[diet] diet.add failed:', err);
-      // 失败不清空输入/已加载数据, 用户可重试
-      wx.showToast({ title: '添加失败，请重试', icon: 'none' });
+      // 失败不清空输入/已加载数据, 用户可重试; 表未建时给出与页面一致的明确提示
+      const disabled = diet.isFeatureDisabledError(err);
+      wx.showToast({
+        title: disabled ? '饮食功能尚未启用（数据表未创建），请稍后再试' : '添加失败，请重试',
+        icon: 'none',
+      });
     } finally {
       this._adding = false;
       if (!this._unloaded) this.setData({ adding: false });
@@ -604,7 +638,11 @@ Page({
       if (this._unloaded) return;
       console.warn('[diet] diet.update failed:', err);
       // 失败保留现有数据(页面仍显示旧值), toast 可重试
-      wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+      const disabled = diet.isFeatureDisabledError(err);
+      wx.showToast({
+        title: disabled ? '饮食功能尚未启用（数据表未创建），请稍后再试' : '保存失败，请重试',
+        icon: 'none',
+      });
     }
   },
 
@@ -645,7 +683,11 @@ Page({
       if (this._unloaded) return;
       console.warn('[diet] diet.delete failed:', err);
       // 失败保留现有数据
-      wx.showToast({ title: '删除失败，请重试', icon: 'none' });
+      const disabled = diet.isFeatureDisabledError(err);
+      wx.showToast({
+        title: disabled ? '饮食功能尚未启用（数据表未创建），请稍后再试' : '删除失败，请重试',
+        icon: 'none',
+      });
     }
   },
 });

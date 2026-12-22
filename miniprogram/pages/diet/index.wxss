@@ -690,10 +690,18 @@
 }
 
 .sheet-empty {
-  padding: 60rpx 0;
+  padding: 60rpx 0 12rpx;
   text-align: center;
   font-size: 23rpx;
   color: var(--text-muted);
+}
+
+.sheet-empty-sub {
+  padding: 0 24rpx 8rpx;
+  text-align: center;
+  font-size: 20rpx;
+  color: var(--text-muted);
+  opacity: 0.8;
 }
 
 .custom-food-disabled {

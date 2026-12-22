@@ -24,9 +24,9 @@
     </view>
   </view>
 
-  <!-- 刷新失败但已有数据: 保留内容 + 顶部重试条(不清空) -->
+  <!-- 刷新失败但已有数据: 保留内容 + 顶部重试条(不清空); 表未建时展示后端的明确文案 -->
   <view class="load-error-banner" wx:if="{{loadError && loaded}}" bindtap="onRetry">
-    <text class="load-error-text">刷新失败，当前显示的是上次数据</text>
+    <text class="load-error-text">{{errorKind === 'disabled' ? loadErrorText : '刷新失败，当前显示的是上次数据'}}</text>
     <text class="load-error-btn">{{t.RETRY || '重试'}}</text>
   </view>
 
@@ -35,11 +35,12 @@
     <view class="state-title">加载中…</view>
   </view>
 
-  <!-- 首次加载失败(接口不可用/断网): 明确错误态 + 重试, 不用假数据冒充 -->
+  <!-- 首次加载失败: 明确错误态 + 重试, 不用假数据冒充。
+       「表未建」与普通网络失败分开显示, 表未建展示后端原文(不是空数据/空态) -->
   <view class="state-box" wx:elif="{{loadError && !loaded}}" bindtap="onRetry">
-    <view class="state-icon">📡</view>
-    <view class="state-title">饮食数据加载失败</view>
-    <view class="state-hint">请检查网络或稍后再试</view>
+    <view class="state-icon">{{errorKind === 'disabled' ? '🔒' : '📡'}}</view>
+    <view class="state-title">{{errorKind === 'disabled' ? '饮食功能尚未启用' : '饮食数据加载失败'}}</view>
+    <view class="state-hint">{{errorKind === 'disabled' ? loadErrorText : (loadErrorText || '请检查网络或稍后再试')}}</view>
     <view class="state-btn">{{t.RETRY || '重试'}}</view>
   </view>
 
@@ -55,7 +56,7 @@
       <view class="hero-sub">
         <text>摄入 {{totals.kcalText}}{{totals.kcalText === '—' ? '' : ' kcal'}}</text>
         <text class="dot">·</text>
-        <text>训练消耗 {{totals.burnText}} kcal</text>
+        <text>训练消耗 {{totals.burnDisplay}}</text>
       </view>
 
       <!-- 蛋白 / 碳水 / 脂肪 三条 -->
@@ -173,7 +174,7 @@
         <view class="sheet-head-right">
           <view class="camera-entry is-disabled" bindtap="onCameraTap">
             <text class="camera-entry-icon">📷</text>
-            <text class="camera-entry-soon">即将上线</text>
+            <text class="camera-entry-soon">暂未开放</text>
           </view>
           <view class="sheet-close" bindtap="onCloseSheet">✕</view>
         </view>
@@ -207,7 +208,7 @@
         </view>
         <view class="search-hint" wx:if="{{!searchQuery}}">最近常用</view>
 
-        <view class="sheet-state err" wx:if="{{searchError}}" bindtap="onSearchRetry">搜索失败，点这里重试</view>
+        <view class="sheet-state err" wx:if="{{searchError}}" bindtap="onSearchRetry">{{searchErrorKind === 'disabled' ? searchErrorText : '搜索失败，点这里重试'}}</view>
         <view class="sheet-state" wx:elif="{{searching}}">搜索中…</view>
 
         <!-- 列表用 scroll-view: 键盘弹起时仍可滚动 -->
@@ -239,14 +240,12 @@
               <view class="result-name">{{item.name}}</view>
               <view class="result-meta">每100g {{item.kcal100Text}}{{item.kcal100Text === '—' ? '' : ' kcal'}} · {{item.portionText}}</view>
             </view>
-            <view
-              class="sheet-empty"
-              wx:if="{{!searching && !searchError && searchResults.length === 0}}"
-            >没找到「{{searchQuery}}」</view>
-            <view
-              class="custom-food-disabled"
-              wx:if="{{!searching && !searchError && searchResults.length === 0}}"
-            >添加自定义食物 · 即将上线</view>
+            <!-- 搜索成功但空结果: 与「表未建」错误态区分开(错误态在上面单独一行) -->
+            <block wx:if="{{!searching && !searchError && searchResults.length === 0}}">
+              <view class="sheet-empty">没找到「{{searchQuery}}」</view>
+              <view class="sheet-empty-sub">食物库正在补充中，换个名称试试或稍后再来</view>
+              <view class="custom-food-disabled">添加自定义食物 · 即将上线</view>
+            </block>
           </block>
         </scroll-view>
       </block>

@@ -1,21 +1,27 @@
 // utils/diet.js —— 饮食记录纯函数层(餐次推断 / 克数换算 / NULL 口径 / 汇总)
 //
 // 为什么单独抽出来:
-//   1) 「NULL 显示 — 而不是 0」「合计里遇到 NULL 就整体显示 —」「克数换算」
-//      「按时间猜餐次」「份量胶囊解析」这些口径分支多, 混在页面里很难一眼看出对错;
+//   1) 「NULL 显示 — 而不是 0」「合计遇 NULL 显 —」「克数换算」「按时间猜餐次」
+//      「份量胶囊」这些口径分支多, 混在页面里很难一眼看出对错;
 //   2) node 自检脚本 tools/check-diet.js 可以直接 require 本文件跑断言,
 //      不依赖小程序运行时。
 //
 // ⚠️ 这个文件**不能**在模块顶层碰 wx(getApp / getStorageSync 等),
 //    自检脚本在 node 里 require 它。
 //
-// 口径(设计稿 docs/diet_design_20261221.md §2):
-//   · 单条营养 = per_100g × grams / 100; per_100g 为 NULL → 结果为 NULL
-//     (0 是"确实为 0", NULL 是"来源没这项数据", 两者绝不能混)。
-//   · 餐次小计 / 日合计: 每条求和; **只要有一条缺数据, 合计就显示「—」**,
-//     不把缺失当 0 加起来。
-//   · 净热量 = 日摄入 kcal − 当日训练消耗。
-//   · kcal 取整, 宏量营养素保留 1 位小数; 缺失一律显示 '—'。
+// 接口实际返回结构(2026-12-22 后端已上线, 详见 gfit-backend/docs/diet_api_20261221.md):
+//   diet.foodSearch → { success:true, list:[{ id, name_zh, ..., kcal_per_100g, ..., portions, portion_list:[{unit,grams}], default_portion_g, ... }] }
+//   diet.list { log_date } → { success:true, log_date, items:[{ id, meal, food_name, grams, kcal, protein_g, fat_g, carb_g, fiber_g, sugar_g, sodium_mg, <每100g快照原值> }],
+//                             meals:{ breakfast/lunch/dinner/snack 各 { items:[], totals:{kcal,protein_g,fat_g,carb_g,fiber_g,sugar_g,sodium_mg} } },
+//                             totals:{ 同 meals.totals }, training_calories, training_sessions, net_kcal }
+//
+// 口径:
+//   · 营养值 null = 来源缺这项数据 → 显示「—」; 0 = 确实为 0(两者绝不混)。
+//   · 四餐固定按 meals 里的四个 key 渲染(不遍历 items 自己分餐)。
+//   · 合计/小计直接用后端算好的 totals(单条先按显示精度取整再求和), 某营养素任一为 null → 该项 null → 「—」。
+//   · 净热量直接用后端算好的 net_kcal(摄入 − 当日已结束训练消耗); totals.kcal 为 null 时 net_kcal 也是 null。
+//   · 消耗用 training_calories, 场次用 training_sessions。
+//   · 份量胶囊直接用 portion_list(结构化), 不再自己拆 portions 字符串。
 
 const DASH = '—';
 
@@ -28,16 +34,21 @@ const MEALS = [
 
 const MEAL_KEYS = MEALS.map((m) => m.key);
 
-/** 营养字段 → 每 100g 快照字段 + 显示精度 */
+/** 营养字段 → diet.list 条目/合计里的字段名 + 每 100g 快照字段 + 显示精度 */
 const NUTRIENTS = [
-  { key: 'kcal', per100: 'kcal_per_100g', unit: 'kcal', decimals: 0 },
-  { key: 'protein', per100: 'protein_per_100g', unit: 'g', decimals: 1 },
-  { key: 'fat', per100: 'fat_per_100g', unit: 'g', decimals: 1 },
-  { key: 'carb', per100: 'carb_per_100g', unit: 'g', decimals: 1 },
-  { key: 'fiber', per100: 'fiber_per_100g', unit: 'g', decimals: 1 },
-  { key: 'sugar', per100: 'sugar_per_100g', unit: 'g', decimals: 1 },
-  { key: 'sodium', per100: 'sodium_mg_per_100g', unit: 'mg', decimals: 0 },
+  { key: 'kcal', listField: 'kcal', per100: 'kcal_per_100g', unit: 'kcal', decimals: 0 },
+  { key: 'protein', listField: 'protein_g', per100: 'protein_per_100g', unit: 'g', decimals: 1 },
+  { key: 'fat', listField: 'fat_g', per100: 'fat_per_100g', unit: 'g', decimals: 1 },
+  { key: 'carb', listField: 'carb_g', per100: 'carb_per_100g', unit: 'g', decimals: 1 },
+  { key: 'fiber', listField: 'fiber_g', per100: 'fiber_per_100g', unit: 'g', decimals: 1 },
+  { key: 'sugar', listField: 'sugar_g', per100: 'sugar_per_100g', unit: 'g', decimals: 1 },
+  { key: 'sodium', listField: 'sodium_mg', per100: 'sodium_mg_per_100g', unit: 'mg', decimals: 0 },
 ];
+
+/** 空餐的 totals(后端约定: 空餐 totals 全 0 —— 没吃 ≠ 缺数据) */
+const ZERO_TOTALS_RAW = {
+  kcal: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+};
 
 const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -63,6 +74,13 @@ function isMissing(v) {
 function toNum(v) {
   if (isMissing(v)) return null;
   return Number(v);
+}
+
+/** 按小数位取整; NULL 透传 */
+function roundTo(n, decimals) {
+  if (n === null || n === undefined) return null;
+  const f = 10 ** decimals;
+  return Math.round(n * f) / f;
 }
 
 /** 千分位: 1240 → '1,240'; 负数保留符号 '-1,240' */
@@ -101,13 +119,6 @@ function formatGrams(v) {
 /** 带单位的显示文本(缺数据时只显示 '—', 不拼 'g') */
 function withUnit(text, unit) {
   return text === DASH ? DASH : `${text}${unit}`;
-}
-
-/** 按小数位取整(与后端 roundTo / 展示精度一致); NULL 透传 */
-function roundTo(n, decimals) {
-  if (n === null || n === undefined) return null;
-  const f = 10 ** decimals;
-  return Math.round(n * f) / f;
 }
 
 // ────────────────────────────────────────────────
@@ -171,7 +182,6 @@ function guessMeal(input) {
     hour = d.getHours();
   }
   if (!Number.isFinite(hour)) hour = 0;
-  // 统一到 0–23(允许传入 24 → 0)
   hour = ((Math.floor(hour) % 24) + 24) % 24;
   if (hour >= 5 && hour <= 10) return 'breakfast';
   if (hour >= 11 && hour <= 15) return 'lunch';
@@ -199,21 +209,17 @@ function mealOptions(isZh) {
 // ────────────────────────────────────────────────
 
 /**
- * 解析 foods.portions: "个:50, 碗:130" → [{ unit:'个', grams:50 }, ...]
- * 支持中英文逗号/冒号与可选 g/克 后缀; 非法片段直接丢弃(不编造克数)。
+ * 结构化份量胶囊: 直接用后端 foodSearch 的 portion_list([{unit, grams}]),
+ * 不再自己拆 portions 字符串。非法项直接丢弃(不编造克数)。
  */
-function parsePortions(str) {
-  if (!str) return [];
-  return String(str)
-    .split(/[,，;；]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((pair) => {
-      const m = /^(.+?)[:：]\s*([\d.]+)\s*(?:g|克)?$/i.exec(pair);
-      if (!m) return null;
-      const unit = m[1].trim();
-      const grams = Number(m[2]);
-      if (!unit || !Number.isFinite(grams) || grams <= 0) return null;
+function normalizePortionList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((p) => {
+      if (!p || typeof p !== 'object') return null;
+      const unit = p.unit != null ? String(p.unit).trim() : '';
+      const grams = toNum(p.grams);
+      if (!unit || grams === null || grams <= 0) return null;
       return { unit, grams };
     })
     .filter(Boolean);
@@ -229,7 +235,7 @@ function gramsFromPortion(portion, count) {
 }
 
 /**
- * 单条营养 = per_100g × grams / 100
+ * 单条营养 = per_100g × grams / 100(仅用于实时预览与旧数据兜底)
  * 任一为 NULL → NULL(不当作 0)
  */
 function nutrientFor(per100g, grams) {
@@ -250,21 +256,31 @@ function per100Field(src, field) {
 }
 
 /**
- * 一条记录的营养值
- * 优先按写入时的 per_100g 快照换算; 若后端只给了已算好的值(没有快照列),
- * 退到同名字段(kcal / protein / protein_g ...), 仍缺失 → null。
+ * 一条记录的营养值:
+ *   · 后端 diet.list 已经给了 kcal / protein_g / fat_g / carb_g / fiber_g / sugar_g / sodium_mg
+ *     → **直接用这些字段**(包括 null 透传; 后端字段存在时绝不回退成快照重算);
+ *   · 只有当字段完全不存在(旧结构/测试兜底)才用每 100g 快照换算。
  */
 function itemNutrient(item, key) {
   const meta = NUTRIENTS.find((n) => n.key === key);
   if (!meta || !item) return null;
+  if (Object.prototype.hasOwnProperty.call(item, meta.listField)) {
+    return toNum(item[meta.listField]);
+  }
   const grams = toNum(item.grams);
   const per100 = per100Field(item, meta.per100);
   if (per100 !== null) return nutrientFor(per100, grams);
-  const directKey = meta.unit === 'g' ? [`${key}_g`, key] : [key, `${key}_mg`];
-  for (const k of directKey) {
-    if (item[k] !== undefined && !isMissing(item[k])) return toNum(item[k]);
-  }
   return null;
+}
+
+/** 读取后端 totals/小计对象(字段名: kcal / protein_g / fat_g / carb_g / fiber_g / sugar_g / sodium_mg) */
+function readTotals(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  NUTRIENTS.forEach((n) => {
+    out[n.key] = toNum(r[n.listField]);
+  });
+  return out;
 }
 
 /** 食物库条目 → 页面直接可用的展示结构 */
@@ -273,11 +289,12 @@ function mapFood(raw) {
   const name = f.name_zh || f.name || f.name_en || '';
   const kcal100 = toNum(f.kcal_per_100g);
   const protein100 = toNum(f.protein_per_100g);
-  const portions = parsePortions(f.portions);
+  // ⚠️ 份量胶囊直接用结构化 portion_list, 不自己拆 portions 字符串
+  const portionList = normalizePortionList(f.portion_list);
   const defaultG = toNum(f.default_portion_g);
   let portionText;
-  if (portions.length) {
-    portionText = portions.map((p) => `${p.unit} ${formatGrams(p.grams)}g`).join(' · ');
+  if (portionList.length) {
+    portionText = portionList.map((p) => `${p.unit} ${formatGrams(p.grams)}g`).join(' · ');
   } else if (defaultG !== null && defaultG > 0) {
     portionText = `默认 ${formatGrams(defaultG)}g`;
   } else {
@@ -292,18 +309,18 @@ function mapFood(raw) {
     kcal100Text: formatKcal(kcal100),
     protein100,
     protein100Text: formatMacro(protein100),
-    portionList: portions,
+    portionList,
     portionText,
-    defaultGrams: pickDefaultGrams(f),
+    defaultGrams: pickDefaultGrams({ default_portion_g: f.default_portion_g, portion_list: portionList }),
   };
 }
 
-/** 不填克数时的默认份量: default_portion_g → 第一个 portion → 100g */
+/** 不填克数时的默认份量: default_portion_g → portion_list 第一项 → 100g */
 function pickDefaultGrams(food) {
   const f = food || {};
   const d = toNum(f.default_portion_g);
   if (d !== null && d > 0) return d;
-  const list = parsePortions(f.portions);
+  const list = normalizePortionList(f.portion_list);
   if (list.length) return list[0].grams;
   return 100;
 }
@@ -325,7 +342,7 @@ function calcPreview(food, grams) {
 }
 
 // ────────────────────────────────────────────────
-// 条目归一 + 汇总
+// 条目归一 + 整日汇总
 // ────────────────────────────────────────────────
 
 /** 后端 diet.list 的一条记录 → 归一结构(含各营养值/显示文本) */
@@ -345,9 +362,8 @@ function normalizeItem(raw) {
   const values = {};
   const texts = {};
   NUTRIENTS.forEach((n) => {
-    // 单条先按显示精度取整(kcal/sodium 取整, 宏量 1 位小数)再参与求和 ——
-    // 与后端 diet.service.ts 的 scale/sumOrNull 同口径, 保证界面「合计 = 各条之和」逐位对得上。
-    values[n.key] = roundTo(itemNutrient(base, n.key), n.decimals);
+    // 后端返回的条目值已经按显示精度取整, 直接用(字段为 null 就是缺数据 → null)
+    values[n.key] = itemNutrient(base, n.key);
     texts[`${n.key}Text`] = n.decimals === 0
       ? formatKcal(values[n.key])
       : formatMacro(values[n.key]);
@@ -364,142 +380,128 @@ function normalizeItem(raw) {
   };
 }
 
-/**
- * 一组条目的某项营养合计: 空组 = 0; 任一缺失 → null(不把缺失当 0)。
- * 若条目已归一(normalizeItem)则直接用其已取整的值求和, 不重复换算。
- */
-function sumNutrient(items, key) {
-  const list = items || [];
-  if (!list.length) return 0;
-  const meta = NUTRIENTS.find((n) => n.key === key);
-  const decimals = meta ? meta.decimals : 1;
-  const f = 10 ** decimals;
-  let acc = 0;
-  for (const item of list) {
-    let v;
-    if (item && item[key] !== undefined) {
-      v = isMissing(item[key]) ? null : Number(item[key]);
-    } else {
-      v = itemNutrient(item, key);
-    }
-    if (v === null) return null;
-    acc += Math.round(v * f);
-  }
-  return acc / f;
-}
-
-/**
- * 整日汇总(页面渲染的唯一入口)
- *
- * @param {Array} rawItems diet.list 返回的 items(已归一或原始行均可)
- * @param {number} burnKcal 当日训练消耗 kcal
- * @param {boolean} [isZh] 餐次文案语言
- */
-function buildSummary(rawItems, burnKcal, isZh) {
-  const list = (rawItems || []).map(normalizeItem);
-  const burnNum = toNum(burnKcal);
-  const burn = burnNum === null ? 0 : burnNum;
-
-  const sums = {};
-  NUTRIENTS.forEach((n) => { sums[n.key] = sumNutrient(list, n.key); });
-
-  // 三条宏量营养的能量占比(无目标值时只展示构成比例; 缺数据不画条)
-  const pE = sums.protein === null ? null : sums.protein * 4;
-  const cE = sums.carb === null ? null : sums.carb * 4;
-  const fE = sums.fat === null ? null : sums.fat * 9;
+/** 把后端 totals(字段名 kcal/protein_g/...) 转成页面展示结构 */
+function buildTotalsView(rawTotals) {
+  const t = readTotals(rawTotals);
+  const pE = t.protein === null ? null : t.protein * 4;
+  const cE = t.carb === null ? null : t.carb * 4;
+  const fE = t.fat === null ? null : t.fat * 9;
   const energyTotal = (pE !== null && cE !== null && fE !== null) ? pE + cE + fE : null;
   const pct = (e) => {
     if (energyTotal === null || energyTotal <= 0 || e === null) return 0;
     return Math.round((e / energyTotal) * 100);
   };
+  return {
+    kcal: t.kcal,
+    kcalText: formatKcal(t.kcal),
+    protein: t.protein,
+    proteinText: formatMacro(t.protein),
+    proteinDisplay: withUnit(formatMacro(t.protein), 'g'),
+    fat: t.fat,
+    fatText: formatMacro(t.fat),
+    fatDisplay: withUnit(formatMacro(t.fat), 'g'),
+    carb: t.carb,
+    carbText: formatMacro(t.carb),
+    carbDisplay: withUnit(formatMacro(t.carb), 'g'),
+    fiber: t.fiber,
+    fiberText: formatMacro(t.fiber),
+    sugar: t.sugar,
+    sugarText: formatMacro(t.sugar),
+    sodium: t.sodium,
+    sodiumText: formatKcal(t.sodium),
+    proteinPct: pct(pE),
+    carbPct: pct(cE),
+    fatPct: pct(fE),
+  };
+}
 
-  const netKcal = sums.kcal === null ? null : sums.kcal - burn;
-  const netText = formatKcal(netKcal);
+/**
+ * 整日汇总(页面渲染的唯一入口) —— **按后端 diet.list 的实际返回结构**
+ *
+ * @param {object} res diet.list 响应体(或 result 包装里的 body)
+ * @param {boolean} [isZh] 餐次文案语言
+ */
+function buildSummary(res, isZh) {
+  const r = res && typeof res === 'object' ? res : {};
+  const mealsObj = (r.meals && typeof r.meals === 'object') ? r.meals : {};
 
+  // 四餐固定按 meals 里的四个 key 渲染(遍历 items 自己分餐是旧假设, 已弃用)
   const meals = MEALS.map((m) => {
-    const mealItems = list.filter((it) => it.meal === m.key);
-    const mKcal = sumNutrient(mealItems, 'kcal');
-    const mProtein = sumNutrient(mealItems, 'protein');
+    const rawMeal = (mealsObj[m.key] && typeof mealsObj[m.key] === 'object')
+      ? mealsObj[m.key]
+      : { items: [], totals: ZERO_TOTALS_RAW };
+    const mealItemsRaw = Array.isArray(rawMeal.items) ? rawMeal.items : [];
+    const mealItems = mealItemsRaw.map(normalizeItem);
+    const rawMealTotals = (rawMeal.totals && typeof rawMeal.totals === 'object') ? rawMeal.totals : null;
+    const hasTotalFields = !!rawMealTotals
+      && NUTRIENTS.some((n) => Object.prototype.hasOwnProperty.call(rawMealTotals, n.listField));
+    // 空餐 totals 全 0(没吃 ≠ 缺数据): 后端正常会给全 0 字段; 若文档示例里的 `{}`
+    // 真的出现, 空餐也按全 0 处理, 不能显示成「—」
+    const view = buildTotalsView(
+      (!hasTotalFields && mealItems.length === 0) ? ZERO_TOTALS_RAW : (rawMealTotals || ZERO_TOTALS_RAW),
+    );
     return {
       key: m.key,
       label: mealLabel(m.key, isZh),
       items: mealItems,
-      kcal: mKcal,
-      kcalText: formatKcal(mKcal),
-      protein: mProtein,
-      proteinText: formatMacro(mProtein),
-      proteinDisplay: withUnit(formatMacro(mProtein), 'g'),
+      // 小计全量字段(页面显示 kcal + 蛋白; 其余项供自检/扩展, 缺数据同样是「—」)
+      totals: view,
+      kcal: view.kcal,
+      kcalText: view.kcalText,
+      protein: view.protein,
+      proteinText: view.proteinText,
+      proteinDisplay: view.proteinDisplay,
     };
   });
 
+  const allItems = meals.reduce((arr, m) => arr.concat(m.items), []);
+  const totalsRaw = (r.totals && typeof r.totals === 'object') ? r.totals : ZERO_TOTALS_RAW;
+  const totals = buildTotalsView(totalsRaw);
+
+  // 训练消耗 / 场次: 用后端返回的 training_calories / training_sessions
+  const burnNum = toNum(r.training_calories);
+  const burn = burnNum === null ? 0 : burnNum;
+  const sessionNum = toNum(r.training_sessions);
+  const trainingSessions = sessionNum === null ? 0 : sessionNum;
+
+  // 净热量: 直接用后端算好的 net_kcal(totals.kcal 为 null 时它也是 null)
+  let netKcal;
+  if (Object.prototype.hasOwnProperty.call(r, 'net_kcal')) {
+    netKcal = toNum(r.net_kcal);
+  } else {
+    netKcal = totals.kcal === null ? null : totals.kcal - burn;
+  }
+
   return {
-    items: list,
+    items: allItems,
     meals,
     totals: {
-      kcal: sums.kcal,
-      kcalText: formatKcal(sums.kcal),
-      protein: sums.protein,
-      proteinText: formatMacro(sums.protein),
-      proteinDisplay: withUnit(formatMacro(sums.protein), 'g'),
-      fat: sums.fat,
-      fatText: formatMacro(sums.fat),
-      fatDisplay: withUnit(formatMacro(sums.fat), 'g'),
-      carb: sums.carb,
-      carbText: formatMacro(sums.carb),
-      carbDisplay: withUnit(formatMacro(sums.carb), 'g'),
-      fiber: sums.fiber,
-      sugar: sums.sugar,
-      sodium: sums.sodium,
-      proteinPct: pct(pE),
-      carbPct: pct(cE),
-      fatPct: pct(fE),
+      ...totals,
       burn,
       burnText: formatKcal(burn),
+      trainingSessions,
+      burnDisplay: trainingSessions > 0
+        ? `${formatKcal(burn)} kcal · ${trainingSessions} 场`
+        : `${formatKcal(burn)} kcal`,
       netKcal,
-      netText,
+      netText: formatKcal(netKcal),
       netNegative: netKcal !== null && netKcal < 0,
     },
   };
 }
 
 // ────────────────────────────────────────────────
-// 当日训练消耗
+// 错误分类(表未建专用提示)
 // ────────────────────────────────────────────────
 
-const BURN_KEYS = [
-  'burn_kcal', 'training_kcal', 'exercise_kcal', 'workout_kcal',
-  'training_burn_kcal', 'burned_kcal',
-  'trainingBurnKcal', 'burnKcal', 'trainingCalories', 'burnCalories',
-  'training_calories', 'burn_calories', 'exercise_calories', 'burn',
-];
-
 /**
- * 从 diet.list 响应里找「当日训练消耗」字段。
- * 契约没钉死字段名 → 按已知别名在 totals 与顶层找; 找不到返回 null,
- * 调用方再用 session.list 兜底(不猜、不编造)。
+ * 是否是「饮食功能尚未启用(数据表未创建)」这类业务错误。
+ * 后端返回 400 { success:false, error:'饮食功能尚未启用（数据表未创建），请稍后再试' },
+ * utils/api.js reject 出来的 Error.message 就是这句 error 文案。
  */
-function extractBurnKcal(res) {
-  if (!res || typeof res !== 'object') return null;
-  const scopes = [res.totals, res];
-  for (const scope of scopes) {
-    if (!scope || typeof scope !== 'object') continue;
-    for (const k of BURN_KEYS) {
-      if (scope[k] !== undefined && !isMissing(scope[k])) return Number(scope[k]);
-    }
-  }
-  return null;
-}
-
-/** 只汇总"已结束"的训练: 有 end_time 或 status=finished */
-function sumFinishedSessionCalories(sessions) {
-  const list = Array.isArray(sessions) ? sessions : [];
-  return list.reduce((sum, s) => {
-    if (!s) return sum;
-    const finished = !!s.end_time || s.status === 'finished' || s.status === 'completed';
-    if (!finished) return sum;
-    const c = toNum(s.calories);
-    return c === null ? sum : sum + c;
-  }, 0);
+function isFeatureDisabledError(err) {
+  const msg = typeof err === 'string' ? err : ((err && err.message) || '');
+  return /尚未启用|数据表未创建|数据表尚未创建/.test(msg);
 }
 
 // ────────────────────────────────────────────────
@@ -516,7 +518,8 @@ function mergeRecent(list, food, max) {
     name_en: food.name_en || '',
     kcal_per_100g: food.kcal_per_100g !== undefined ? food.kcal_per_100g : null,
     protein_per_100g: food.protein_per_100g !== undefined ? food.protein_per_100g : null,
-    portions: food.portions !== undefined ? food.portions : null,
+    // 结构化份量原样存下(最近常用里的胶囊也要能直接用)
+    portion_list: Array.isArray(food.portion_list) ? food.portion_list : null,
     default_portion_g: food.default_portion_g !== undefined ? food.default_portion_g : null,
   };
   return [slim, ...prev.filter((f) => String(f.id) !== String(food.id))].slice(0, limit);
@@ -529,11 +532,11 @@ module.exports = {
   NUTRIENTS,
   isMissing,
   toNum,
+  roundTo,
   groupThousands,
   formatKcal,
   formatMacro,
   formatGrams,
-  roundTo,
   localYmd,
   parseYmd,
   shiftDate,
@@ -541,7 +544,7 @@ module.exports = {
   guessMeal,
   mealLabel,
   mealOptions,
-  parsePortions,
+  normalizePortionList,
   gramsFromPortion,
   nutrientFor,
   itemNutrient,
@@ -549,9 +552,8 @@ module.exports = {
   pickDefaultGrams,
   calcPreview,
   normalizeItem,
-  sumNutrient,
+  buildTotalsView,
   buildSummary,
-  extractBurnKcal,
-  sumFinishedSessionCalories,
+  isFeatureDisabledError,
   mergeRecent,
 };

@@ -5,20 +5,23 @@
  * 跑法:
  *   node tools/check-diet.js
  *
- * 校验的硬约束(设计稿 docs/diet_design_20261221.md):
+ * 校验的硬约束(按后端实际返回结构 gfit-backend/docs/diet_api_20261221.md):
  *   ① app.json 注册了 pages/diet/index; tabBar 顺序 = 训练/动作库/活动/「饮食」/统计/我的;
  *      custom-tabbar 的 tabs 顺序与 app.json 一致; 两张图标存在、81×81、颜色对、
  *      包围盒与其它 tab 图标同档、不是其它图标的复制品
  *   ② 餐次推断: 5–10 早餐 / 11–15 午餐 / 17–21 晚餐 / 其余加餐(逐小时断言)
- *   ③ 克数换算与 NULL 口径: per_100g × grams / 100; NULL 显示「—」; 0 是有效值;
- *      合计里遇到 NULL 就整体显示「—」(不把缺失当 0 加)
- *   ④ 份量胶囊解析 / 默认份量 / 实时 kcal 预览
- *   ⑤ 日期加减(本地时区, 跨月跨年) / 最近常用(去重、上限 10)
- *   ⑥ 当日训练消耗: 优先 diet.list 的 totals 字段; 别名识别; 已结束训练才计入
+ *   ③ 克数换算与 NULL 口径: per_100g × grams / 100(预览); 列表条目直接用后端
+ *      kcal/protein_g/fat_g/carb_g/...; NULL 显示「—」; 0 是有效值;
+ *      meals 按四个固定 key 渲染(不遍历 items 自己分餐); totals/net_kcal 取后端算好的值
+ *   ④ 份量胶囊直接用 portion_list(不自己拆 portions 字符串) / 默认份量 / 实时 kcal 预览
+ *   ⑤ 日期加减(本地时区, 跨月跨年) / 最近常用(去重、上限 10、保留 portion_list)
+ *   ⑥ 错误分类:「饮食功能尚未启用（数据表未创建）」可识别; training_calories /
+ *      training_sessions / net_kcal 直接取后端字段
  *   ⑦ 页面结构与关键交互: 5 个 diet.* 接口都接了; 防抖 250ms; 弹层走
  *      utils/window-metrics.js 统一胶囊避让口径; scroll-view; 相机入口置灰且只提示
- *      「即将上线」(不上传/不调接口/不写库); 失败不清空已加载数据; 行内改克数失焦保存;
- *      删除二次确认
+ *      「拍照识别尚未开放，本期请用搜索添加食物」(不上传/不调接口/不写库);
+ *      表未建错误态明确展示且与搜索空结果区分; 失败不清空已加载数据;
+ *      行内改克数失焦保存; 删除二次确认
  *   ⑧ 本次提交没有碰 miniprogram/pages/index/(并行任务的未提交改动)
  */
 
@@ -74,6 +77,58 @@ function iconColors(file) {
     colors.add(`${img.data[o]},${img.data[o + 1]},${img.data[o + 2]}`);
   }
   return { colors: [...colors], opaque };
+}
+
+/** 造一条后端 diet.list 的 item(字段名与真实接口一致) */
+function mkItem(over) {
+  return {
+    id: 1,
+    log_date: '2026-12-21',
+    meal: 'lunch',
+    food_id: 1,
+    food_name: '食物',
+    grams: 100,
+    source: 'search',
+    kcal: 100,
+    protein_g: 10.0,
+    fat_g: 5.0,
+    carb_g: 10.0,
+    fiber_g: 1.0,
+    sugar_g: 2.0,
+    sodium_mg: 50,
+    kcal_per_100g: 100,
+    protein_per_100g: 10,
+    fat_per_100g: 5,
+    carb_per_100g: 10,
+    fiber_per_100g: 1,
+    sugar_per_100g: 2,
+    sodium_mg_per_100g: 50,
+    ...over,
+  };
+}
+
+/** 造一份后端 diet.list 的完整响应 */
+function mkList(over) {
+  const zero = { kcal: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 };
+  const meals = {
+    breakfast: { items: [], totals: { ...zero } },
+    lunch: { items: [], totals: { ...zero } },
+    dinner: { items: [], totals: { ...zero } },
+    snack: { items: [], totals: { ...zero } },
+  };
+  if (over && over.meals) {
+    Object.keys(over.meals).forEach((k) => { meals[k] = over.meals[k]; });
+  }
+  return {
+    success: true,
+    log_date: '2026-12-21',
+    items: (over && over.items) || [],
+    meals,
+    totals: (over && over.totals) || { ...zero },
+    training_calories: (over && over.training_calories) || 0,
+    training_sessions: (over && over.training_sessions) || 0,
+    net_kcal: over && over.net_kcal !== undefined ? over.net_kcal : 0,
+  };
 }
 
 console.log('「饮食」tab + 饮食记录页 —— 自检');
@@ -186,7 +241,7 @@ section('② 餐次推断(按当前时间猜, 可改)');
 }
 
 // ────────────────────────────────────────────────
-section('③ 克数换算 / NULL 口径 / 汇总');
+section('③ 克数换算 / NULL 口径 / 按后端实际结构汇总');
 {
   check('per_100g × grams / 100: 红薯 86kcal/100g × 200g = 172', near(diet.nutrientFor(86, 200), 172));
   check('字符串数字也能换算(86.5 × 100g → 86.5)', near(diet.nutrientFor('86.5', 100), 86.5));
@@ -202,98 +257,183 @@ section('③ 克数换算 / NULL 口径 / 汇总');
   check('formatMacro(0) → 「0.0」(真 0 不被吞)', diet.formatMacro(0) === '0.0');
   check('formatMacro 保留 1 位小数', diet.formatMacro(12.345) === '12.3');
 
-  // 设计稿验收 1: 200g 红薯(86kcal/100g) 加到午餐 → 午餐小计 172
-  const hongshu = {
-    id: 1, log_date: '2026-12-21', meal: 'lunch', food_name: '红薯', grams: 200,
+  // 设计稿验收 1: 200g 红薯(86kcal/100g) 加到午餐 → 午餐小计 172, net_kcal = -448
+  const hongshu = mkItem({
+    id: 1, meal: 'lunch', food_name: '红薯', grams: 200,
+    kcal: 172, protein_g: 3.2, fat_g: 0.4, carb_g: 40.2,
+    fiber_g: 6.0, sugar_g: 8.4, sodium_mg: 56,
     kcal_per_100g: 86, protein_per_100g: 1.6, fat_per_100g: 0.2, carb_per_100g: 20.1,
     fiber_per_100g: 3, sugar_per_100g: 4.2, sodium_mg_per_100g: 28,
+  });
+  const hongshuTotals = {
+    kcal: 172, protein_g: 3.2, fat_g: 0.4, carb_g: 40.2, fiber_g: 6.0, sugar_g: 8.4, sodium_mg: 56,
   };
-  const s1 = diet.buildSummary([hongshu], 620, true);
+  const s1 = diet.buildSummary(mkList({
+    meals: { lunch: { items: [hongshu], totals: hongshuTotals } },
+    totals: hongshuTotals,
+    training_calories: 620,
+    training_sessions: 1,
+    net_kcal: -448,
+  }), true);
   const lunch1 = s1.meals.find((m) => m.key === 'lunch');
   check('200g 红薯(86kcal/100g) → 午餐小计 172 kcal', lunch1.kcalText === '172', lunch1.kcalText);
-  check('200g 红薯 → 蛋白 3.2g', s1.totals.proteinText === '3.2', s1.totals.proteinText);
-  check('净热量 = 摄入 − 训练消耗(172 − 620 = −448)', s1.totals.netKcal === -448);
-  check('净热量为负 → netText 带负号', s1.totals.netText === '-448', s1.totals.netText);
-  check('净热量为负 → netNegative=true(页面转警示色)', s1.totals.netNegative === true);
-  check('其它餐次为空 → 小计 0', s1.meals.find((m) => m.key === 'breakfast').kcalText === '0');
+  check('200g 红薯 → 蛋白 3.2g', s1.totals.proteinDisplay === '3.2g', s1.totals.proteinDisplay);
+  check('净热量直接用后端 net_kcal(-448)', s1.totals.netText === '-448', s1.totals.netText);
+  check('净热量为负 → netText 带负号且 netNegative=true', s1.totals.netNegative === true);
+  check('训练消耗用 training_calories(620)', s1.totals.burnText === '620', s1.totals.burnText);
+  check('训练场次用 training_sessions(1 场)', s1.totals.trainingSessions === 1
+    && s1.totals.burnDisplay === '620 kcal · 1 场', s1.totals.burnDisplay);
+  check('其它餐次为空 → 后端空餐 totals 全 0 显示 0(不是「—」)',
+    s1.meals.find((m) => m.key === 'breakfast').kcalText === '0'
+    && s1.meals.find((m) => m.key === 'snack').proteinDisplay === '0.0g');
+  // 文档示例里空餐 totals 写成 {}: 空餐也应按全 0 显示, 不能变成「—」
+  const sEmptyObj = diet.buildSummary({
+    success: true,
+    meals: { breakfast: { items: [], totals: {} }, lunch: { items: [], totals: {} }, dinner: { items: [], totals: {} }, snack: { items: [], totals: {} } },
+    totals: { kcal: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 },
+    training_calories: 0, training_sessions: 0, net_kcal: 0,
+  }, true);
+  check('空餐 totals 为 {} 时按全 0 显示(不误报「—」)',
+    sEmptyObj.meals.find((m) => m.key === 'lunch').kcalText === '0'
+    && sEmptyObj.meals.find((m) => m.key === 'lunch').proteinDisplay === '0.0g');
 
-  // 设计稿验收 2: 4 条食物日合计 = 各条之和; 净热量 = 摄入 − 消耗
-  const items4 = [
-    { id: 1, meal: 'breakfast', food_name: '鸡蛋', grams: 100, kcal_per_100g: 143, protein_per_100g: 12.6, fat_per_100g: 9.5, carb_per_100g: 1.1 },
-    { id: 2, meal: 'breakfast', food_name: '牛奶', grams: 250, kcal_per_100g: 54, protein_per_100g: 3.0, fat_per_100g: 3.2, carb_per_100g: 3.4 },
-    { id: 3, meal: 'lunch', food_name: '红薯', grams: 200, kcal_per_100g: 86, protein_per_100g: 1.6, fat_per_100g: 0.2, carb_per_100g: 20.1 },
-    { id: 4, meal: 'dinner', food_name: '鸡胸肉', grams: 150, kcal_per_100g: 133, protein_per_100g: 24.6, fat_per_100g: 2.5, carb_per_100g: 0 },
-  ];
-  // 单条先按显示精度取整再求和(与后端 scale/sumOrNull 同口径):
-  //   143 + 135 + 172 + round(199.5=200) = 650 —— 界面「合计 = 各条显示之和」逐位对得上
-  const s2 = diet.buildSummary(items4, 300, true);
-  const expectKcal = 143 + 135 + 172 + 200;
-  check('4 条食物日合计 = 各条取整后之和(650)', near(s2.totals.kcal, expectKcal),
-    `${s2.totals.kcal} vs ${expectKcal}`);
-  check('日合计与各条显示值之和一致', s2.items.reduce((a, it) => a + Math.round(it.kcal), 0) === Math.round(s2.totals.kcal));
-  check('净热量 = 日合计 − 训练消耗', near(s2.totals.netKcal, expectKcal - 300));
-
-  // 取整一致性: 两条各 1.4 kcal → 每条显示 1, 合计显示 2(不是 round(2.8)=3)
-  const r2 = diet.buildSummary([
-    { id: 21, meal: 'snack', food_name: 'A', grams: 100, kcal_per_100g: 1.4, protein_per_100g: 1.04, fat_per_100g: 0, carb_per_100g: 0 },
-    { id: 22, meal: 'snack', food_name: 'B', grams: 100, kcal_per_100g: 1.4, protein_per_100g: 1.04, fat_per_100g: 0, carb_per_100g: 0 },
-  ], 0, true);
-  check('单条先取整再求和: 1.4 + 1.4 → 合计 2(与各条显示 1+1 一致)', r2.totals.kcalText === '2', r2.totals.kcalText);
-  check('宏量同样先取整再求和: 1.04 + 1.04 → 蛋白合计 2.0', r2.totals.proteinText === '2.0', r2.totals.proteinText);
-  check('四条分到三个餐次(午餐 1 条 / 晚餐 1 条 / 早餐 2 条)',
+  // 四餐固定按 meals 的四个 key 渲染(顶层 items 故意给空, 证明不靠遍历 items 分餐)
+  const b1 = mkItem({ id: 11, meal: 'breakfast', food_name: '鸡蛋', grams: 100, kcal: 143, protein_g: 12.6, fat_g: 9.5, carb_g: 1.1, fiber_g: 0, sugar_g: 0.4, sodium_mg: 142 });
+  const b2 = mkItem({ id: 12, meal: 'breakfast', food_name: '牛奶', grams: 250, kcal: 135, protein_g: 7.5, fat_g: 8.0, carb_g: 8.5, fiber_g: 0, sugar_g: 8.5, sodium_mg: 108 });
+  const l1 = mkItem({ id: 13, meal: 'lunch', food_name: '红薯', grams: 200, kcal: 172, protein_g: 3.2, fat_g: 0.4, carb_g: 40.2, fiber_g: 6.0, sugar_g: 8.4, sodium_mg: 56 });
+  const d1 = mkItem({ id: 14, meal: 'dinner', food_name: '鸡胸肉', grams: 150, kcal: 200, protein_g: 36.9, fat_g: 3.8, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 110 });
+  const meals4Totals = {
+    breakfast: { kcal: 278, protein_g: 20.1, fat_g: 17.5, carb_g: 9.6, fiber_g: 0, sugar_g: 8.9, sodium_mg: 250 },
+    lunch: { kcal: 172, protein_g: 3.2, fat_g: 0.4, carb_g: 40.2, fiber_g: 6.0, sugar_g: 8.4, sodium_mg: 56 },
+    dinner: { kcal: 200, protein_g: 36.9, fat_g: 3.8, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 110 },
+    snack: { kcal: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 },
+  };
+  const total4 = { kcal: 650, protein_g: 60.2, fat_g: 21.7, carb_g: 49.8, fiber_g: 6.0, sugar_g: 17.3, sodium_mg: 416 };
+  const s2 = diet.buildSummary(mkList({
+    items: [],
+    meals: {
+      breakfast: { items: [b1, b2], totals: meals4Totals.breakfast },
+      lunch: { items: [l1], totals: meals4Totals.lunch },
+      dinner: { items: [d1], totals: meals4Totals.dinner },
+      snack: { items: [], totals: meals4Totals.snack },
+    },
+    totals: total4,
+    training_calories: 300,
+    training_sessions: 2,
+    net_kcal: 350,
+  }), true);
+  check('四餐按 meals 的四个固定 key 渲染(不遍历顶层 items)',
+    s2.meals.length === 4
+    && s2.meals.map((m) => m.key).join(',') === 'breakfast,lunch,dinner,snack');
+  check('各餐条目数来自 meals[key].items',
     s2.meals.find((m) => m.key === 'breakfast').items.length === 2
     && s2.meals.find((m) => m.key === 'lunch').items.length === 1
     && s2.meals.find((m) => m.key === 'dinner').items.length === 1
     && s2.meals.find((m) => m.key === 'snack').items.length === 0);
+  check('各餐小计直接用 meals[key].totals',
+    s2.meals.find((m) => m.key === 'breakfast').kcalText === '278'
+    && s2.meals.find((m) => m.key === 'breakfast').proteinDisplay === '20.1g');
+  check('日合计直接用 totals(650)', s2.totals.kcalText === '650', s2.totals.kcalText);
+  check('净热量直接用 net_kcal(350)', s2.totals.netText === '350', s2.totals.netText);
+  check('训练消耗/场次来自 training_calories(300) / training_sessions(2)',
+    s2.totals.burnText === '300' && s2.totals.trainingSessions === 2);
 
-  // 设计稿验收 4: 某营养素 NULL → 显示「—」, 合计不把它当 0
-  const missing = [
-    { id: 5, meal: 'breakfast', food_name: '有数据', grams: 100, kcal_per_100g: 100, protein_per_100g: 10, fat_per_100g: 5, carb_per_100g: 10 },
-    { id: 6, meal: 'breakfast', food_name: '缺脂肪', grams: 100, kcal_per_100g: 50, protein_per_100g: 5, fat_per_100g: null, carb_per_100g: 5 },
-  ];
-  const s3 = diet.buildSummary(missing, 0, true);
-  const item6 = s3.items.find((it) => it.id === 6);
-  check('缺数据的条目 → 该项显示「—」', item6.fatText === '—' && item6.fat === null);
-  check('缺数据的条目 → hasMissing=true(明细标缺数据)', item6.hasMissing === true);
-  check('有数据的条目 → hasMissing=false', s3.items.find((it) => it.id === 5).hasMissing === false);
-  check('合计遇到 NULL → 脂肪合计显示「—」(不是把缺失当 0 加)', s3.totals.fatText === '—' && s3.totals.fat === null);
-  check('未缺数据的项目仍正常合计(蛋白 15.0g)', s3.totals.proteinText === '15.0', s3.totals.proteinText);
-  check('kcal 都有数据时仍正常合计(150)', s3.totals.kcalText === '150', s3.totals.kcalText);
-  check('餐次小计遇到 NULL 同样显示「—」',
-    s3.meals.find((m) => m.key === 'breakfast').proteinText === '15.0');
+  // 条目营养值直接用后端 kcal/protein_g/... 而不是拿快照重算
+  const backendFieldWang = mkItem({
+    id: 20, meal: 'lunch', food_name: '字段优先', grams: 100,
+    kcal: 999, protein_g: 88.8, fat_g: 7.7, carb_g: 6.6,
+    kcal_per_100g: 1, protein_per_100g: 1, fat_per_100g: 1, carb_per_100g: 1,
+  });
+  const sField = diet.buildSummary(mkList({
+    meals: { lunch: { items: [backendFieldWang], totals: { kcal: 999, protein_g: 88.8, fat_g: 7.7, carb_g: 6.6, fiber_g: 0, sugar_g: 0, sodium_mg: 0 } } },
+    totals: { kcal: 999, protein_g: 88.8, fat_g: 7.7, carb_g: 6.6, fiber_g: 0, sugar_g: 0, sodium_mg: 0 },
+    net_kcal: 999,
+  }), true);
+  const wangItem = sField.meals.find((m) => m.key === 'lunch').items[0];
+  check('条目营养值直接用后端字段 kcal/protein_g/...', wangItem.kcal === 999 && wangItem.protein === 88.8
+    && wangItem.kcalText === '999' && wangItem.proteinText === '88.8');
 
-  const empty = diet.buildSummary([], 0, true);
-  check('空日: 摄入 0 / 净热量 0', empty.totals.kcalText === '0' && empty.totals.netText === '0');
-  const emptyBurn = diet.buildSummary([], 120, true);
-  check('空日但有训练消耗: 净热量 −120 且为负', emptyBurn.totals.netText === '-120' && emptyBurn.totals.netNegative === true);
-  check('无训练消耗时 burnText = 0', diet.buildSummary([], null, true).totals.burnText === '0');
+  // NULL 口径: 后端字段为 null 时绝不回退成快照/0
+  const nullItem = mkItem({
+    id: 21, meal: 'breakfast', food_name: '缺脂肪', grams: 100,
+    kcal: 100, protein_g: 10, fat_g: null, carb_g: 10, fiber_g: 1, sugar_g: null, sodium_mg: 20,
+    kcal_per_100g: 100, protein_per_100g: 10, fat_per_100g: 5, carb_per_100g: 10,
+  });
+  const goodItem = mkItem({
+    id: 22, meal: 'breakfast', food_name: '有数据', grams: 100,
+    kcal: 50, protein_g: 5, fat_g: 2, carb_g: 5, fiber_g: null, sugar_g: null, sodium_mg: null,
+  });
+  const nullRes = mkList({
+    meals: {
+      breakfast: {
+        items: [nullItem, goodItem],
+        totals: { kcal: 150, protein_g: 15, fat_g: null, carb_g: 15, fiber_g: null, sugar_g: null, sodium_mg: null },
+      },
+    },
+    totals: { kcal: 150, protein_g: 15, fat_g: null, carb_g: 15, fiber_g: null, sugar_g: null, sodium_mg: null },
+    net_kcal: 150,
+  });
+  const s3 = diet.buildSummary(nullRes, true);
+  const badItem = s3.meals.find((m) => m.key === 'breakfast').items.find((it) => it.id === 21);
+  const okItem = s3.items.find((it) => it.id === 22);
+  check('条目缺数据(fat_g=null) → fat=null 且显示「—」(不回退快照)',
+    badItem.fat === null && badItem.fatText === '—');
+  check('条目缺数据 → hasMissing=true', badItem.hasMissing === true);
+  check('核心四项都有数据(sugar/sodium 可缺) → hasMissing=false', okItem.hasMissing === false);
+  check('合计遇到 NULL → 脂肪合计「—」(后端 null 不按 0 加)',
+    s3.totals.fat === null && s3.totals.fatText === '—');
+  check('餐次小计遇到 NULL → 脂肪小计「—」',
+    s3.meals.find((m) => m.key === 'breakfast').totals.fatText === '—');
+  check('未缺数据的项目仍正常显示(蛋白 15.0g)', s3.totals.proteinText === '15.0', s3.totals.proteinText);
 
-  // 页面实际渲染结构字段
-  check('汇总输出包含 Hero 所需字段(netText / kcalText / burnText / proteinDisplay)',
-    ['netText', 'kcalText', 'burnText', 'proteinDisplay', 'carbDisplay', 'fatDisplay'].every((k) => k in s1.totals));
+  // totals.kcal 为 null → net_kcal 也是 null → 净热量显示「—」
+  const sNullKcal = diet.buildSummary(mkList({
+    totals: { kcal: null, protein_g: null, fat_g: null, carb_g: null, fiber_g: null, sugar_g: null, sodium_mg: null },
+    net_kcal: null,
+  }), true);
+  check('totals.kcal 为 null → 摄入「—」、净热量「—」且不标负值',
+    sNullKcal.totals.kcalText === '—' && sNullKcal.totals.netText === '—'
+    && sNullKcal.totals.netNegative === false);
+  const sNetZero = diet.buildSummary(mkList({
+    totals: { kcal: 100, protein_g: 10, fat_g: 5, carb_g: 10, fiber_g: 1, sugar_g: 1, sodium_mg: 10 },
+    training_calories: 100, training_sessions: 1, net_kcal: 0,
+  }), true);
+  check('net_kcal=0 时显示 0(不被当缺失)', sNetZero.totals.netText === '0' && sNetZero.totals.netNegative === false);
+
+  // 无训练消耗时显示 0 kcal(不拼「0 场」)
+  const sNoBurn = diet.buildSummary(mkList({ training_calories: 0, training_sessions: 0, net_kcal: 0 }), true);
+  check('无训练场次时 burnDisplay 只显示 0 kcal', sNoBurn.totals.burnDisplay === '0 kcal', sNoBurn.totals.burnDisplay);
+
+  check('汇总输出包含 Hero 所需字段(netText / kcalText / burnDisplay / proteinDisplay / carbDisplay / fatDisplay)',
+    ['netText', 'kcalText', 'burnDisplay', 'proteinDisplay', 'carbDisplay', 'fatDisplay'].every((k) => k in s1.totals));
 }
 
 // ────────────────────────────────────────────────
-section('④ 份量胶囊 / 默认克数 / 实时预览');
+section('④ 份量胶囊直接用 portion_list / 默认克数 / 实时预览');
 {
-  const p1 = diet.parsePortions('个:50, 碗:130');
-  check('解析 "个:50, 碗:130" → 2 个份量', p1.length === 2
-    && p1[0].unit === '个' && p1[0].grams === 50
-    && p1[1].unit === '碗' && p1[1].grams === 130, JSON.stringify(p1));
-  const p2 = diet.parsePortions('个：50g，拳：130克');
-  check('兼容中文冒号/逗号与 g/克 后缀', p2.length === 2
-    && p2[0].unit === '个' && p2[0].grams === 50
-    && p2[1].unit === '拳' && p2[1].grams === 130, JSON.stringify(p2));
-  check('非法片段直接丢弃(不编造克数)', diet.parsePortions('约一碗, 个:50').length === 1);
-  check('空值 → 空数组', diet.parsePortions(null).length === 0 && diet.parsePortions('').length === 0);
+  const pl = diet.normalizePortionList([{ unit: '个', grams: 50 }, { unit: '碗', grams: 130 }]);
+  check('portion_list 结构化直接使用 → 2 个份量', pl.length === 2
+    && pl[0].unit === '个' && pl[0].grams === 50
+    && pl[1].unit === '碗' && pl[1].grams === 130, JSON.stringify(pl));
+  check('非法项直接丢弃(不编造克数)', diet.normalizePortionList([
+    { unit: '约一碗', grams: 'abc' }, { unit: '个', grams: 50 }, { unit: '', grams: 80 }, { unit: '拳', grams: -1 },
+  ]).length === 1);
+  check('空值 → 空数组', diet.normalizePortionList(null).length === 0 && diet.normalizePortionList(undefined).length === 0);
 
   check('份数 × 单位克数: 4 个 × 50g = 200g', diet.gramsFromPortion({ unit: '个', grams: 50 }, 4) === 200);
   check('1 份默认 = 单位克数', diet.gramsFromPortion({ unit: '个', grams: 50 }) === 50);
   check('份数 0/负数 → null', diet.gramsFromPortion({ unit: '个', grams: 50 }, 0) === null);
 
-  check('默认克数优先 default_portion_g', diet.pickDefaultGrams({ default_portion_g: 150, portions: '个:50' }) === 150);
-  check('没有 default_portion_g 时取第一个 portions', diet.pickDefaultGrams({ portions: '个:50, 碗:130' }) === 50);
+  check('默认克数优先 default_portion_g', diet.pickDefaultGrams({
+    default_portion_g: 150, portion_list: [{ unit: '个', grams: 50 }],
+  }) === 150);
+  check('没有 default_portion_g 时取 portion_list 第一项', diet.pickDefaultGrams({
+    portion_list: [{ unit: '个', grams: 50 }, { unit: '碗', grams: 130 }],
+  }) === 50);
   check('都没有时兜底 100g', diet.pickDefaultGrams({}) === 100);
+  check('只有 portions 原始字符串时**不自己拆**(没有 portion_list → 兜底 100g)', diet.pickDefaultGrams({
+    portions: '个:50, 碗:130',
+  }) === 100);
 
   const food = { kcal_per_100g: 86, protein_per_100g: 1.6 };
   const pv = diet.calcPreview(food, 200);
@@ -304,15 +444,20 @@ section('④ 份量胶囊 / 默认克数 / 实时预览');
   check('克数为空 → 预览「—」(不显示 0)',
     diet.calcPreview(food, null).kcalText === '—' && diet.calcPreview(food, null).proteinText === '—');
 
-  // 食物库条目 → 搜索结果行展示字段
+  // 食物库条目 → 搜索结果行展示字段(用后端真实字段名)
   const mapped = diet.mapFood({
     id: 9, name_zh: '鸡蛋', kcal_per_100g: 143, protein_per_100g: 12.6,
-    portions: '个:50', default_portion_g: 50,
+    portions: '个:50', portion_list: [{ unit: '个', grams: 50 }], default_portion_g: 50,
   });
   check('搜索结果行: 名称 / 每100g kcal / 常用份量',
     mapped.name === '鸡蛋' && mapped.kcal100Text === '143' && mapped.portionText === '个 50g',
     `${mapped.name} / ${mapped.kcal100Text} / ${mapped.portionText}`);
-  check('搜索结果 kcal 为 NULL → 「—」', diet.mapFood({ id: 10, name_zh: '未知', kcal_per_100g: null }).kcal100Text === '—');
+  check('搜索结果行份量胶囊直接取 portion_list',
+    mapped.portionList.length === 1 && mapped.portionList[0].unit === '个' && mapped.portionList[0].grams === 50);
+  const mappedNoList = diet.mapFood({ id: 10, name_zh: '未知', kcal_per_100g: null, portions: '个:50' });
+  check('结果 kcal 为 NULL → 「—」', mappedNoList.kcal100Text === '—');
+  check('没有 portion_list 时不拆 portions 字符串(portionList 为空)',
+    mappedNoList.portionList.length === 0 && mappedNoList.portionText === '按克数填写');
 }
 
 // ────────────────────────────────────────────────
@@ -332,25 +477,38 @@ section('⑤ 日期切换 / 最近常用');
   }
   check('最近常用上限 10 条', recent.length === 10, `${recent.length}`);
   check('最近常用是最近加入的在前', recent[0].id === 12 && recent[9].id === 3);
-  const dedup = diet.mergeRecent(recent, { id: 5, name_zh: '食物5', kcal_per_100g: 100 }, 10);
+  const dedup = diet.mergeRecent(recent, {
+    id: 5, name_zh: '食物5', kcal_per_100g: 100, portion_list: [{ unit: '个', grams: 50 }],
+  }, 10);
   check('再次添加已存在的食物 → 去重并提到最前', dedup.length === 10 && dedup[0].id === 5
     && dedup.filter((f) => f.id === 5).length === 1);
+  check('最近常用保留结构化 portion_list(重开弹层胶囊仍在)',
+    Array.isArray(dedup[0].portion_list) && dedup[0].portion_list[0].grams === 50);
 }
 
 // ────────────────────────────────────────────────
-section('⑥ 当日训练消耗');
+section('⑥ 表未建错误识别 / 后端训练消耗与净热量字段');
 {
-  check('识别 totals.training_kcal', diet.extractBurnKcal({ totals: { training_kcal: 320 } }) === 320);
-  check('识别 totals.burn_kcal', diet.extractBurnKcal({ totals: { burn_kcal: 180 } }) === 180);
-  check('识别顶层 burn_kcal', diet.extractBurnKcal({ burn_kcal: 90 }) === 90);
-  check('没有训练消耗字段 → null(调用方走兜底, 不猜)', diet.extractBurnKcal({ totals: { kcal: 500 } }) === null);
-  check('只有已结束训练计入消耗', diet.sumFinishedSessionCalories([
-    { calories: 100, end_time: '2026-12-21T10:00:00Z' },
-    { calories: 50, end_time: null, status: 'running' },
-    { calories: 20, status: 'finished' },
-    { calories: null, end_time: '2026-12-21T11:00:00Z' },
-  ]) === 120);
-  check('空训练列表 = 0', diet.sumFinishedSessionCalories([]) === 0);
+  check('识别「饮食功能尚未启用（数据表未创建）」错误',
+    diet.isFeatureDisabledError(new Error('饮食功能尚未启用（数据表未创建），请稍后再试')) === true);
+  check('识别 400 文案变体(数据表尚未创建)', diet.isFeatureDisabledError(new Error('数据表尚未创建')) === true);
+  check('普通网络错误不被误判为表未建',
+    diet.isFeatureDisabledError(new Error('request failed')) === false
+    && diet.isFeatureDisabledError(new Error('network error')) === false);
+
+  // 后端字段名核对: training_calories / training_sessions / net_kcal
+  const s = diet.buildSummary(mkList({
+    totals: { kcal: 500, protein_g: 20, fat_g: 10, carb_g: 60, fiber_g: 5, sugar_g: 10, sodium_mg: 300 },
+    training_calories: 320, training_sessions: 2, net_kcal: 180,
+  }), true);
+  check('消耗取 training_calories(320)', s.totals.burn === 320 && s.totals.burnText === '320');
+  check('场次取 training_sessions(2)', s.totals.trainingSessions === 2);
+  check('净热量取 net_kcal(180)', s.totals.netKcal === 180 && s.totals.netText === '180');
+  check('负净热量标记 netNegative(net_kcal=-40)',
+    diet.buildSummary(mkList({
+      totals: { kcal: 100, protein_g: 1, fat_g: 1, carb_g: 1, fiber_g: 0, sugar_g: 0, sodium_mg: 0 },
+      training_calories: 140, training_sessions: 1, net_kcal: -40,
+    }), true).totals.netNegative === true);
 }
 
 // ────────────────────────────────────────────────
@@ -374,18 +532,36 @@ section('⑦ 页面结构与关键交互');
     check(`调用了 api.call('${action}')`, js.includes(`api.call('${action}'`));
   }
   check('页面只走 utils/api.js(不直接 wx.request)', !/wx\.request\s*\(/.test(js));
+  check('消耗/场次不用 session.list 兜底(直接用后端 training_calories/training_sessions)',
+    !js.includes("'session.list'"));
+
+  // 按真实返回结构渲染
+  check('diet.list 响应整体交给 buildSummary(按 meals 四个 key + totals)',
+    /diet\.buildSummary\(body, isZh\)/.test(js));
+  check('utils 按 meals 的四个固定 key 渲染(读 r.meals / mealsObj[m.key])',
+    /r\.meals/.test(read(path.join(MP, 'utils/diet.js')) || '') && /mealsObj\[m\.key\]/.test(read(path.join(MP, 'utils/diet.js')) || ''));
+  check('utils 条目字段用后端 kcal / protein_g / ...', (() => {
+    const src = read(path.join(MP, 'utils/diet.js')) || '';
+    return /listField:\s*'kcal'/.test(src) && /listField:\s*'protein_g'/.test(src)
+      && /listField:\s*'fat_g'/.test(src) && /listField:\s*'carb_g'/.test(src);
+  })());
 
   // 搜索防抖 250ms
   check('搜索防抖 250ms', /SEARCH_DEBOUNCE_MS\s*=\s*250/.test(js)
     && /setTimeout\(\s*\(\)\s*=>\s*\{[\s\S]{0,120}_runSearch\(query\)[\s\S]{0,20}\},\s*SEARCH_DEBOUNCE_MS\s*\)/.test(js));
   check('空输入展示最近常用(本地 storage)', js.includes('diet_recent_foods_v1')
     && js.includes('wx.getStorageSync(RECENT_KEY)') && js.includes('wx.setStorageSync(RECENT_KEY'));
-  check('搜索无结果给出「没找到」文案', wxml.includes('没找到「{{searchQuery}}」'));
+  check('搜索空结果给出「没找到」文案', wxml.includes('没找到「{{searchQuery}}」'));
+  check('搜索空结果与表未建分开提示(非错误时才有「没找到」; 表未建显示后端文案)',
+    /!searching && !searchError && searchResults\.length === 0[\s\S]{0,300}没找到/.test(wxml)
+    && /searchErrorKind === 'disabled' \? searchErrorText/.test(wxml)
+    && wxml.includes('食物库正在补充中'));
   check('「添加自定义食物」入口做成灰置(即将上线)', /custom-food-disabled[\s\S]{0,200}添加自定义食物/.test(wxml));
 
   // 录入三步: 默认份量 + 份量胶囊 + 实时 kcal
   check('选中后默认克数取 default_portion_g', js.includes('diet.pickDefaultGrams(food)'));
-  check('份量胶囊来自 portions', js.includes('diet.parsePortions(food.portions)'));
+  check('份量胶囊直接用 food.portionList(不再自己拆 portions 字符串)',
+    js.includes('food.portionList') && !js.includes('diet.parsePortions') && !/food\.portions/.test(js));
   check('输入时实时显示 kcal / 蛋白', js.includes('diet.calcPreview(') && wxml.includes('= {{preview.kcalText}} kcal / 蛋白 {{preview.proteinDisplay}}'));
   check('弹层顶部有 4 个餐次切换', wxml.includes('meal-switch') && js.includes('diet.mealOptions('));
   check('悬浮「+」按当前时间猜餐次', js.includes('diet.guessMeal(new Date())'));
@@ -409,18 +585,28 @@ section('⑦ 页面结构与关键交互');
   check('scroll-view 在 flex 里高度可收缩(flex:1 + height:0 + min-height:0)',
     /\.sheet-scroll\s*\{[^}]*flex:\s*1/.test(wxss) && /\.sheet-scroll\s*\{[^}]*min-height:\s*0/.test(wxss));
 
-  // 失败保留已加载数据
+  // 表未建专用错误态 + 失败保留已加载数据
+  check('页面识别表未建错误(diet.isFeatureDisabledError)',
+    /diet\.isFeatureDisabledError\(err\)/.test(js)
+    && /errorKind:\s*disabled\s*\?\s*'disabled'\s*:\s*'generic'/.test(js)
+    && /searchErrorKind:\s*disabled\s*\?\s*'disabled'\s*:\s*'generic'/.test(js));
+  check('首次表未建: 明确提示「饮食功能尚未启用」+ 后端原文(不是空态)',
+    wxml.includes("errorKind === 'disabled' ? '饮食功能尚未启用'")
+    && wxml.includes("errorKind === 'disabled' ? loadErrorText")
+    && wxml.includes('bindtap="onRetry"'));
+  check('已有数据时遇到表未建: 顶部条显示后端原文且不清空数据',
+    /loadError && loaded[\s\S]{0,400}errorKind === 'disabled' \? loadErrorText/.test(wxml));
   check('loadDay 失败保留现有数据(不清空 meals/totals)',
-    /loadDay failed[\s\S]{0,400}loadError: true/.test(js)
+    /loadDay failed[\s\S]{0,700}loadError: true/.test(js)
     && !/setData\(\s*\{[^}]*items:\s*\[\]/.test(js) && !/setData\(\s*\{[^}]*meals:\s*\[\]/.test(js)
     && !/loadError:\s*true,\s*loaded:\s*false/.test(js));
-  check('搜索失败保留已有结果并提示可重试', /foodSearch failed[\s\S]{0,300}searchError: true/.test(js)
-    && /搜索失败，点这里重试/.test(wxml));
+  check('搜索失败保留已有结果并提示可重试', /foodSearch failed[\s\S]{0,600}searchError: true/.test(js));
   check('首次加载失败有明确错误态 + 重试(不用假数据)', wxml.includes('饮食数据加载失败') && wxml.includes('bindtap="onRetry"'));
 
   // 拍照识别只做界面展示
   check('相机入口置灰(disabled)', /camera-entry[^"]*disabled/.test(wxml) && /camera-entry\.is-disabled/.test(wxss));
-  check('点相机只提示「即将上线」', /onCameraTap\(\)\s*\{\s*wx\.showToast\(\{\s*title:\s*'即将上线'/.test(js));
+  check('点相机只提示与后端一致的文案(不调接口/不写库)',
+    /onCameraTap\(\)\s*\{\s*wx\.showToast\(\{\s*title:\s*'拍照识别尚未开放，本期请用搜索添加食物'/.test(js));
   check('不接拍照功能(不上传/不选图/不调 photoAnalyze)',
     !/chooseImage|chooseMedia|uploadFile|photoAnalyze/.test(js));
 
@@ -438,10 +624,12 @@ section('⑦ 页面结构与关键交互');
   check('页面自上而下: 日期条 → Hero → 宏量三条 → 四餐卡片 → 悬浮「+」',
     iDate >= 0 && iHero > iDate && iMacro > iHero && iMeal > iMacro && iFab > iMeal,
     `${iDate}/${iHero}/${iMacro}/${iMeal}/${iFab}`);
-  check('Hero 三要素: 净热量 / 摄入 / 训练消耗',
-    wxml.includes('净热量') && wxml.includes('摄入 {{totals.kcalText}}') && wxml.includes('训练消耗 {{totals.burnText}}'));
+  check('Hero 三要素: 净热量 / 摄入 / 训练消耗(含场次)',
+    wxml.includes('净热量') && wxml.includes('摄入 {{totals.kcalText}}')
+    && wxml.includes('训练消耗 {{totals.burnDisplay}}'));
   check('宏量三条: 蛋白 / 碳水 / 脂肪',
     wxml.includes('蛋白') && wxml.includes('碳水') && wxml.includes('脂肪'));
+  check('四餐卡片由 meals 的固定四项渲染(meal-card wx:for)', /wx:for="\{\{meals\}\}"/.test(wxml));
 }
 
 // ────────────────────────────────────────────────
@@ -462,8 +650,8 @@ section('⑧ 文件边界: 没碰 pages/index/ 与后端');
   if (files.length) {
     const touchedIndex = files.filter((f) => /^miniprogram\/pages\/index\//.test(f));
     check('饮食页提交没有碰 miniprogram/pages/index/', touchedIndex.length === 0, touchedIndex.join(', '));
-    check('提交包含饮食页面文件', files.some((f) => f.startsWith('miniprogram/pages/diet/'))); 
-    check('提交包含饮食图标', files.some((f) => f.endsWith('images/icons/diet.png'))); 
+    check('提交包含饮食页面文件', files.some((f) => f.startsWith('miniprogram/pages/diet/')));
+    check('提交包含饮食图标', files.some((f) => f.endsWith('images/icons/diet.png')));
   }
 }
 
