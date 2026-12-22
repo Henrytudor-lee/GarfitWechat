@@ -103,13 +103,6 @@ function withUnit(text, unit) {
   return text === DASH ? DASH : `${text}${unit}`;
 }
 
-/** 按小数位取整(与后端 roundTo / 展示精度一致); NULL 透传 */
-function roundTo(n, decimals) {
-  if (n === null || n === undefined) return null;
-  const f = 10 ** decimals;
-  return Math.round(n * f) / f;
-}
-
 // ────────────────────────────────────────────────
 // 日期(一律本地时区, 不走 new Date('YYYY-MM-DD') 以免 UTC 平移)
 // ────────────────────────────────────────────────
@@ -345,9 +338,8 @@ function normalizeItem(raw) {
   const values = {};
   const texts = {};
   NUTRIENTS.forEach((n) => {
-    // 单条先按显示精度取整(kcal/sodium 取整, 宏量 1 位小数)再参与求和 ——
-    // 与后端 diet.service.ts 的 scale/sumOrNull 同口径, 保证界面「合计 = 各条之和」逐位对得上。
-    values[n.key] = roundTo(itemNutrient(base, n.key), n.decimals);
+    values[n.key] = itemNutrient(base, n.key);
+    // kcal / sodium 取整, 其余宏量保留 1 位小数; 缺失一律「—」
     texts[`${n.key}Text`] = n.decimals === 0
       ? formatKcal(values[n.key])
       : formatMacro(values[n.key]);
@@ -364,28 +356,17 @@ function normalizeItem(raw) {
   };
 }
 
-/**
- * 一组条目的某项营养合计: 空组 = 0; 任一缺失 → null(不把缺失当 0)。
- * 若条目已归一(normalizeItem)则直接用其已取整的值求和, 不重复换算。
- */
+/** 一组条目的某项营养合计: 空组 = 0; 任一缺失 → null(不把缺失当 0) */
 function sumNutrient(items, key) {
   const list = items || [];
   if (!list.length) return 0;
-  const meta = NUTRIENTS.find((n) => n.key === key);
-  const decimals = meta ? meta.decimals : 1;
-  const f = 10 ** decimals;
-  let acc = 0;
+  let total = 0;
   for (const item of list) {
-    let v;
-    if (item && item[key] !== undefined) {
-      v = isMissing(item[key]) ? null : Number(item[key]);
-    } else {
-      v = itemNutrient(item, key);
-    }
+    const v = itemNutrient(item, key);
     if (v === null) return null;
-    acc += Math.round(v * f);
+    total += v;
   }
-  return acc / f;
+  return total;
 }
 
 /**
@@ -533,7 +514,6 @@ module.exports = {
   formatKcal,
   formatMacro,
   formatGrams,
-  roundTo,
   localYmd,
   parseYmd,
   shiftDate,
