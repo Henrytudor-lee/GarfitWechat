@@ -224,11 +224,22 @@ section('③ 克数换算 / NULL 口径 / 汇总');
     { id: 3, meal: 'lunch', food_name: '红薯', grams: 200, kcal_per_100g: 86, protein_per_100g: 1.6, fat_per_100g: 0.2, carb_per_100g: 20.1 },
     { id: 4, meal: 'dinner', food_name: '鸡胸肉', grams: 150, kcal_per_100g: 133, protein_per_100g: 24.6, fat_per_100g: 2.5, carb_per_100g: 0 },
   ];
+  // 单条先按显示精度取整再求和(与后端 scale/sumOrNull 同口径):
+  //   143 + 135 + 172 + round(199.5=200) = 650 —— 界面「合计 = 各条显示之和」逐位对得上
   const s2 = diet.buildSummary(items4, 300, true);
-  const expectKcal = 143 + 54 * 2.5 + 172 + 133 * 1.5;
-  check('4 条食物日合计 = 各条之和', near(s2.totals.kcal, expectKcal),
+  const expectKcal = 143 + 135 + 172 + 200;
+  check('4 条食物日合计 = 各条取整后之和(650)', near(s2.totals.kcal, expectKcal),
     `${s2.totals.kcal} vs ${expectKcal}`);
+  check('日合计与各条显示值之和一致', s2.items.reduce((a, it) => a + Math.round(it.kcal), 0) === Math.round(s2.totals.kcal));
   check('净热量 = 日合计 − 训练消耗', near(s2.totals.netKcal, expectKcal - 300));
+
+  // 取整一致性: 两条各 1.4 kcal → 每条显示 1, 合计显示 2(不是 round(2.8)=3)
+  const r2 = diet.buildSummary([
+    { id: 21, meal: 'snack', food_name: 'A', grams: 100, kcal_per_100g: 1.4, protein_per_100g: 1.04, fat_per_100g: 0, carb_per_100g: 0 },
+    { id: 22, meal: 'snack', food_name: 'B', grams: 100, kcal_per_100g: 1.4, protein_per_100g: 1.04, fat_per_100g: 0, carb_per_100g: 0 },
+  ], 0, true);
+  check('单条先取整再求和: 1.4 + 1.4 → 合计 2(与各条显示 1+1 一致)', r2.totals.kcalText === '2', r2.totals.kcalText);
+  check('宏量同样先取整再求和: 1.04 + 1.04 → 蛋白合计 2.0', r2.totals.proteinText === '2.0', r2.totals.proteinText);
   check('四条分到三个餐次(午餐 1 条 / 晚餐 1 条 / 早餐 2 条)',
     s2.meals.find((m) => m.key === 'breakfast').items.length === 2
     && s2.meals.find((m) => m.key === 'lunch').items.length === 1
