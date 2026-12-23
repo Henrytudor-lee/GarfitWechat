@@ -4,7 +4,7 @@
  * 覆盖四层:
  *   1) 静态接线层: index.wxml / index.wxss / index.js / locales
  *      —— 头部垃圾桶按钮在「+」右侧且 catchtap 不冒泡; 每组最右删除 X 用 catchtap;
- *         透明遮罩承接点外面/滑动退出; 单列删除模式不挤压数值; 中英文词条齐全
+ *         透明遮罩承接点外面/滑动退出; 删除模式保持两列并压缩组内排版不挤压数值; 中英文词条齐全
  *   2) 纯状态层(页面级用例, mock wx/api 驱动真实 pages/index/index.js):
  *        进入 → 再点退出 → 进入另一个卡片自动互斥 → 遮罩退出 → onPageScroll/onHide 退出;
  *        删除模式下 onExerciseTap/onSetTap 不打开弹框/不进入行内编辑
@@ -72,7 +72,7 @@ console.log('\n════ 1) WXML 接线: 头部垃圾桶按钮 / 每组 X / �
     /class="ec-set-del"[\s\S]{0,400}<image class="ec-set-del-icon" src="\/images\/icons\/delete\.png"/.test(wxml));
   ck('卡片轨道带 is-delete-mode 类(浮在遮罩上方)',
     /class="exercise-card-track[^"]*\{\{deleteExerciseId === item\.exercise_id \? 'is-delete-mode' : ''\}\}"/.test(wxml));
-  ck('sets grid 在删除模式加 is-delete-mode(单列, 不挤压数值)',
+  ck('sets grid 在删除模式加 is-delete-mode(保持两列, 压缩组内排版)',
     /class="ec-sets-grid \{\{deleteExerciseId === item\.exercise_id \? 'is-delete-mode' : ''\}\}"/.test(wxml));
   ck('透明遮罩在 deleteExerciseId 非空时出现, catchtap/catchtouchmove 都退出',
     /wx:if="\{\{deleteExerciseId != null\}\}"\s+class="delete-mode-mask"\s+catchtap="onDeleteModeExit"\s+catchtouchmove="onDeleteModeExit"/.test(wxml));
@@ -106,8 +106,10 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
     && /\.page\.theme-day \.ec-delete-set\.is-active\s*\{/.test(wxss));
 
   const gridDel = cssRule(wxss, '.ec-sets-grid.is-delete-mode');
-  ck('删除模式网格改单列(不挤掉原有数值与单位)',
-    /grid-template-columns:\s*1fr/.test(gridDel));
+  ck('删除模式网格保持两列(与正常态一致, 不再退化成单列)',
+    /grid-template-columns:\s*1fr 1fr/.test(gridDel));
+  ck('删除模式只收窄列间距(column-gap), 不覆盖 gap 行距',
+    /column-gap:\s*12rpx/.test(gridDel) && !/(?:^|;)\s*gap\s*:/.test(gridDel));
   ck('非删除模式网格仍为 1fr 1fr(未改正常布局)',
     /grid-template-columns:\s*1fr 1fr/.test(cssRule(wxss, '.ec-sets-grid')));
 
@@ -115,14 +117,32 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
   const w = parseFloat((hit.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
   const h = parseFloat((hit.match(/height:\s*([\d.]+)rpx/) || [])[1] || '0');
   ck('每组 X 的点击热区 ≥ 64rpx(32px)', w >= 64 && h >= 64, `${w}×${h}rpx`);
-  ck('热区用负上下 margin 抵消, 不把行撑高',
-    /margin:\s*-[\d.]+rpx 0/.test(hit));
+  ck('每组 X 绝对定位到组块右侧(不占 flex 列宽, 不撑高行)',
+    /position:\s*absolute/.test(hit) && /right:\s*-\d+rpx/.test(hit));
   ck('每组 X 图标尺寸小于热区(不超框)',
     (() => {
       const icon = cssRule(wxss, '.ec-set-del-icon');
       const iw = parseFloat((icon.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
       return iw > 0 && iw < w;
     })());
+  const itemDel = cssRule(wxss, '.ec-set-item.is-delete-mode');
+  ck('删除模式组块: 相对定位 + 压缩内边距/列距 + 锁定行高',
+    /position:\s*relative/.test(itemDel)
+    && /padding:\s*16rpx 44rpx 16rpx 14rpx/.test(itemDel)
+    && /column-gap:\s*8rpx/.test(itemDel)
+    && /min-height:\s*68rpx/.test(itemDel)
+    && /box-sizing:\s*border-box/.test(itemDel));
+  const sepDel = cssRule(wxss, '.ec-set-item.is-delete-mode .ec-set-sep');
+  const sepBase = cssRule(wxss, '.ec-set-sep');
+  ck('删除模式隐藏分隔符(正常模式不动)',
+    /display:\s*none/.test(sepDel) && !/display:\s*none/.test(sepBase));
+  const numDel = cssRule(wxss, '.ec-set-item.is-delete-mode .ec-set-num');
+  ck('删除模式序号圆点缩小(30rpx)',
+    /width:\s*30rpx/.test(numDel) && /height:\s*30rpx/.test(numDel));
+  ck('日间主题仍覆盖组块/数值/单位配色(删除模式沿用)',
+    /\.page\.theme-day \.ec-set-item\s*\{/.test(wxss)
+    && /\.page\.theme-day \.ec-set-val\s*\{/.test(wxss)
+    && /\.page\.theme-day \.ec-set-unit\s*\{/.test(wxss));
 
   const mask = cssRule(wxss, '.delete-mode-mask');
   const maskZ = parseFloat(cssProp(mask, 'z-index'));
