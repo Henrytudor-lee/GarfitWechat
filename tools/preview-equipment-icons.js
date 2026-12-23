@@ -129,7 +129,7 @@ const CRC_TABLE = (() => {
   const t = new Int32Array(256);
   for (let n = 0; n < 256; n += 1) {
     let c = n;
-    // 每轮右移 1 位、跑 8 轮(与 tools/gen-activity-icon.js 同款)。
+    // 每轮右移 1 位、跑 8 轮。
     // ⚠️ 别写成 ">>> 8": 逻辑右移会丢高位, CRC 表会算错, PNG 校验全挂。
     for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     t[n] = c;

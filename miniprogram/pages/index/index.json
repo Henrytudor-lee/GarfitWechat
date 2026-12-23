@@ -13,7 +13,6 @@
     "custom-end-confirm-modal": "/components/custom-end-confirm-modal/index",
     "session-orb": "/components/session-orb/index",
     "recommend-strip": "/components/recommend-strip/index",
-    "pro-share-card": "/components/pro-share-card/index",
     "recommend-sheet": "/components/recommend-sheet/index"
   }
 }

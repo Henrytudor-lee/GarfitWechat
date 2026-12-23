@@ -264,15 +264,6 @@
   color: var(--primary-text);
 }
 
-.section-link {
-  font-family: 'Lexend Deca', sans-serif;
-  font-size: 22rpx;
-  font-weight: 700;
-  color: var(--primary-text);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
 /* Exercise Card */
 .exercise-list {
   display: flex;
@@ -1009,10 +1000,6 @@
   color: var(--primary-text);
 }
 
-.page.theme-day .section-link {
-  color: #1a1a1a;
-}
-
 .page.theme-day .exercise-card {
   background: rgba(0, 0, 0, 0.05);
   border: 1rpx solid rgba(0, 0, 0, 0.08);
@@ -1407,27 +1394,4 @@
   font-weight: 800;
   color: #ffffff;
   background: rgba(255, 84, 84, 0.55);
-}
-
-/* 达人推荐区块(2026-12-13)
-   卡片本身在共用组件 components/pro-share-card/ 里(活动页同一个组件),
-   这里只留区块自己的状态行(加载中 / 失败 / 空态)样式。 */
-.pro-state {
-  margin-top: 24rpx;
-  padding: 48rpx 24rpx;
-  text-align: center;
-  border-radius: 20rpx;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1rpx solid rgba(255, 255, 255, 0.08);
-}
-.pro-state-text {
-  font-size: 24rpx;
-  color: #71717a;
-}
-.pro-state.is-error .pro-state-text {
-  color: #ef4444;
-}
-.page.theme-day .pro-state {
-  background: rgba(0, 0, 0, 0.05);
-  border: 1rpx solid rgba(0, 0, 0, 0.08);
 }

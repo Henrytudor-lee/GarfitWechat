@@ -245,45 +245,6 @@
       <text class="empty-hint">{{t.TAP_PLUS_TO_ADD_EXERCISES}}</text>
     </view>
   </view>
-  <!-- 达人推荐(2026-12-13: 直接内嵌活动页的达人分享卡片, 取 3 条)
-       卡片用**共用组件** pro-share-card(活动页也用它) → 两处视觉永远一致
-       数据同源: utils/pro-shares.js → 真接口 pro.shares
-       ⚠️ 2026-12-13 用户真机反馈「三条结构尺寸不统一」→ 训练页三条**统一用行卡**
-          (活动页自己的头条大卡版式不动) -->
-  <view class="section">
-    <view class="section-header">
-      <text class="section-title">{{t.PRO_TITLE}}</text>
-      <!-- ⚠️ 「去看看」原来没绑事件 → 点不动(2026-12-13 修) -->
-      <text class="section-link" bindtap="onProEntryGo">{{t.PRO_ENTRY_GO || '去看看'}} ›</text>
-    </view>
-
-    <!-- 加载中 -->
-    <view class="pro-state" wx:if="{{proSharesLoading && proShareList.length === 0}}">
-      <text class="pro-state-text">{{t.PRO_HOME_LOADING || '加载中…'}}</text>
-    </view>
-
-    <!-- 加载失败(点一下重试) -->
-    <view class="pro-state is-error" wx:elif="{{proSharesError && proShareList.length === 0}}" bindtap="_loadProShares">
-      <text class="pro-state-text">{{t.PRO_HOME_FAILED || '达人推荐加载失败，点这里重试'}}</text>
-    </view>
-
-    <!-- 空态 -->
-    <view class="pro-state" wx:elif="{{proShareList.length === 0}}">
-      <text class="pro-state-text">{{t.PRO_HOME_EMPTY || '暂时还没有达人推荐'}}</text>
-    </view>
-
-    <!-- 三条统一行卡: 结构/尺寸完全一致 -->
-    <pro-share-card
-      wx:for="{{proShareList}}"
-      wx:key="id"
-      variant="row"
-      share="{{item}}"
-      theme="{{theme}}"
-      locale="{{locale}}"
-      bind:cardtap="onProShareTap"
-    />
-  </view>
-
   <view class="section">
     <view class="section-header">
       <text class="section-title">{{t.FITNESS_CALENDAR}}</text>
@@ -367,7 +328,7 @@
     </view>
   </view>
 
-  <!-- 删除模式透明遮罩: 覆盖动作卡片以外的整屏(活动卡片本身 z-index 更高, 浮在遮罩上)
+  <!-- 删除模式透明遮罩: 覆盖动作卡片以外的整屏(动作卡片本身 z-index 更高, 浮在遮罩上)
        点遮罩任意处 / 在遮罩上滑动 → 退出删除模式, 避免"点了外面不退出" -->
   <view
     wx:if="{{deleteExerciseId != null}}"

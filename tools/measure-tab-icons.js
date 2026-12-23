@@ -13,8 +13,6 @@
  *     · 实心核包围盒(alpha≥128, 抗锯齿毛边不算)
  *     · 墨量(sum(alpha/255), 即"视觉重量"的近似)
  *   全部算出来, 让新图标有明确的**对齐目标**, 而不是凭感觉画。
- *
- * 同时被 tools/check-activity-tab.js 复用(它要断言活动图标的包围盒与其它图标同档)。
  */
 
 const fs = require('fs');
@@ -137,8 +135,8 @@ function measureIcon(file) {
   };
 }
 
-/** tabbar 五张图标(普通态) */
-const TAB_ICONS = ['dumbbell.png', 'library.png', 'bar-chart.png', 'user.png', 'activity.png'];
+/** tabbar 四张图标(普通态) */
+const TAB_ICONS = ['dumbbell.png', 'library.png', 'bar-chart.png', 'user.png'];
 
 if (require.main === module) {
   const files = process.argv.slice(2).length ? process.argv.slice(2) : TAB_ICONS;

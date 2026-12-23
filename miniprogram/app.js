@@ -20,11 +20,6 @@ App({
     language: 'zh',
     t: {},
 
-    // ---- 页面定位锚点(2026-12-13) ----
-    // activityFocus: 'pro' = 跳到活动页时滚到「达人推荐」板块
-    // (训练页「去看看」用; 走 url query 之外的兜底通道)
-    activityFocus: '',
-
     // ---- 用户身体数据 (卡路里计算用) ----
     userWeight: 60,
     userHeight: 170,

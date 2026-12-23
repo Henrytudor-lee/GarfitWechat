@@ -17,7 +17,7 @@
  *   G 主攻部位口径       后端判定 == docs/quality_primary_part_20261212.csv
  *   H 迁移草案           3 张表 / 种子 id 合法 / 文件标注"未执行"
  *   I 端到端(只读)      用真实后端服务跑一遍, 断言页面不为空、理由真实
- *   K 训练页达人推荐    内嵌 3 条达人卡片(与活动页同源) + 「去看看」有可用跳转处理
+ *   K 达人推荐前端已下线  首页/活动 tab/达人页/组件/数据层/图标/文案无残留
  *                        + 「为你推荐」既有交互(加入训练/不感兴趣/换一批)未被弄坏
  *
  * ────────────────────────────────────────────────────────────────────────────
@@ -788,58 +788,52 @@ section('J. 业务子动作走 op, 不再覆盖 RPC 路由键(线上 P0 回归)'
 }
 
 // ══════════════════════════════════════════════════════════════════
-// K. 训练页(首页): 「达人推荐」内嵌 3 条 + 「去看看」可跳转
-//    (2026-12-13 用户需求)
-//    · 达人推荐区块**直接展示活动页的达人分享卡片, 取 3 条**
-//    · 「去看看」之前是纯文字没绑事件 → 点不动, 现在必须有可用的跳转处理
+// K. 达人推荐前端已下线(2026-12-23 微信审核未通过 → 前端下线, 后端保留)
+//    · 首页达人推荐区块 / 活动 tab / 达人页面 / 组件 / 数据层 / 图标 / 文案 全部移除
 //    · 顺带守住「为你推荐」模块的既有交互(加入训练/不感兴趣/换一批)不被弄坏
 // ══════════════════════════════════════════════════════════════════
-section('K. 训练页(首页)达人推荐区块 + 「去看看」跳转处理');
+section('K. 达人推荐前端已下线 + 「为你推荐」既有交互完好');
 {
   const idxJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.js'), 'utf8');
   const idxWxml = fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.wxml'), 'utf8');
   const idxJson = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM, 'pages/index/index.json'), 'utf8'));
-  const actJs = fs.readFileSync(path.join(MINIPROGRAM, 'pages/activity/index.js'), 'utf8');
-  const actWxml = fs.readFileSync(path.join(MINIPROGRAM, 'pages/activity/index.wxml'), 'utf8');
+  const appJson = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM, 'app.json'), 'utf8'));
 
-  // ── ① 训练页内嵌 3 条达人卡片 ──
-  assert(/require\('\.\.\/\.\.\/utils\/pro-shares\.js'\)/.test(idxJs),
-    '训练页走与活动页同源的数据层 utils/pro-shares.js');
-  assert(/fetchShares/.test(idxJs), '训练页用数据层的 fetchShares 取数');
-  assert(!/callCloud\('pro\.shares'/.test(idxJs),
-    '训练页不直接调 pro.shares(必须经过数据层, 不另起一套)');
-  assert(/PRO_SHARE_LIMIT\s*=\s*3/.test(idxJs) && /pageSize:\s*PRO_SHARE_LIMIT/.test(idxJs),
-    '训练页一次取前 3 条(pageSize=3)');
-  assert(!!idxJson.usingComponents['pro-share-card'],
-    '训练页注册了共用组件 pro-share-card');
-  // ── 2026-12-13 用户真机反馈: 训练页三条卡片结构尺寸统一 ──
-  assert(!/<pro-share-card[\s\S]{0,300}?variant="lead"/.test(idxWxml),
-    '训练页不再混排头条大卡(三条统一行卡)');
-  assert(/<pro-share-card[\s\S]{0,300}?variant="row"/.test(idxWxml),
-    '训练页三条统一用行卡 variant="row"');
-  assert(/wx:for="\{\{proShareList\}\}"/.test(idxWxml) && /proShareList:\s*\[\]/.test(idxJs),
-    '训练页三条走同一个数组(结构尺寸一致)');
-  assert(/<pro-share-card[\s\S]{0,400}?variant="row"/.test(idxWxml),
-    '训练页渲染行卡');
-  assert(idxWxml.includes('bind:cardtap="onProShareTap"'), '训练页接住卡片点击事件');
-  assert(/onProShareTap[\s\S]{0,400}?\/pages\/pro\/share\/index\?id=/.test(idxJs),
-    '训练页点卡片跳训练分享详情页');
+  // ── ① 首页/路由/组件/数据层不再有达人推荐残留 ──
+  assert(!/pro-shares|pro-share-card|proShare|onProEntryGo|onProShareTap|PRO_SHARE_LIMIT/.test(idxJs),
+    '训练页 JS 没有达人推荐残留');
+  assert(!/pro-share-card|PRO_TITLE|PRO_ENTRY_GO|proShare|达人/.test(idxWxml),
+    '训练页 WXML 没有达人推荐残留');
+  assert(!idxJson.usingComponents['pro-share-card'], '训练页不再注册 pro-share-card 组件');
+  assert(!appJson.pages.some((p) => p === 'pages/activity/index' || p.startsWith('pages/pro/')),
+    'app.json 不再注册活动页与 pro 页面');
+  const tabPaths = ((appJson.tabBar || {}).list || []).map((x) => x.pagePath);
+  assert(JSON.stringify(tabPaths) === JSON.stringify([
+    'pages/index/index', 'pages/library/index', 'pages/stats/index', 'pages/profile/index',
+  ]), 'tabBar 顺序 = 训练/动作库/统计/我的', tabPaths.join(' → '));
 
-  // ── ② 「去看看」必须有可用的跳转处理 ──
-  const linkM = /<text[^>]*class="section-link"[^>]*>/.exec(idxWxml);
-  assert(!!linkM, '训练页有「去看看」链接');
-  assert(!!linkM && /bindtap="onProEntryGo"/.test(linkM[0]),
-    '「去看看」绑了事件(修复前是纯文字, 点不动)', linkM ? linkM[0] : '');
-  assert(/onProEntryGo\(\)/.test(idxJs), '训练页有 onProEntryGo 处理函数');
-  assert(/onProEntryGo[\s\S]{0,500}?wx\.reLaunch\(\{\s*url:\s*'\/pages\/activity\/index\?focus=pro'/.test(idxJs),
-    '「去看看」跳到活动页并带定位参数 focus=pro');
-  assert(/onProEntryGo[\s\S]{0,500}?\/pages\/activity\/index/.test(idxJs),
-    '「去看看」跳的是活动页');
-  assert(actWxml.includes('id="activity-pro-board"'), '活动页有达人推荐板块锚点');
-  assert(/options\s*&&\s*options\.focus/.test(actJs), '活动页读 focus 定位参数');
-  assert(/pageScrollTo/.test(actJs), '活动页会滚到达人推荐板块');
+  const gone = [
+    'pages/activity/index.js',
+    'pages/pro/index.js',
+    'pages/pro/curator/index.js',
+    'pages/pro/board/index.js',
+    'pages/pro/share/index.js',
+    'components/pro-share-card/index.js',
+    'utils/pro-shares.js',
+    'utils/pro-shares-mock.js',
+    'images/icons/activity.png',
+    'images/icons/activity-active.png',
+  ];
+  for (const rel of gone) {
+    assert(!fs.existsSync(path.join(MINIPROGRAM, rel)), `已删除 ${rel}`);
+  }
+  const tabSrc = fs.readFileSync(path.join(MINIPROGRAM, 'components/custom-tabbar/index.js'), 'utf8');
+  assert(!/id:\s*'activity'/.test(tabSrc), 'custom-tabbar 不再有 activity tab');
+  const zhSrc = fs.readFileSync(path.join(MINIPROGRAM, 'locales/zh.js'), 'utf8');
+  const enSrc = fs.readFileSync(path.join(MINIPROGRAM, 'locales/en.js'), 'utf8');
+  assert(!/"(PRO_|ACTIVITY)/.test(zhSrc + enSrc), 'locales 不再有 PRO_/ACTIVITY 词条');
 
-  // ── ③ 「为你推荐」模块的既有交互不能被弄坏 ──
+  // ── ② 「为你推荐」模块的既有交互不能被弄坏 ──
   //    ⚠️ 2026-12-13 合并调和: 「不感兴趣」入口按**用户后续要求**从推荐条上删掉了
   //    (去掉卡片上的 ✕, 直接划走)—— 见本文件 O 段。
   //    所以这里守的是**底层反馈能力仍在**(推荐页 + 数据层), 而不是「条上还有 ✕」。
@@ -857,9 +851,9 @@ section('K. 训练页(首页)达人推荐区块 + 「去看看」跳转处理');
     assert(/sendFeedback\(item\.id,\s*'dismiss'/.test(recPageJs),
       '推荐页仍能发 dismiss 反馈(只是入口位置变了, 能力没被删)');
   }
-  // 两个模块的数据层不许串: 为你推荐走 recommend.js, 达人推荐走 pro-shares.js
-  assert(!/pro-shares/.test(stripJs), '为你推荐模块没有混进达人推荐的数据层');
-  assert(!/utils\/recommend\.js/.test(idxJs), '达人推荐没有混进为你推荐的数据层');
+  // 两个模块的数据层不许串: 为你推荐走 recommend.js
+  assert(!/pro-shares/.test(stripJs), '为你推荐模块没有混进 pro 数据层');
+  assert(!/utils\/recommend\.js/.test(idxJs), '训练页没有直接引入 recommend 数据层');
 }
 // L. 中文文案一致性(2026-12-13 用户反馈「名称/部位/器械跟主题语言不一致」)
 // ══════════════════════════════════════════════════════════════════

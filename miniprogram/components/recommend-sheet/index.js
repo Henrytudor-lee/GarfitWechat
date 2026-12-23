@@ -9,7 +9,7 @@
 //   ② 里面的动作模块宽度不要写死, 弹性设计, 一行显示两个
 //   ③ 点动作模块不要跳"看演示视频"的详情页 → 直接开**动作配置弹框**
 //      (add-exercise-modal: 填重量/次数那一步, 走 ensureRunningSession →
-//       preselectedExercise → exercise.add, 与达人推荐详情页同一套流程)
+//       preselectedExercise → exercise.add, 复用同一套动作配置流程)
 //
 // 设计要点:
 //   · 卡片复用 recommend-card(variant="grid", 弹性两列), 与首页「为你推荐」

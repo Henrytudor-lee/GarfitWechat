@@ -37,17 +37,16 @@
 | 9 | 推荐详情抽屉 | `pages/recommend` | 底部抽屉(≤82vh) | 抽屉头右上 ✕ | 否 | 否 | 抽屉顶边 18vh, 不动 |
 | 10 | 首页推荐条详情抽屉 | `components/recommend-strip` | 底部抽屉(≤82vh) | 抽屉头右上 ✕ | 否 | 否 | 抽屉顶边 18vh, 不动 |
 | 11 | 分享页动作详情抽屉 | `pages/share` | 底部抽屉(≤78vh) | ✕ 在滚动区内(不是顶边) | 否 | 否 | 抽屉顶边 22vh, 不动 |
-| 12 | 牛人板块详情抽屉 | `pages/pro/board` | 底部抽屉(≤86vh) | 无右上 ✕ | 否 | 否 | 抽屉顶边 14vh, 不动 |
-| 13 | 首页自定义日期选择 | `pages/index` (`.picker-overlay`) | 居中 | 头部两端是上/下箭头(整体垂直居中) | 否 | 否 | 不动 |
-| 14 | 我的页昵称编辑弹窗 | `pages/profile` (`.edit-modal-mask`) | 居中 | 无右上元素 | 否 | 否 | 不动 |
-| 15 | 顶部 appbar | `components/appbar` | 固定顶栏(非浮层) | 右侧无元素(只有左侧 logo) | 否 | 否 | 不动 |
-| 16 | 底部自定义 tabbar | `components/custom-tabbar` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
-| 17 | 首页 FAB / 训练悬浮球 | `pages/index` `.fab` / `components/session-orb` | 固定悬浮球(非浮层) | 不在顶部 | 否 | 否 | 不动 |
-| 18 | 海报离屏画布 | `components/workout-summary-modal` / `pages/share` `.poster-canvas` | 固定离屏(`left:-9999px`) | 不在可视区 | 否 | 否 | 不动 |
-| 19 | 分享页底栏 | `pages/share` `.foot` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
-| 20 | 视频下载按钮 / 动作详情组件 / 计时器 | `components/video-download-btn` / `components/exercise-detail` / `components/set-timer` | 内嵌元素(非浮层) | 不在顶部 | 否 | 否 | 不动 |
-| 21 | 全部推荐弹框 | `components/recommend-sheet` | 几乎全屏(顶边 = 胶囊底边 + 4px, 其余高度全给内容) | 弹框头右上 ✕ | 否 | 否 | 新增(2026-12-13): 首页「查看全部推荐」与「结束训练」右侧「推荐动作」按钮开的是这一个弹框; 顶边由 `utils/window-metrics.js` **实时算**(`getMenuButtonBoundingClientRect` 取胶囊矩形, 取不到用 `statusBarHeight` 兜底, 绝不为 0), **不写死常数**; ✕ 在弹框头右侧(距顶边 24rpx), 始终在胶囊下方 |
-| 22 | 首页删除模式透明遮罩 | `pages/index/index.wxss` | 全屏透明点击/滑动捕获层(非弹框) | 无(无可点元素; 微信胶囊在原生层) | 否 | 否 | 新增(2026-12-22): 首页动作卡片进入「删除模式」时铺满视口的透明遮罩, 点模块外任意处/滑动退出删除模式; 活动卡片 `z-index` 高于遮罩浮在其上; 遮罩本身无可点元素, 不与胶囊冲突 |
+| 12 | 首页自定义日期选择 | `pages/index` (`.picker-overlay`) | 居中 | 头部两端是上/下箭头(整体垂直居中) | 否 | 否 | 不动 |
+| 13 | 我的页昵称编辑弹窗 | `pages/profile` (`.edit-modal-mask`) | 居中 | 无右上元素 | 否 | 否 | 不动 |
+| 14 | 顶部 appbar | `components/appbar` | 固定顶栏(非浮层) | 右侧无元素(只有左侧 logo) | 否 | 否 | 不动 |
+| 15 | 底部自定义 tabbar | `components/custom-tabbar` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
+| 16 | 首页 FAB / 训练悬浮球 | `pages/index` `.fab` / `components/session-orb` | 固定悬浮球(非浮层) | 不在顶部 | 否 | 否 | 不动 |
+| 17 | 海报离屏画布 | `components/workout-summary-modal` / `pages/share` `.poster-canvas` | 固定离屏(`left:-9999px`) | 不在可视区 | 否 | 否 | 不动 |
+| 18 | 分享页底栏 | `pages/share` `.foot` | 固定底栏(非浮层) | 不在顶部 | 否 | 否 | 不动 |
+| 19 | 视频下载按钮 / 动作详情组件 / 计时器 | `components/video-download-btn` / `components/exercise-detail` / `components/set-timer` | 内嵌元素(非浮层) | 不在顶部 | 否 | 否 | 不动 |
+| 20 | 全部推荐弹框 | `components/recommend-sheet` | 几乎全屏(顶边 = 胶囊底边 + 4px, 其余高度全给内容) | 弹框头右上 ✕ | 否 | 否 | 新增(2026-12-13): 首页「查看全部推荐」与「结束训练」右侧「推荐动作」按钮开的是这一个弹框; 顶边由 `utils/window-metrics.js` **实时算**(`getMenuButtonBoundingClientRect` 取胶囊矩形, 取不到用 `statusBarHeight` 兜底, 绝不为 0), **不写死常数**; ✕ 在弹框头右侧(距顶边 24rpx), 始终在胶囊下方 |
+| 21 | 首页删除模式透明遮罩 | `pages/index/index.wxss` | 全屏透明点击/滑动捕获层(非弹框) | 无(无可点元素; 微信胶囊在原生层) | 否 | 否 | 新增(2026-12-22): 首页动作卡片进入「删除模式」时铺满视口的透明遮罩, 点模块外任意处/滑动退出删除模式; 动作卡片 `z-index` 高于遮罩浮在其上; 遮罩本身无可点元素, 不与胶囊冲突 |
 
 仓库里**没有**图片预览浮层(`wx.previewImage` 未被调用), 也没有原生视频全屏(走内置 `<video>` 组件, 关闭键由系统管)。
 
