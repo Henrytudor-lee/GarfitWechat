@@ -434,9 +434,9 @@
 
 .ec-set-item.is-delete-mode {
   position: relative;
-  padding: 0rpx 58rpx 0rpx 8rpx;
+  padding: 8rpx 78rpx 8rpx 8rpx;
   column-gap: 8rpx;
-  /* min-height: 52rpx; */
+  min-height: 68rpx;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -450,8 +450,8 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 60rpx;
-  min-height: 52rpx;
+  width: 72rpx;
+  min-height: 68rpx;
   flex-shrink: 0;
 }
 
@@ -460,7 +460,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 40rpx;
+  width: 52rpx;
   background: #ef4444;
   border-radius: 0 16rpx 16rpx 0;
   overflow: hidden;
@@ -558,7 +558,7 @@
   border-radius: 16rpx;
   /* 左 padding 8rpx: 让组号色块贴近组块左缘(6–10rpx), 与右侧删除红底贴边同一套语言;
      上下 8rpx + 色块高 52rpx = 68rpx, 与删除态行高锁定一致, 切换删除模式不抖动 */
-  padding: 0rpx 24rpx 0rpx 8rpx;
+  padding: 8rpx 24rpx 8rpx 8rpx;
   column-gap: 16rpx;
 }
 
@@ -568,12 +568,12 @@
    - 左端圆角 10rpx 呼应组块 16rpx 外轮廓, 右端 4rpx 更小(避免圆球残留)
    - 配色不变: 普通态 var(--primary) 底 + 深色数字; latest-set-num 仍为红底白字 + 淡红光晕 */
 .ec-set-num {
-  width: 32rpx;
+  width: 44rpx;
   height: 52rpx;
   border-radius: 10rpx 4rpx 4rpx 10rpx;
   background: var(--primary);
   color: #131313;
-  font-size: 24rpx;
+  font-size: 20rpx;
   font-weight: 700;
   line-height: 1;
   text-align: center;
