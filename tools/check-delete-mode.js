@@ -135,12 +135,18 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
   const line = cssRule(wxss, '.ec-set-del-line');
   const lineW = parseFloat((line.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
   const lineH = parseFloat((line.match(/height:\s*([\d.]+)rpx/) || [])[1] || '0');
+  const lineR = parseFloat((line.match(/border-radius:\s*([\d.]+)rpx/) || [])[1] || '0');
   const xSpan = (lineW + lineH) / Math.SQRT2;
-  ck('白叉为两条白色粗斜线交叉(45°/-45°), 视觉尺寸 32–40rpx',
-    /background:\s*#fff(?:fff)?\b/.test(line) && lineW >= 44 && lineH >= 5
-    && /rotate\(\s*45deg\s*\)/.test(cssRule(wxss, '.ec-set-del-line-a'))
-    && /rotate\(\s*-45deg\s*\)/.test(cssRule(wxss, '.ec-set-del-line-b'))
-    && xSpan >= 32 && xSpan <= 40, `${xSpan.toFixed(1)}rpx`);
+  const lineA = cssRule(wxss, '.ec-set-del-line-a');
+  const lineB = cssRule(wxss, '.ec-set-del-line-b');
+  ck('白叉缩小为小巧白叉: 两条白色斜线交叉(30×4rpx 左右, 线宽 3–5rpx, 视觉 20–28rpx, 居中红底)',
+    /background:\s*#fff(?:fff)?\b/.test(line)
+    && lineW >= 28 && lineW <= 32 && lineH >= 3 && lineH <= 5 && lineR >= 1 && lineR <= 3
+    && /top:\s*50%/.test(line) && /left:\s*50%/.test(line)
+    && /translate\(\s*-50%\s*,\s*-50%\s*\)\s*rotate\(\s*45deg\s*\)/.test(lineA)
+    && /translate\(\s*-50%\s*,\s*-50%\s*\)\s*rotate\(\s*-45deg\s*\)/.test(lineB)
+    && /display:\s*flex/.test(hit) && /align-items:\s*center/.test(hit) && /justify-content:\s*center/.test(hit)
+    && xSpan >= 20 && xSpan <= 28, `${lineW}×${lineH}rpx → 视觉${xSpan.toFixed(1)}rpx`);
   const itemDel = cssRule(wxss, '.ec-set-item.is-delete-mode');
   const padMatch = itemDel.match(/padding:\s*16rpx\s+([\d.]+)rpx\s+16rpx\s+([\d.]+)rpx/);
   const padR = padMatch ? parseFloat(padMatch[1]) : 0;

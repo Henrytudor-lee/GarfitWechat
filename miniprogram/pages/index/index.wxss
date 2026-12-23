@@ -422,8 +422,8 @@
    - 组块左 padding 收紧到 10rpx; 右 padding 78rpx = 红色删除区 72rpx + 与文字间隔 6rpx;
      分隔符两侧负 margin 收紧「重量 × 次数」之间偏大的留白(正常模式不动)
    - 删除区 = 右侧 72rpx 宽整高红色背景块(热区 72×68rpx, 不占 flex 流宽度),
-     右端圆角 16rpx 与组块一致并由组块 overflow:hidden 裁切; 内部两条 44×6rpx
-     白色斜线组成大号白叉(旋转 45°/-45°, 视觉包围盒约 35×35rpx) */
+     右端圆角 16rpx 与组块一致并由组块 overflow:hidden 裁切; 内部两条 30×4rpx
+     白色细斜线组成小巧白叉(旋转 45°/-45°, 视觉包围盒约 24×24rpx) */
 .ec-sets-grid.is-delete-mode {
   grid-template-columns: 1fr 1fr;
   column-gap: 8rpx;
@@ -462,9 +462,9 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 44rpx;
-  height: 6rpx;
-  border-radius: 3rpx;
+  width: 30rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
   background: #ffffff;
 }
 
