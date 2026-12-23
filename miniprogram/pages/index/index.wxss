@@ -412,35 +412,30 @@
   z-index: 1300;
 }
 
-/* 删除模式: 保持一行两组(与正常态一致), 通过压缩组内排版给最右侧的删除 X 让位
+/* 删除模式: 保持一行两组(与正常态一致), 只从留白里出空间给最右侧的删除 X
+   - 元素尺寸/字号与正常态完全一致: 不改 .ec-set-num / .ec-set-val / .ec-set-unit
+     / .ec-set-sep 的尺寸与字号, × 分隔符在删除模式照常显示
    - 网格列数不变(1fr 1fr), 只收窄列间距(column-gap); 行距沿用基础 gap:16rpx,
      行高不变 → 切换删除模式不引起卡片高度变化/整页重排
-   - 组块收紧左右内边距与内部 column-gap, 序号圆点缩小
-   - 重量×次数分隔符在删除模式隐藏(正常模式不动)
+   - 组块收紧左内边距; 右侧 padding 给 X 留位; 分隔符两侧负 margin 收紧
+     「重量 × 次数」之间偏大的留白(正常模式不动)
    - 删除 X 绝对定位在组块右侧, 不占 flex 流宽度; 热区仍为 72rpx(36px),
-     右侧溢出 8rpx 落到网格 padding 空白区, 不挤压数值; 图标缩到 28rpx */
+     右侧溢出 8rpx 落到网格 padding 空白区, 不挤压数值; 图标 28rpx */
 .ec-sets-grid.is-delete-mode {
   grid-template-columns: 1fr 1fr;
-  column-gap: 12rpx;
+  column-gap: 10rpx;
 }
 
 .ec-set-item.is-delete-mode {
   position: relative;
-  padding: 16rpx 44rpx 16rpx 14rpx;
-  column-gap: 8rpx;
+  padding: 16rpx 48rpx 16rpx 12rpx;
+  column-gap: 12rpx;
   min-height: 68rpx;
   box-sizing: border-box;
 }
 
-.ec-set-item.is-delete-mode .ec-set-num {
-  width: 30rpx;
-  height: 30rpx;
-  line-height: 30rpx;
-  font-size: 18rpx;
-}
-
 .ec-set-item.is-delete-mode .ec-set-sep {
-  display: none;
+  margin: 0 -6rpx;
 }
 
 .ec-set-del {
