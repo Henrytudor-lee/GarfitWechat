@@ -1277,7 +1277,7 @@ Page({
     this._exitDeleteMode();
   },
 
-  /** 删除模式下点某组右侧的 X → 弹确认框(写明删的是哪个动作、第几组) */
+  /** 删除模式下点某组右侧的 X → 点击即删(无二次确认弹框) */
   onDeleteSetTap(e) {
     const exId = Number(e.currentTarget.dataset.exid);
     const setId = Number(e.currentTarget.dataset.setid);
@@ -1288,28 +1288,8 @@ Page({
     if (!found) return;
     const sessionId = this._sessionId();
     if (!sessionId) return;
-    const group = found.group;
-    const locale = this.data.locale || 'zh';
-    const name = locale === 'en' ? (group.name_en || group.name_zh) : group.name_zh;
-    const rawIndex = Number(e.currentTarget.dataset.setindex);
-    const setNo = Number.isFinite(rawIndex) && rawIndex > 0
-      ? rawIndex
-      : (group.sets || []).indexOf(found.set) + 1;
-    const content = this._t('DELETE_SET_CONFIRM', 'Delete set {n} of "{name}"? This cannot be undone.')
-      .replace(/\{name\}/g, name || '')
-      .replace(/\{n\}/g, String(setNo));
-    wx.showModal({
-      title: this._t('DELETE_SET_TITLE', 'Delete Set'),
-      content,
-      confirmText: this._t('DELETE', 'Delete'),
-      cancelText: this._t('CANCEL', 'Cancel'),
-      confirmColor: '#ef4444',
-      success: (res) => {
-        if (res && res.confirm) {
-          this._doDeleteSet(setId, exId, sessionId);
-        }
-      },
-    });
+    // 直接删除当前点击的这一组(不再弹 wx.showModal 确认框)
+    return this._doDeleteSet(setId, exId, sessionId);
   },
 
   /** 真删: 调后端 exercise.delete → 重新拉列表(组数/卡路里/顺序随之刷新) */
@@ -1321,15 +1301,70 @@ Page({
       if (Number(this.data.editingSetId) === Number(setId)) {
         this.setData({ editingSetId: null });
       }
+      // 乐观更新: 后端已确认删除 → 本地立刻摘掉这一组
+      //   (组号按 index+1 连续重排、组数立刻 -1、卡路里合计立刻刷新), 不等列表回包;
+      //   紧接着 _loadExerciseGroups 用服务端权威列表覆盖 —— 若那次拉取失败也不回滚,
+      //   因为记录确实已经被删掉, 留着旧数据才是错的。
+      this._removeSetLocally(exerciseId, setId);
       // 重新拉列表: 组数(ec-sets-count)、每组卡路里/合计算法都在 _loadExerciseGroups 里重算;
       // 若该动作最后一条被删空, _loadExerciseGroups 会把 deleteExerciseId 清掉
       await this._loadExerciseGroups(sessionId);
+      // 成功轻量反馈: toast「已删除」/「Deleted」(删除模式未退出时可继续删下一组)
+      wx.showToast({
+        title: this._t('DELETE_SET_DONE', this.data.locale === 'en' ? 'Deleted' : '已删除'),
+        icon: 'success',
+      });
     } catch (err) {
       console.warn('[index] delete set failed:', err);
       wx.showToast({ title: this._t('DELETE_SET_FAILED', 'Delete failed'), icon: 'none' });
     } finally {
       this._deletingSetId = null;
     }
+  },
+
+  /**
+   * 乐观更新: 把已删除的那一组从本地数据里摘掉(只动这一个动作)
+   *   - 组号由 WXML 的 index+1 渲染 → 摘掉后自动连续重排(1,2,3 → 1,2)
+   *   - 组数(item.sets.length)、单组/整场卡路里立刻按剩余 set 重算
+   *   - 该动作最后一组被删空 → 卡片消失, 同步退出删除模式(不留遮罩残留)
+   * 计算口径与 _loadExerciseGroups 完全一致(setVolume / calcSetsCalories),
+   * 权威值随后由列表回包覆盖。
+   */
+  _removeSetLocally(exerciseId, setId) {
+    const groups = this.data.exerciseGroups || [];
+    const userWeight = app.globalData.userWeight || 60;
+    let changed = false;
+    const next = [];
+    for (const g of groups) {
+      if (Number(g.exercise_id) !== Number(exerciseId)) { next.push(g); continue; }
+      const sets = (g.sets || []).filter((s) => Number(s.id) !== Number(setId));
+      if (sets.length === (g.sets || []).length) continue;   // 没找到这一组 → 不动数据
+      changed = true;
+      if (!sets.length) continue;                            // 最后一组被删 → 整张卡片消失
+      const ids = sets.map((s) => Number(s.id)).filter(Number.isFinite);
+      next.push({
+        ...g,
+        sets,
+        // 组内"最新一组"跟着往后挪 → 红底白字徽标落到新的最后一组
+        latestSetId: ids.length ? ids.reduce((m, v) => Math.max(m, v), 0) : 0,
+        totalVolume: Math.round(sets.reduce((sum, s) => sum + setVolume(s), 0)),
+        totalCalories: calcSetsCalories(sets, userWeight),
+      });
+    }
+    if (!changed) return;
+    const totalCal = next.reduce((sum, g) => sum + (g.totalCalories || 0), 0);
+    const payload = {
+      exerciseGroups: next,
+      exerciseCount: next.length,
+      totalVolume: next.reduce((sum, g) => sum + (g.totalVolume || 0), 0),
+      totalCaloriesStr: formatCalories(totalCal),
+    };
+    // 动作被删空 → 卡片没了 → 同步退出删除模式(与 _loadExerciseGroups 的口径一致)
+    if (this.data.deleteExerciseId != null
+      && !next.some((g) => Number(g.exercise_id) === Number(this.data.deleteExerciseId))) {
+      payload.deleteExerciseId = null;
+    }
+    this.setData(payload);
   },
 
   /** 点一条记录 → 数值换成输入框(默认带当前值) */

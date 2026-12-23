@@ -415,12 +415,14 @@
 }
 
 /* 删除模式: 保持一行两组(与正常态一致), 组块右侧划出固定宽度红色删除区
-   - 除删除区本身外, 元素尺寸/字号与正常态完全一致: 不改 .ec-set-num / .ec-set-val
-     / .ec-set-unit / .ec-set-sep 的尺寸与字号, × 分隔符在删除模式照常显示
+   - 除删除区本身外, 元素尺寸/字号与正常态完全一致: 序号码块(正常态已改为 44×52rpx
+     圆角矩形)在删除态不做覆盖; 不改 .ec-set-val / .ec-set-unit / .ec-set-sep 的尺寸与字号,
+     × 分隔符在删除模式照常显示
    - 网格列数不变(1fr 1fr), 只收窄列间距(column-gap: 8rpx); 行距沿用基础 gap:16rpx,
      行高锁定 68rpx → 切换删除模式不引起卡片高度变化/整页重排
-   - 组块左 padding 收紧到 10rpx; 右 padding 78rpx 保持上一版不变(热区 72rpx + 6rpx
-     文字间隙, 文字区不被挤压); 分隔符两侧负 margin 收紧「重量 × 次数」之间偏大的留白(正常模式不动)
+   - 组块左 padding 8rpx(组号色块距组块左缘 8rpx, 落在 6–10rpx 内); 右 padding 78rpx
+     保持上一版不变(热区 72rpx + 6rpx 文字间隙, 文字区不被挤压); 分隔符两侧负 margin
+     收紧「重量 × 次数」之间偏大的留白(正常模式不动)
    - 删除区 = 透明外框 .ec-set-del 绝对贴组块右侧 72rpx 宽整高(热区 72×68rpx,
      不占 flex 流宽度), 内层 .ec-set-del-bg 为 52rpx 宽的视觉红底(原 72rpx, 明显收窄),
      右端圆角 16rpx 与组块一致并由组块 overflow:hidden 裁切; 内部两条 30×4rpx
@@ -432,7 +434,7 @@
 
 .ec-set-item.is-delete-mode {
   position: relative;
-  padding: 16rpx 78rpx 16rpx 10rpx;
+  padding: 8rpx 78rpx 8rpx 8rpx;
   column-gap: 8rpx;
   min-height: 68rpx;
   box-sizing: border-box;
@@ -554,23 +556,31 @@
   align-items: center;
   background: rgba(255, 255, 255, 0.05);
   border-radius: 16rpx;
-  padding: 16rpx 24rpx;
+  /* 左 padding 8rpx: 让组号色块贴近组块左缘(6–10rpx), 与右侧删除红底贴边同一套语言;
+     上下 8rpx + 色块高 52rpx = 68rpx, 与删除态行高锁定一致, 切换删除模式不抖动 */
+  padding: 8rpx 24rpx 8rpx 8rpx;
   column-gap: 16rpx;
 }
 
+/* 组号徽标: 圆角矩形小竖牌(不再是 36rpx 圆球)
+   - 宽 44rpx(比右侧删除红底 52rpx 稍窄), 高 52rpx, 数字 20rpx/700 居中;
+     宽 44rpx 对 1–2 位数字(20rpx 字号)留有余量, nowrap 不换行不截断
+   - 左端圆角 10rpx 呼应组块 16rpx 外轮廓, 右端 4rpx 更小(避免圆球残留)
+   - 配色不变: 普通态 var(--primary) 底 + 深色数字; latest-set-num 仍为红底白字 + 淡红光晕 */
 .ec-set-num {
-  width: 36rpx;
-  height: 36rpx;
-  border-radius: 50%;
+  width: 44rpx;
+  height: 52rpx;
+  border-radius: 10rpx 4rpx 4rpx 10rpx;
   background: var(--primary);
   color: #131313;
   font-size: 20rpx;
   font-weight: 700;
-  line-height: 36rpx;
+  line-height: 1;
   text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
