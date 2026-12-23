@@ -70,7 +70,7 @@ console.log('\n════ 1) WXML 接线: 头部垃圾桶按钮 / 每组 X / �
   ck('每组删除区带 setid/exid/setindex 且用 catchtap(不触发行内编辑/卡片)',
     /catchtap="onDeleteSetTap"[\s\S]{0,240}data-setid="\{\{s\.id\}\}"[\s\S]{0,120}data-exid="\{\{item\.exercise_id\}\}"[\s\S]{0,120}data-setindex="\{\{index \+ 1\}\}"/.test(wxml));
   ck('每组红底内的白叉由两条斜线 view 组成(不再使用 delete.png 小图标)',
-    /class="ec-set-del"[\s\S]{0,420}<view class="ec-set-del-line ec-set-del-line-a"><\/view>[\s\S]{0,120}<view class="ec-set-del-line ec-set-del-line-b"><\/view>/.test(wxml)
+    /class="ec-set-del"[\s\S]{0,420}<view class="ec-set-del-bg">[\s\S]{0,200}<view class="ec-set-del-line ec-set-del-line-a"><\/view>[\s\S]{0,120}<view class="ec-set-del-line ec-set-del-line-b"><\/view>/.test(wxml)
     && !/ec-set-del-icon/.test(wxml) && !/\.ec-set-del-icon\s*\{/.test(wxss));
   ck('卡片轨道带 is-delete-mode 类(浮在遮罩上方)',
     /class="exercise-card-track[^"]*\{\{deleteExerciseId === item\.exercise_id \? 'is-delete-mode' : ''\}\}"/.test(wxml));
@@ -126,12 +126,19 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
   const hit = cssRule(wxss, '.ec-set-del');
   const w = parseFloat((hit.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
   const h = parseFloat((hit.match(/(?:min-)?height:\s*([\d.]+)rpx/) || [])[1] || '0');
-  ck('每组删除区红底宽 64–80rpx 且点击热区 ≥ 64rpx(32px)', w >= 64 && w <= 80 && h >= 64, `${w}×${h}rpx`);
-  ck('删除区是组块右侧整高红色背景块(绝对定位、右端圆角跟随组块、overflow 裁切)',
+  ck('每组删除区点击热区 ≥ 64rpx(32px), 由透明外框绝对定位撑开',
+    w >= 64 && w <= 80 && h >= 64, `${w}×${h}rpx`);
+  ck('删除热区是组块右侧整高透明外框(覆盖视觉红底, 不占 flex 流宽度)',
     /position:\s*absolute/.test(hit) && /top:\s*0/.test(hit) && /right:\s*0/.test(hit) && /bottom:\s*0/.test(hit)
-    && /background:\s*#ef4444/.test(hit)
-    && /border-radius:\s*0\s+16rpx\s+16rpx\s+0/.test(hit)
-    && /overflow:\s*hidden/.test(hit));
+    && !/background\s*:/.test(hit) && !/border-radius\s*:/.test(hit));
+  const delBg = cssRule(wxss, '.ec-set-del-bg');
+  const bgW = parseFloat((delBg.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
+  ck('视觉红底收窄到 52rpx(原 72rpx), 贴组块右侧, 右端圆角跟随组块并裁切',
+    bgW >= 44 && bgW <= 56 && bgW < w
+    && /position:\s*absolute/.test(delBg) && /right:\s*0/.test(delBg)
+    && /background:\s*#ef4444/.test(delBg)
+    && /border-radius:\s*0\s+16rpx\s+16rpx\s+0/.test(delBg)
+    && /overflow:\s*hidden/.test(delBg));
   const line = cssRule(wxss, '.ec-set-del-line');
   const lineW = parseFloat((line.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
   const lineH = parseFloat((line.match(/height:\s*([\d.]+)rpx/) || [])[1] || '0');
@@ -139,13 +146,13 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
   const xSpan = (lineW + lineH) / Math.SQRT2;
   const lineA = cssRule(wxss, '.ec-set-del-line-a');
   const lineB = cssRule(wxss, '.ec-set-del-line-b');
-  ck('白叉缩小为小巧白叉: 两条白色斜线交叉(30×4rpx 左右, 线宽 3–5rpx, 视觉 20–28rpx, 居中红底)',
+  ck('白叉保持小巧: 两条白色斜线交叉(30×4rpx, 线宽 3–5rpx, 视觉 20–28rpx, 居中视觉红底)',
     /background:\s*#fff(?:fff)?\b/.test(line)
     && lineW >= 28 && lineW <= 32 && lineH >= 3 && lineH <= 5 && lineR >= 1 && lineR <= 3
     && /top:\s*50%/.test(line) && /left:\s*50%/.test(line)
     && /translate\(\s*-50%\s*,\s*-50%\s*\)\s*rotate\(\s*45deg\s*\)/.test(lineA)
     && /translate\(\s*-50%\s*,\s*-50%\s*\)\s*rotate\(\s*-45deg\s*\)/.test(lineB)
-    && /display:\s*flex/.test(hit) && /align-items:\s*center/.test(hit) && /justify-content:\s*center/.test(hit)
+    && /display:\s*flex/.test(delBg) && /align-items:\s*center/.test(delBg) && /justify-content:\s*center/.test(delBg)
     && xSpan >= 20 && xSpan <= 28, `${lineW}×${lineH}rpx → 视觉${xSpan.toFixed(1)}rpx`);
   const itemDel = cssRule(wxss, '.ec-set-item.is-delete-mode');
   const padMatch = itemDel.match(/padding:\s*16rpx\s+([\d.]+)rpx\s+16rpx\s+([\d.]+)rpx/);
@@ -157,8 +164,8 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
     && /min-height:\s*68rpx/.test(itemDel)
     && /box-sizing:\s*border-box/.test(itemDel)
     && /overflow:\s*hidden/.test(itemDel));
-  ck('右侧 padding 78rpx = 红底 72rpx + 6rpx 文字间隙(文字不压红底)',
-    padR >= w + 6, `padding-right=${padR}rpx 红底=${w}rpx`);
+  ck('组块右侧 padding 78rpx 不变(热区 72rpx + 6rpx 文字间隙; 红底 52rpx 收窄不挤压文字)',
+    padR >= w + 6 && padR >= bgW, `padding-right=${padR}rpx 热区=${w}rpx 红底=${bgW}rpx`);
   const sepDel = cssRule(wxss, '.ec-set-item.is-delete-mode .ec-set-sep');
   const sepBase = cssRule(wxss, '.ec-set-sep');
   ck('删除模式 × 分隔符仍显示(不隐藏), 仅用负 margin 收紧两侧留白',

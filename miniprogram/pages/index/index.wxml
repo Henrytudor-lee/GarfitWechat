@@ -223,7 +223,8 @@
               <view class="ec-set-sep">×</view>
               <view class="ec-set-val reps">{{s.reps}} <text class="ec-set-unit">{{t.REPS_UNIT}}</text></view>
             </block>
-            <!-- 删除模式: 该组最右侧出现红色删除区 + 白色叉(catchtap 不冒泡到行内编辑/卡片) -->
+            <!-- 删除模式: 该组最右侧出现红色删除区 + 白色叉(catchtap 不冒泡到行内编辑/卡片)
+                 外框 ec-set-del 为 72rpx 热区, 内层 ec-set-del-bg 为 52rpx 视觉红底 -->
             <view
               wx:if="{{deleteExerciseId === item.exercise_id}}"
               class="ec-set-del"
@@ -232,8 +233,10 @@
               data-exid="{{item.exercise_id}}"
               data-setindex="{{index + 1}}"
             >
-              <view class="ec-set-del-line ec-set-del-line-a"></view>
-              <view class="ec-set-del-line ec-set-del-line-b"></view>
+              <view class="ec-set-del-bg">
+                <view class="ec-set-del-line ec-set-del-line-a"></view>
+                <view class="ec-set-del-line ec-set-del-line-b"></view>
+              </view>
             </view>
           </view>
         </view>

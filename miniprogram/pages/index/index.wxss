@@ -419,9 +419,10 @@
      / .ec-set-unit / .ec-set-sep 的尺寸与字号, × 分隔符在删除模式照常显示
    - 网格列数不变(1fr 1fr), 只收窄列间距(column-gap: 8rpx); 行距沿用基础 gap:16rpx,
      行高锁定 68rpx → 切换删除模式不引起卡片高度变化/整页重排
-   - 组块左 padding 收紧到 10rpx; 右 padding 78rpx = 红色删除区 72rpx + 与文字间隔 6rpx;
-     分隔符两侧负 margin 收紧「重量 × 次数」之间偏大的留白(正常模式不动)
-   - 删除区 = 右侧 72rpx 宽整高红色背景块(热区 72×68rpx, 不占 flex 流宽度),
+   - 组块左 padding 收紧到 10rpx; 右 padding 78rpx 保持上一版不变(热区 72rpx + 6rpx
+     文字间隙, 文字区不被挤压); 分隔符两侧负 margin 收紧「重量 × 次数」之间偏大的留白(正常模式不动)
+   - 删除区 = 透明外框 .ec-set-del 绝对贴组块右侧 72rpx 宽整高(热区 72×68rpx,
+     不占 flex 流宽度), 内层 .ec-set-del-bg 为 52rpx 宽的视觉红底(原 72rpx, 明显收窄),
      右端圆角 16rpx 与组块一致并由组块 overflow:hidden 裁切; 内部两条 30×4rpx
      白色细斜线组成小巧白叉(旋转 45°/-45°, 视觉包围盒约 24×24rpx) */
 .ec-sets-grid.is-delete-mode {
@@ -449,13 +450,21 @@
   bottom: 0;
   width: 72rpx;
   min-height: 68rpx;
+  flex-shrink: 0;
+}
+
+.ec-set-del-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 52rpx;
   background: #ef4444;
   border-radius: 0 16rpx 16rpx 0;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
 }
 
 .ec-set-del-line {
