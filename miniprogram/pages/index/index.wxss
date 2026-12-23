@@ -382,13 +382,15 @@
 }
 
 /* 卡片头部「垃圾桶」删除模式开关(紧挨「+」右侧): 与「+」同尺寸圆形按钮
-   普通态 = 低对比圆形容器 + 灰色垃圾桶图标; 删除模式中 = 红色描边/底色强调 */
+   普通态 = 浅红圆形容器 + 红色描边 + 红色垃圾桶图标(delete-red.png;
+   原 delete1.png 本身是纯灰 #707070, 不再使用), 不施加 filter/opacity/mask;
+   删除模式中 = 加深红底 + 红描边强调 */
 .ec-delete-set {
   width: 52rpx;
   height: 52rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1rpx solid rgba(255, 255, 255, 0.14);
+  background: rgba(239, 68, 68, 0.10);
+  border: 1rpx solid rgba(220, 38, 38, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -397,7 +399,7 @@
 }
 
 .ec-delete-set.is-active {
-  background: rgba(239, 68, 68, 0.20);
+  background: rgba(239, 68, 68, 0.26);
   border-color: #ef4444;
 }
 
@@ -412,26 +414,28 @@
   z-index: 1300;
 }
 
-/* 删除模式: 保持一行两组(与正常态一致), 只从留白里出空间给最右侧的删除 X
-   - 元素尺寸/字号与正常态完全一致: 不改 .ec-set-num / .ec-set-val / .ec-set-unit
-     / .ec-set-sep 的尺寸与字号, × 分隔符在删除模式照常显示
-   - 网格列数不变(1fr 1fr), 只收窄列间距(column-gap); 行距沿用基础 gap:16rpx,
-     行高不变 → 切换删除模式不引起卡片高度变化/整页重排
-   - 组块收紧左内边距; 右侧 padding 给 X 留位; 分隔符两侧负 margin 收紧
-     「重量 × 次数」之间偏大的留白(正常模式不动)
-   - 删除 X 绝对定位在组块右侧, 不占 flex 流宽度; 热区仍为 72rpx(36px),
-     右侧溢出 8rpx 落到网格 padding 空白区, 不挤压数值; 图标 28rpx */
+/* 删除模式: 保持一行两组(与正常态一致), 组块右侧划出固定宽度红色删除区
+   - 除删除区本身外, 元素尺寸/字号与正常态完全一致: 不改 .ec-set-num / .ec-set-val
+     / .ec-set-unit / .ec-set-sep 的尺寸与字号, × 分隔符在删除模式照常显示
+   - 网格列数不变(1fr 1fr), 只收窄列间距(column-gap: 8rpx); 行距沿用基础 gap:16rpx,
+     行高锁定 68rpx → 切换删除模式不引起卡片高度变化/整页重排
+   - 组块左 padding 收紧到 10rpx; 右 padding 78rpx = 红色删除区 72rpx + 与文字间隔 6rpx;
+     分隔符两侧负 margin 收紧「重量 × 次数」之间偏大的留白(正常模式不动)
+   - 删除区 = 右侧 72rpx 宽整高红色背景块(热区 72×68rpx, 不占 flex 流宽度),
+     右端圆角 16rpx 与组块一致并由组块 overflow:hidden 裁切; 内部两条 44×6rpx
+     白色斜线组成大号白叉(旋转 45°/-45°, 视觉包围盒约 35×35rpx) */
 .ec-sets-grid.is-delete-mode {
   grid-template-columns: 1fr 1fr;
-  column-gap: 10rpx;
+  column-gap: 8rpx;
 }
 
 .ec-set-item.is-delete-mode {
   position: relative;
-  padding: 16rpx 48rpx 16rpx 12rpx;
-  column-gap: 12rpx;
+  padding: 16rpx 78rpx 16rpx 10rpx;
+  column-gap: 8rpx;
   min-height: 68rpx;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .ec-set-item.is-delete-mode .ec-set-sep {
@@ -440,21 +444,36 @@
 
 .ec-set-del {
   position: absolute;
-  top: 50%;
-  right: -8rpx;
-  transform: translateY(-50%);
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 72rpx;
-  height: 72rpx;
+  min-height: 68rpx;
+  background: #ef4444;
+  border-radius: 0 16rpx 16rpx 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.ec-set-del-icon {
-  width: 28rpx;
-  height: 28rpx;
-  display: block;
+.ec-set-del-line {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: #ffffff;
+}
+
+.ec-set-del-line-a {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.ec-set-del-line-b {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 /* 删除模式透明遮罩: 铺满视口, 承接"点卡片外任意处 / 滑动" → 退出删除模式 */
@@ -1041,12 +1060,12 @@
 }
 
 .page.theme-day .ec-delete-set {
-  background: rgba(0, 0, 0, 0.05);
-  border-color: rgba(0, 0, 0, 0.12);
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(220, 38, 38, 0.40);
 }
 
 .page.theme-day .ec-delete-set.is-active {
-  background: rgba(239, 68, 68, 0.12);
+  background: rgba(239, 68, 68, 0.20);
   border-color: #ef4444;
 }
 

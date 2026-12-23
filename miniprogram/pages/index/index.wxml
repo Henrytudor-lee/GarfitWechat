@@ -152,10 +152,10 @@
           <view class="ec-add-set" catchtap="onAddSetTap" data-exid="{{item.exercise_id}}">
             <text class="ec-add-set-icon">+</text>
           </view>
-          <!-- 删除模式开关: 在「+」右侧, 垃圾桶图标(catchtap 不冒泡到卡片)
-               点一下进入该动作的删除模式(每组最右出现 X 图标), 再点一下退出 -->
+          <!-- 删除模式开关: 在「+」右侧, 红色垃圾桶图标(catchtap 不冒泡到卡片)
+               点一下进入该动作的删除模式(每组最右出现红色删除区 + 白叉), 再点一下退出 -->
           <view class="ec-delete-set {{deleteExerciseId === item.exercise_id ? 'is-active' : ''}}" catchtap="onDeleteModeTap" data-exid="{{item.exercise_id}}">
-            <image class="ec-delete-set-icon" src="/images/icons/delete1.png" mode="aspectFit" />
+            <image class="ec-delete-set-icon" src="/images/icons/delete-red.png" mode="aspectFit" />
           </view>
           <view class="ec-volume">
             <view class="ec-vol-num">{{item.totalCalories}} {{t.CAL_UNIT_SHORT}}</view>
@@ -223,7 +223,7 @@
               <view class="ec-set-sep">×</view>
               <view class="ec-set-val reps">{{s.reps}} <text class="ec-set-unit">{{t.REPS_UNIT}}</text></view>
             </block>
-            <!-- 删除模式: 该组最右侧出现删除 X 图标(catchtap 不冒泡到行内编辑/卡片) -->
+            <!-- 删除模式: 该组最右侧出现红色删除区 + 白色叉(catchtap 不冒泡到行内编辑/卡片) -->
             <view
               wx:if="{{deleteExerciseId === item.exercise_id}}"
               class="ec-set-del"
@@ -232,7 +232,8 @@
               data-exid="{{item.exercise_id}}"
               data-setindex="{{index + 1}}"
             >
-              <image class="ec-set-del-icon" src="/images/icons/delete.png" mode="aspectFit" />
+              <view class="ec-set-del-line ec-set-del-line-a"></view>
+              <view class="ec-set-del-line ec-set-del-line-b"></view>
             </view>
           </view>
         </view>

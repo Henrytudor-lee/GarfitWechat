@@ -59,17 +59,19 @@ console.log('\n════ 1) WXML 接线: 头部垃圾桶按钮 / 每组 X / �
     addIdx > -1 && delIdx > addIdx && volIdx > delIdx);
   ck('头部删除按钮用 catchtap(不冒泡到整卡编辑弹框) 并带 exercise_id',
     /class="ec-delete-set[^"]*"\s+catchtap="onDeleteModeTap"\s+data-exid="\{\{item\.exercise_id\}\}"/.test(wxml));
-  ck('头部删除按钮用项目既有的垃圾桶图标 delete1.png(未引入新图片资源)',
-    /<view class="ec-delete-set[\s\S]{0,260}<image class="ec-delete-set-icon" src="\/images\/icons\/delete1\.png"/.test(wxml));
+  ck('头部删除按钮改用红色垃圾桶图标 delete-red.png(原 delete1.png 本身是纯灰 #707070)',
+    /<view class="ec-delete-set[\s\S]{0,260}<image class="ec-delete-set-icon" src="\/images\/icons\/delete-red\.png"/.test(wxml)
+    && fs.existsSync(path.join(MINI, 'images/icons/delete-red.png')));
   ck('删除模式中头部按钮有 is-active 状态类(退出后恢复原外观)',
     /class="ec-delete-set \{\{deleteExerciseId === item\.exercise_id \? 'is-active' : ''\}\}"/.test(wxml));
 
-  ck('每组最右侧的删除 X 只在对应动作删除模式中出现',
+  ck('每组最右侧的删除区只在对应动作删除模式中出现',
     /wx:if="\{\{deleteExerciseId === item\.exercise_id\}\}"\s+class="ec-set-del"\s+catchtap="onDeleteSetTap"/.test(wxml));
-  ck('每组删除 X 带 setid/exid/setindex 且用 catchtap(不触发行内编辑/卡片)',
+  ck('每组删除区带 setid/exid/setindex 且用 catchtap(不触发行内编辑/卡片)',
     /catchtap="onDeleteSetTap"[\s\S]{0,240}data-setid="\{\{s\.id\}\}"[\s\S]{0,120}data-exid="\{\{item\.exercise_id\}\}"[\s\S]{0,120}data-setindex="\{\{index \+ 1\}\}"/.test(wxml));
-  ck('每组删除 X 复用编辑弹层的圆形 X 图标 delete.png',
-    /class="ec-set-del"[\s\S]{0,400}<image class="ec-set-del-icon" src="\/images\/icons\/delete\.png"/.test(wxml));
+  ck('每组红底内的白叉由两条斜线 view 组成(不再使用 delete.png 小图标)',
+    /class="ec-set-del"[\s\S]{0,420}<view class="ec-set-del-line ec-set-del-line-a"><\/view>[\s\S]{0,120}<view class="ec-set-del-line ec-set-del-line-b"><\/view>/.test(wxml)
+    && !/ec-set-del-icon/.test(wxml) && !/\.ec-set-del-icon\s*\{/.test(wxss));
   ck('卡片轨道带 is-delete-mode 类(浮在遮罩上方)',
     /class="exercise-card-track[^"]*\{\{deleteExerciseId === item\.exercise_id \? 'is-delete-mode' : ''\}\}"/.test(wxml));
   ck('sets grid 在删除模式加 is-delete-mode(保持两列, 只压缩留白)',
@@ -101,37 +103,56 @@ console.log('\n════ 2) WXSS: 按钮/热区/层级/深色与日间主题 
     && /width:\s*52rpx/.test(addBtn) && /height:\s*52rpx/.test(addBtn));
   ck('头部删除按钮有普通态 + is-active 强调态(退出恢复原外观)',
     /border-radius:\s*50%/.test(delBtn) && /\.ec-delete-set\.is-active\s*\{[^}]*border-color:\s*#ef4444/.test(wxss));
-  ck('日间主题为头部删除按钮提供覆盖样式',
-    /\.page\.theme-day \.ec-delete-set\s*\{/.test(wxss)
+  ck('头部删除按钮未激活态为红系且无 filter/opacity/mask(不灰化)',
+    /background:\s*rgba\(\s*239\s*,\s*68\s*,\s*68\s*,/.test(delBtn)
+    && /border:\s*1rpx solid rgba\(\s*220\s*,\s*38\s*,\s*38\s*,/.test(delBtn)
+    && !/filter\s*:/.test(delBtn) && !/opacity\s*:/.test(delBtn) && !/mask\s*:/.test(delBtn)
+    && !/filter\s*|opacity\s*:|mix-blend/.test(cssRule(wxss, '.ec-delete-set-icon')));
+  const dayDel = cssRule(wxss, '.page.theme-day .ec-delete-set');
+  ck('日间主题为头部删除按钮提供红系覆盖样式(非灰底灰边)',
+    /background:\s*rgba\(\s*239\s*,\s*68\s*,\s*68\s*,/.test(dayDel)
+    && /border-color:\s*rgba\(\s*220\s*,\s*38\s*,\s*38\s*,/.test(dayDel)
+    && !/rgba\(\s*0\s*,\s*0\s*,\s*0\s*,/.test(dayDel)
     && /\.page\.theme-day \.ec-delete-set\.is-active\s*\{/.test(wxss));
 
   const gridDel = cssRule(wxss, '.ec-sets-grid.is-delete-mode');
   ck('删除模式网格保持两列(与正常态一致, 不再退化成单列)',
     /grid-template-columns:\s*1fr 1fr/.test(gridDel));
-  ck('删除模式只收窄列间距(column-gap: 10rpx), 不覆盖 gap 行距',
-    /column-gap:\s*10rpx/.test(gridDel) && !/(?:^|;)\s*gap\s*:/.test(gridDel));
+  ck('删除模式只收窄列间距(column-gap: 8rpx), 不覆盖 gap 行距',
+    /column-gap:\s*8rpx/.test(gridDel) && !/(?:^|;)\s*gap\s*:/.test(gridDel));
   ck('非删除模式网格仍为 1fr 1fr(未改正常布局)',
     /grid-template-columns:\s*1fr 1fr/.test(cssRule(wxss, '.ec-sets-grid')));
 
   const hit = cssRule(wxss, '.ec-set-del');
   const w = parseFloat((hit.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
-  const h = parseFloat((hit.match(/height:\s*([\d.]+)rpx/) || [])[1] || '0');
-  ck('每组 X 的点击热区 ≥ 64rpx(32px)', w >= 64 && h >= 64, `${w}×${h}rpx`);
-  ck('每组 X 绝对定位到组块右侧(不占 flex 列宽, 不撑高行)',
-    /position:\s*absolute/.test(hit) && /right:\s*-\d+rpx/.test(hit));
-  ck('每组 X 图标尺寸小于热区(不超框)',
-    (() => {
-      const icon = cssRule(wxss, '.ec-set-del-icon');
-      const iw = parseFloat((icon.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
-      return iw > 0 && iw < w;
-    })());
+  const h = parseFloat((hit.match(/(?:min-)?height:\s*([\d.]+)rpx/) || [])[1] || '0');
+  ck('每组删除区红底宽 64–80rpx 且点击热区 ≥ 64rpx(32px)', w >= 64 && w <= 80 && h >= 64, `${w}×${h}rpx`);
+  ck('删除区是组块右侧整高红色背景块(绝对定位、右端圆角跟随组块、overflow 裁切)',
+    /position:\s*absolute/.test(hit) && /top:\s*0/.test(hit) && /right:\s*0/.test(hit) && /bottom:\s*0/.test(hit)
+    && /background:\s*#ef4444/.test(hit)
+    && /border-radius:\s*0\s+16rpx\s+16rpx\s+0/.test(hit)
+    && /overflow:\s*hidden/.test(hit));
+  const line = cssRule(wxss, '.ec-set-del-line');
+  const lineW = parseFloat((line.match(/width:\s*([\d.]+)rpx/) || [])[1] || '0');
+  const lineH = parseFloat((line.match(/height:\s*([\d.]+)rpx/) || [])[1] || '0');
+  const xSpan = (lineW + lineH) / Math.SQRT2;
+  ck('白叉为两条白色粗斜线交叉(45°/-45°), 视觉尺寸 32–40rpx',
+    /background:\s*#fff(?:fff)?\b/.test(line) && lineW >= 44 && lineH >= 5
+    && /rotate\(\s*45deg\s*\)/.test(cssRule(wxss, '.ec-set-del-line-a'))
+    && /rotate\(\s*-45deg\s*\)/.test(cssRule(wxss, '.ec-set-del-line-b'))
+    && xSpan >= 32 && xSpan <= 40, `${xSpan.toFixed(1)}rpx`);
   const itemDel = cssRule(wxss, '.ec-set-item.is-delete-mode');
-  ck('删除模式组块: 相对定位 + 只压缩留白(padding/列距/行高锁定)',
+  const padMatch = itemDel.match(/padding:\s*16rpx\s+([\d.]+)rpx\s+16rpx\s+([\d.]+)rpx/);
+  const padR = padMatch ? parseFloat(padMatch[1]) : 0;
+  ck('删除模式组块: 相对定位 + 只压缩留白(padding/列距/行高锁定/overflow 裁切)',
     /position:\s*relative/.test(itemDel)
-    && /padding:\s*16rpx 48rpx 16rpx 12rpx/.test(itemDel)
-    && /column-gap:\s*12rpx/.test(itemDel)
+    && /padding:\s*16rpx 78rpx 16rpx 10rpx/.test(itemDel)
+    && /column-gap:\s*8rpx/.test(itemDel)
     && /min-height:\s*68rpx/.test(itemDel)
-    && /box-sizing:\s*border-box/.test(itemDel));
+    && /box-sizing:\s*border-box/.test(itemDel)
+    && /overflow:\s*hidden/.test(itemDel));
+  ck('右侧 padding 78rpx = 红底 72rpx + 6rpx 文字间隙(文字不压红底)',
+    padR >= w + 6, `padding-right=${padR}rpx 红底=${w}rpx`);
   const sepDel = cssRule(wxss, '.ec-set-item.is-delete-mode .ec-set-sep');
   const sepBase = cssRule(wxss, '.ec-set-sep');
   ck('删除模式 × 分隔符仍显示(不隐藏), 仅用负 margin 收紧两侧留白',
